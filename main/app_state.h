@@ -29,6 +29,7 @@ typedef struct {
     // хранилище
     bool storage_ok;
     bool storage_sd;        // true = карта microSD, false = встроенная флеш-память
+    bool storage_sd_bad;    // карта вставлена, но не читается (например exFAT) — можно отформатировать
     uint64_t storage_total;
     uint64_t storage_free;
     // последний полученный файл (для экрана)

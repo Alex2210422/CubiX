@@ -367,6 +367,11 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <h4>Language / Язык</h4>
         <div class="seg" style="margin-top:0"><button class="btn" id="langEn">English</button><button class="btn" id="langRu">Русский</button></div>
       </div>
+      <div class="panel hidden" id="sdPanel">
+        <h4>microSD</h4>
+        <div class="note" id="sdNote" style="margin-top:0"></div>
+        <div class="stack"><button class="btn danger wide" id="sdFmtBtn" data-t="sdFmt"></button></div>
+      </div>
       <div class="panel">
         <h4 data-t="device"></h4>
         <div class="kv"><span data-t="battery"></span><span id="sBat"></span></div>
@@ -434,7 +439,7 @@ var T = {
     clock: "Часы", cubeTime: "Время на кубике", phoneTime: "Взять время с телефона", tz: "Часовой пояс", timeSet: "Время на кубике обновлено", notSet: "не задано",
     timeNote: "Если время на кубике не задано, оно само берётся с телефона, когда вы открываете эту страницу. В сети с интернетом кубик сверяет время сам.",
     device: "Устройство", battery: "Батарея", storage: "Хранилище", uptime: "Работает", reboot: "Перезагрузить кубик",
-    confirmReboot: "Перезагрузить кубик?", rebooting: "Перезагрузка…", noBatt: "нет (питание от USB)", charging: "заряжается",
+    sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: кубик понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… Кубик перезапустится, подождите около минуты", confirmReboot: "Перезагрузить кубик?", rebooting: "Перезагрузка…", noBatt: "нет (питание от USB)", charging: "заряжается",
     days: "д", hours: "ч", mins: "мин",
     demo: "Демо-режим: это предпросмотр страницы без кубика. Файлы никуда не отправляются."
   },
@@ -471,7 +476,7 @@ var T = {
     clock: "Clock", cubeTime: "CubiX time", phoneTime: "Take time from this phone", tz: "Time zone", timeSet: "CubiX time updated", notSet: "not set",
     timeNote: "If CubiX has no time yet, it takes it from your phone when you open this page. On a network with internet CubiX syncs time itself.",
     device: "Device", battery: "Battery", storage: "Storage", uptime: "Uptime", reboot: "Restart CubiX",
-    confirmReboot: "Restart CubiX?", rebooting: "Restarting…", noBatt: "none (USB power)", charging: "charging",
+    sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX will restart, wait about a minute", confirmReboot: "Restart CubiX?", rebooting: "Restarting…", noBatt: "none (USB power)", charging: "charging",
     days: "d", hours: "h", mins: "min",
     demo: "Demo mode: a preview of the page without CubiX. Files are not sent anywhere."
   }
@@ -557,6 +562,7 @@ var api = {
   join: function (s, p) { return api.post("/api/wifi", "ssid=" + enc(s) + "&pass=" + enc(p), "application/x-www-form-urlencoded"); },
   forget: function () { return api.post("/api/wifi/forget"); },
   reboot: function () { return api.post("/api/reboot"); },
+  sdFormat: function () { return api.post("/api/sd/format?confirm=yes"); },
   clipGet: function () { return fetch("/api/clip", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }); },
   clipSet: function (txt) { return api.post("/api/clip", txt, "text/plain; charset=utf-8"); },
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
@@ -625,6 +631,7 @@ if (demo) (function () {
   api.join = function (s) { wifi.ssid = s; return wait(400, { ok: true }); };
   api.forget = function () { wifi = { mode: "ap", ssid: "", ip: "" }; return wait(200, { ok: true }); };
   api.reboot = function () { return wait(300, { ok: true }); };
+  api.sdFormat = function () { return wait(300, { ok: true }); };
   var dtz = -new Date().getTimezoneOffset(), dset = false, dusb = { flash: true, state: /usb/.test(location.search) ? "pc" : "wait" };
   api.usbMode = function (m) { dusb.flash = m === "flash"; dusb.state = dusb.flash ? "wait" : "off"; return wait(200, { ok: true }); };
   api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
@@ -980,6 +987,9 @@ function renderSettings() {
   var b = st.batt;
   $("sBat").textContent = !b || !b.ok ? "—" : !b.present ? t("noBatt") : b.pct + "% · " + (b.mv / 1000).toFixed(2) + " V" + (b.chg ? " · " + t("charging") : "");
   var s = st.storage;
+  var sdShow = !!(s && (s.sd || s.sdBad));
+  $("sdPanel").classList.toggle("hidden", !sdShow);
+  if (sdShow) $("sdNote").textContent = t(s.sdBad ? "sdBadNote" : "sdOkNote");
   $("sStor").textContent = s && s.ok ? (s.sd ? t("sd") : t("flash")) + ", " + t("free", fmtSize(s.free), fmtSize(s.total)) : "—";
   $("sUp").textContent = fmtUp(st.uptime || 0);
   if (document.activeElement !== $("recentSel")) {
@@ -1080,6 +1090,11 @@ $("joinBtn").onclick = function () {
     .catch(function (e) { toast(t("error", e.message)); });
 };
 $("forgetBtn").onclick = function () { sure(t("confirmForget"), true).then(function () { api.forget().then(poll).catch(function (e) { toast(t("error", e.message)); }); }); };
+$("sdFmtBtn").onclick = function () {
+  sure(t("sdConfirm"), true).then(function () {
+    api.sdFormat().then(function () { toast(t("sdFmtGo")); setTimeout(poll, 60000); }).catch(function (e) { toast(t("error", e.message)); });
+  });
+};
 $("rebootBtn").onclick = function () { sure(t("confirmReboot")).then(function () { api.reboot().then(function () { toast(t("rebooting")); }); }); };
 $("otaBtn").onclick = function () { $("otaIn").click(); };
 $("otaIn").onchange = function () {

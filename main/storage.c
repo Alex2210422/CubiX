@@ -14,6 +14,11 @@
 #include "tinyusb_default_config.h"
 #include "tinyusb_msc.h"
 #include "app_state.h"
+#include "health.h"
+#include "ff.h"
+#include "diskio_impl.h"
+#include "diskio_sdmmc.h"
+#include "esp_heap_caps.h"
 
 static const char *TAG = "storage";
 #define FLASH_MOUNT "/data"
@@ -85,6 +90,50 @@ static sdmmc_card_t *init_sd_card(void)
     return NULL;
 }
 
+static bool s_sd_bad = false;   // карта есть, но файловая система не читается
+
+static bool take_format_flag(void)
+{
+    nvs_handle_t h;
+    uint8_t v = 0;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return false;
+    nvs_get_u8(h, "fmt_sd", &v);
+    if (v) { nvs_erase_key(h, "fmt_sd"); nvs_commit(h); }   // флаг снимаем сразу, чтобы не форматировать по кругу
+    nvs_close(h);
+    return v != 0;
+}
+
+esp_err_t storage_request_sd_format(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u8(h, "fmt_sd", 1);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+// Форматирование карты в FAT32 (кластер 32 КБ, две FAT — как делает Windows)
+static esp_err_t format_card_fat32(sdmmc_card_t *card)
+{
+    BYTE pdrv = 0xFF;
+    if (ff_diskio_get_drive(&pdrv) != ESP_OK || pdrv == 0xFF) return ESP_FAIL;
+    ff_diskio_register_sdmmc(pdrv, card);
+    char drv[3] = { (char)('0' + pdrv), ':', 0 };
+    const UINT work_sz = 32 * 1024;
+    void *work = heap_caps_malloc(work_sz, MALLOC_CAP_8BIT);
+    FRESULT r = FR_NOT_ENOUGH_CORE;
+    if (work) {
+        const MKFS_PARM opt = { .fmt = FM_FAT32, .n_fat = 2, .align = 0, .n_root = 0, .au_size = 32 * 1024 };
+        r = f_mkfs(drv, &opt, work, work_sz);
+        free(work);
+    }
+    ff_diskio_unregister(pdrv);
+    ESP_LOGI(TAG, "Format microSD: %s (FatFs %d)", r == FR_OK ? "done" : "FAILED", (int)r);
+    return r == FR_OK ? ESP_OK : ESP_FAIL;
+}
+
 static esp_err_t init_storage(bool *sd)
 {
     tinyusb_msc_driver_config_t dcfg = { 0 };
@@ -97,6 +146,11 @@ static esp_err_t init_storage(bool *sd)
     scfg.fat_fs.config.max_files = 6;
 
     sdmmc_card_t *card = init_sd_card();
+    if (card && take_format_flag()) {
+        uint64_t mb = (uint64_t)card->csd.capacity * card->csd.sector_size / (1024 * 1024);
+        health_log("Formatting microSD (%llu MB) to FAT32", (unsigned long long)mb);
+        if (format_card_fat32(card) != ESP_OK) health_log("microSD format failed");
+    }
     if (card) {
         scfg.medium.card = card;
         scfg.fat_fs.base_path = (char *)SD_MOUNT;
@@ -109,6 +163,7 @@ static esp_err_t init_storage(bool *sd)
         }
         ESP_LOGE(TAG, "Card unreadable (%s), using internal memory", esp_err_to_name(err));
         s_msc = NULL;
+        s_sd_bad = true;
     }
 
     const esp_partition_t *part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, FLASH_LABEL);
@@ -147,6 +202,7 @@ esp_err_t storage_init(void)
     app_state_t *st = app_state_lock();
     st->storage_ok = true;
     st->storage_sd = sd;
+    st->storage_sd_bad = s_sd_bad;
     app_state_unlock();
     storage_update_usage();
     return ESP_OK;

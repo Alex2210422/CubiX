@@ -239,6 +239,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON *s = cJSON_AddObjectToObject(r, "storage");
     cJSON_AddBoolToObject(s, "ok", st.storage_ok);
     cJSON_AddBoolToObject(s, "sd", st.storage_sd);
+    cJSON_AddBoolToObject(s, "sdBad", st.storage_sd_bad);
     cJSON_AddNumberToObject(s, "total", (double)st.storage_total);
     cJSON_AddNumberToObject(s, "free", (double)st.storage_free);
     cJSON *u = cJSON_AddObjectToObject(r, "usb");
@@ -641,6 +642,18 @@ static esp_err_t h_ota(httpd_req_t *req)
     return ESP_OK;
 }
 
+// POST /api/sd/format?confirm=yes — отформатировать карту microSD в FAT32 (после перезапуска)
+static esp_err_t h_sd_format(httpd_req_t *req)
+{
+    char v[8];
+    if (!get_param(req, "confirm", v, sizeof(v)) || strcmp(v, "yes") != 0) return send_err(req, "400 Bad Request", "confirm");
+    if (storage_request_sd_format() != ESP_OK) return send_err(req, "500 Internal Server Error", "nvs");
+    health_log("microSD format requested from the web page");
+    send_ok(req);
+    reboot_later(1000);
+    return ESP_OK;
+}
+
 static esp_err_t h_reboot(httpd_req_t *req)
 {
     send_ok(req);
@@ -832,6 +845,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb",         .method = HTTP_POST, .handler = h_usb_mode },
         { .uri = "/api/usb/refresh", .method = HTTP_POST, .handler = h_usb_refresh },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
+        { .uri = "/api/sd/format",   .method = HTTP_POST, .handler = h_sd_format },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(s_server, &uris[i]);
     httpd_register_err_handler(s_server, HTTPD_404_NOT_FOUND, h_not_found);

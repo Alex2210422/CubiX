@@ -28,4 +28,6 @@ esp_err_t storage_set_usb_flash_mode(bool on); // сохраняет; дейст
 usb_state_t storage_usb_state(void);
 // «Обновить»: забрать память у компьютера (кубик перечитает файлы) или вернуть её компьютеру
 usb_state_t storage_usb_toggle(void);
-void storage_poll(void);                     // из главного цикла, раз в 0.5 с
+void storage_poll(void);
+// Отформатировать карту microSD в FAT32 при следующем запуске (все файлы на карте удаляются)
+esp_err_t storage_request_sd_format(void);                     // из главного цикла, раз в 0.5 с

@@ -265,7 +265,9 @@ void ui_update(void)
                                                : "Files are with CubiX.\nThe computer cannot see them now");
     } else {
         lv_obj_add_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
-        if (!st.storage_ok) {
+        if (st.storage_sd_bad) {
+            lv_label_set_text(l_hint, LV_SYMBOL_WARNING " microSD not readable (needs FAT32):\nformat it in Settings on the CubiX page");
+        } else if (!st.storage_ok) {
             lv_label_set_text(l_hint, LV_SYMBOL_WARNING " Storage not available");
         } else if (!st.storage_sd) {
             lv_label_set_text(l_hint, LV_SYMBOL_SD_CARD " No microSD card:\nfiles in internal memory");
