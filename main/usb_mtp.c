@@ -51,6 +51,12 @@ static const uint8_t s_cfg_mtp[] = {
 
 static bool s_mtp = false;
 
+// ГЛАВНОЕ ИСПРАВЛЕНИЕ: в esp_tinyusb 3.0.1 обработчики команд MTP (tud_mtp_command_received_cb и др.)
+// лежат в отдельном файле библиотеки, на который никто не ссылается. Компоновщик его не подключал,
+// и работали пустые «слабые» заглушки TinyUSB: на любую команду — ошибка и stall, ответа нет.
+// Ссылка на mtp_dispatch из этого файла заставляет подключить его целиком.
+extern int32_t mtp_dispatch(tud_mtp_cb_data_t *cb_data);
+
 static esp_err_t start(tinyusb_event_cb_t event_cb, const tusb_desc_device_t *dev, const uint8_t *cfg)
 {
     tinyusb_config_t tcfg = TINYUSB_DEFAULT_CONFIG(event_cb);
@@ -94,6 +100,7 @@ esp_err_t usb_mtp_start(tinyusb_event_cb_t event_cb, const char *root, bool sd)
         ESP_LOGE(TAG, "MTP storage %s failed: %s", root, esp_err_to_name(err));
         return err;
     }
+    ESP_LOGI(TAG, "MTP backend linked at %p", (void *)&mtp_dispatch);   // ссылка обязательна, см. выше
     err = start(event_cb, &s_dev_mtp, s_cfg_mtp);
     s_mtp = err == ESP_OK;
     return err;
