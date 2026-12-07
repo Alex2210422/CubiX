@@ -103,3 +103,45 @@ bool usb_mtp_connected(void)
 {
     return s_mtp && tud_mounted() && tud_mtp_mounted();
 }
+
+// ---------------------------------------------------------------------------
+// Отладка MTP: перехватываем вызовы драйвера TinyUSB (ключ компоновщика --wrap, см. CMakeLists.txt)
+// и пишем в журнал (строки W), что делал компьютер. Первые 60 строк — в журнал, дальше — только в лог.
+#include "class/mtp/mtp_device.h"
+
+static int s_dbg_lines = 0;
+#define MTP_DBG(fmt, ...) do {                                  \
+        if (s_dbg_lines < 60) { s_dbg_lines++; ESP_LOGW(TAG, fmt, ##__VA_ARGS__); } \
+        else ESP_LOGI(TAG, fmt, ##__VA_ARGS__);                  \
+    } while (0)
+
+uint16_t __real_mtpd_open(uint8_t rhport, tusb_desc_interface_t const *itf_desc, uint16_t max_len);
+uint16_t __wrap_mtpd_open(uint8_t rhport, tusb_desc_interface_t const *itf_desc, uint16_t max_len)
+{
+    uint16_t r = __real_mtpd_open(rhport, itf_desc, max_len);
+    if (itf_desc && itf_desc->bInterfaceClass == TUSB_CLASS_IMAGE) {
+        MTP_DBG("MTP open: itf %u, len %u -> %u%s", itf_desc->bInterfaceNumber, max_len, r, r ? "" : " (FAILED)");
+    }
+    return r;
+}
+
+bool __real_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *req);
+bool __wrap_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *req)
+{
+    bool r = __real_mtpd_control_xfer_cb(rhport, stage, req);
+    if (stage == CONTROL_STAGE_SETUP) {
+        MTP_DBG("MTP ctrl: type 0x%02x req 0x%02x val 0x%04x idx 0x%04x len %u -> %s",
+                req->bmRequestType, req->bRequest, req->wValue, req->wIndex, req->wLength, r ? "ok" : "stall");
+    }
+    return r;
+}
+
+int32_t __real_tud_mtp_command_received_cb(tud_mtp_cb_data_t *cb);
+int32_t __wrap_tud_mtp_command_received_cb(tud_mtp_cb_data_t *cb)
+{
+    uint16_t op = cb->command_container ? cb->command_container->header.code : 0;
+    MTP_DBG("MTP cmd 0x%04x ...", op);
+    int32_t r = __real_tud_mtp_command_received_cb(cb);
+    MTP_DBG("MTP cmd 0x%04x -> 0x%04lx", op, (unsigned long)(r > 0 ? r : 0));
+    return r;
+}
