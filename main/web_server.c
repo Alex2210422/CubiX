@@ -25,6 +25,7 @@
 #include "wifi_mgr.h"
 #include "clock.h"
 #include "health.h"
+#include "logbuf.h"
 #include "nvs.h"
 
 static const char *TAG = "web";
@@ -654,6 +655,40 @@ static esp_err_t h_sd_format(httpd_req_t *req)
     return ESP_OK;
 }
 
+// GET /api/log — подробный лог с момента запуска (то же, что по кабелю)
+static esp_err_t h_log(httpd_req_t *req)
+{
+    const size_t max = 64 * 1024;
+    char *buf = heap_caps_malloc(max, MALLOC_CAP_SPIRAM);
+    if (!buf) return httpd_resp_send_500(req);
+    size_t n = logbuf_copy(buf, max);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t r = httpd_resp_send(req, buf, n);
+    free(buf);
+    return r;
+}
+
+// GET /api/journal — журнал .cube/log.txt (прошлые запуски, сбои, ошибки)
+static esp_err_t h_journal(httpd_req_t *req)
+{
+    char path[PATH_MAX_LEN];
+    snprintf(path, sizeof(path), "%s/.cube/log.txt", storage_root());
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    FILE *f = fopen(path, "rb");
+    if (!f) return httpd_resp_sendstr(req, "(journal is empty)");
+    char *buf = malloc(4096);
+    if (!buf) { fclose(f); return httpd_resp_send_500(req); }
+    size_t n;
+    esp_err_t r = ESP_OK;
+    while (r == ESP_OK && (n = fread(buf, 1, 4096, f)) > 0) r = httpd_resp_send_chunk(req, buf, n);
+    fclose(f);
+    free(buf);
+    if (r == ESP_OK) r = httpd_resp_send_chunk(req, NULL, 0);
+    return r;
+}
+
 static esp_err_t h_reboot(httpd_req_t *req)
 {
     send_ok(req);
@@ -786,6 +821,7 @@ static esp_err_t g_delete(httpd_req_t *req) { return guarded(req, h_delete); }
 static esp_err_t g_rename(httpd_req_t *req) { return guarded(req, h_rename); }
 static esp_err_t g_mkdir(httpd_req_t *req)  { return guarded(req, h_mkdir); }
 static esp_err_t g_clip_get(httpd_req_t *req) { return guarded(req, h_clip_get); }
+static esp_err_t g_journal(httpd_req_t *req) { return guarded(req, h_journal); }
 static esp_err_t g_clip_set(httpd_req_t *req) { return guarded(req, h_clip_set); }
 
 /* ------------------------------------------------------------------ портал */
@@ -845,6 +881,8 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb",         .method = HTTP_POST, .handler = h_usb_mode },
         { .uri = "/api/usb/refresh", .method = HTTP_POST, .handler = h_usb_refresh },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
+        { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },
+        { .uri = "/api/journal",     .method = HTTP_GET,  .handler = g_journal },
         { .uri = "/api/sd/format",   .method = HTTP_POST, .handler = h_sd_format },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(s_server, &uris[i]);

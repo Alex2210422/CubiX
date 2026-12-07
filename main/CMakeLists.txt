@@ -14,6 +14,7 @@ idf_component_register(
         "web_server.c"
         "ui.c"
         "display.c"
+        "logbuf.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"

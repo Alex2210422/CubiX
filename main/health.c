@@ -12,6 +12,8 @@
 #include "app_state.h"
 #include "storage.h"
 #include "clock.h"
+#include "logbuf.h"
+#include <stdlib.h>
 
 static const char *TAG = "sys";
 #define NVS_NS        "sys"
@@ -139,11 +141,28 @@ static bool idle(bool screen_awake)
     return !screen_awake && !st.ota_running && storage_busy() == 0 && u != USB_PC && u != USB_CUBE;
 }
 
+// Предупреждения и ошибки из лога — в журнал на карте (переживают перезапуск)
+static void flush_warnings(void)
+{
+    char *buf = heap_caps_malloc(8 * 1024, MALLOC_CAP_SPIRAM);
+    if (!buf) return;
+    size_t n = logbuf_take_warnings(buf, 8 * 1024);
+    if (n && storage_acquire()) {
+        char path[96];
+        snprintf(path, sizeof(path), "%s/" LOG_DIR "/log.txt", storage_root());
+        FILE *f = fopen(path, "a");
+        if (f) { fwrite(buf, 1, n, f); fclose(f); }
+        storage_release();
+    }
+    free(buf);
+}
+
 void health_poll(bool screen_awake)
 {
     static uint32_t n = 0;
     n++;
     if (n % 60 != 15) return;                 // всё ниже — раз в 30 с
+    flush_warnings();
 
     // Память: если её стало мало, перезапускаемся, пока ничего не сломалось
     size_t freeb = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);

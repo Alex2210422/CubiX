@@ -22,6 +22,7 @@
 #include "clock.h"
 #include "health.h"
 #include "display.h"
+#include "logbuf.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -85,6 +86,7 @@ static void confirm_firmware_task(void *arg)
 
 void app_main(void)
 {
+    logbuf_init();      // копия лога для страницы (Settings → Log), без компьютера
     const esp_app_desc_t *d = esp_app_get_description();
     ESP_LOGI(TAG, "CubiX, version %s", d->version);
 
