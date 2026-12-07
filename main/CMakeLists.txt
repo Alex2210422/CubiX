@@ -31,4 +31,5 @@ target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-format-truncation)
 
 # Отладка MTP: перехват вызовов драйвера (см. конец usb_mtp.c)
 target_link_libraries(${COMPONENT_LIB} INTERFACE
-    "-Wl,--wrap=mtpd_open" "-Wl,--wrap=mtpd_control_xfer_cb" "-Wl,--wrap=tud_mtp_command_received_cb")
+    "-Wl,--wrap=mtpd_open" "-Wl,--wrap=mtpd_control_xfer_cb" "-Wl,--wrap=tud_mtp_command_received_cb"
+    "-Wl,--wrap=mtpd_xfer_cb" "-Wl,--wrap=usbd_edpt_xfer")

@@ -567,6 +567,9 @@ static esp_err_t h_wifi_forget(httpd_req_t *req)
 
 static void reboot_cb(void *arg)
 {
+    // Перезапуск по просьбе пользователя: прошивка явно работает, закрепляем её, чтобы
+    // перезапуск в первую минуту после обновления не откатил её на прошлую версию.
+    esp_ota_mark_app_valid_cancel_rollback();
     esp_restart();
 }
 

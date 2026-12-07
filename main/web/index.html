@@ -381,6 +381,9 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="kv"><span data-t="uptime"></span><span id="sUp"></span></div>
         <div class="kv"><span data-t="lastReset"></span><span id="sReset" style="text-align:right"></span></div>
         <div class="seg"><button class="btn ghost" id="logBtn" data-t="logBtn"></button><button class="btn ghost" id="journalBtn" data-t="journalBtn"></button></div>
+        <div class="seg"><button class="btn ghost" id="logCopy" data-t="logCopy"></button><button class="btn ghost" id="journalCopy" data-t="journalCopy"></button></div>
+        <div id="logBox" class="hidden" style="margin-top:10px"><textarea id="logText" readonly style="width:100%;height:140px;font:12px ui-monospace,monospace;box-sizing:border-box"></textarea>
+          <div class="stack"><button class="btn wide" id="logBoxCopy" data-t="clipCopy"></button></div></div>
         <div class="note" data-t="logNote"></div>
         <div class="stack"><button class="btn ghost wide" id="rebootBtn" data-t="reboot"></button></div>
       </div>
@@ -443,7 +446,7 @@ var T = {
     clock: "Часы", cubeTime: "Время на кубике", phoneTime: "Взять время с телефона", tz: "Часовой пояс", timeSet: "Время на кубике обновлено", notSet: "не задано",
     timeNote: "Если время на кубике не задано, оно само берётся с телефона, когда вы открываете эту страницу. В сети с интернетом кубик сверяет время сам.",
     device: "Устройство", battery: "Батарея", storage: "Хранилище", uptime: "Работает", reboot: "Перезагрузить кубик",
-    logBtn: "Лог", journalBtn: "Журнал", logNote: "Лог — всё, что кубик пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: кубик понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… Кубик перезапустится, подождите около минуты", confirmReboot: "Перезагрузить кубик?", rebooting: "Перезагрузка…", noBatt: "нет (питание от USB)", charging: "заряжается",
+    logBtn: "Лог", journalBtn: "Журнал", logCopy: "Копировать лог", journalCopy: "Копировать журнал", loading: "Загрузка…", copyAgain: "Текст ниже — нажмите «Скопировать»", logNote: "Лог — всё, что кубик пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: кубик понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… Кубик перезапустится, подождите около минуты", confirmReboot: "Перезагрузить кубик?", rebooting: "Перезагрузка…", noBatt: "нет (питание от USB)", charging: "заряжается",
     days: "д", hours: "ч", mins: "мин",
     demo: "Демо-режим: это предпросмотр страницы без кубика. Файлы никуда не отправляются."
   },
@@ -480,7 +483,7 @@ var T = {
     clock: "Clock", cubeTime: "CubiX time", phoneTime: "Take time from this phone", tz: "Time zone", timeSet: "CubiX time updated", notSet: "not set",
     timeNote: "If CubiX has no time yet, it takes it from your phone when you open this page. On a network with internet CubiX syncs time itself.",
     device: "Device", battery: "Battery", storage: "Storage", uptime: "Uptime", reboot: "Restart CubiX",
-    logBtn: "Log", journalBtn: "Journal", logNote: "Log: everything CubiX printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX will restart, wait about a minute", confirmReboot: "Restart CubiX?", rebooting: "Restarting…", noBatt: "none (USB power)", charging: "charging",
+    logBtn: "Log", journalBtn: "Journal", logCopy: "Copy log", journalCopy: "Copy journal", loading: "Loading…", copyAgain: "Text is below: tap Copy", logNote: "Log: everything CubiX printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX will restart, wait about a minute", confirmReboot: "Restart CubiX?", rebooting: "Restarting…", noBatt: "none (USB power)", charging: "charging",
     days: "d", hours: "h", mins: "min",
     demo: "Demo mode: a preview of the page without CubiX. Files are not sent anywhere."
   }
@@ -1106,6 +1109,25 @@ $("sdFmtBtn").onclick = function () {
 function openText(url) { if (demo) return toast(t("demo")); window.open(url + "?t=" + Date.now(), "_blank"); }
 $("logBtn").onclick = function () { openText("/api/log"); };
 $("journalBtn").onclick = function () { openText("/api/journal"); };
+// Быстрое копирование: загружаем текст в поле и сразу копируем; если браузер не дал
+// скопировать без нового нажатия (iPhone по http), текст остаётся в поле с кнопкой «Скопировать».
+function copyText(ta, ok, fail) {
+  var txt = ta.value;
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt).then(ok, legacy); return; }
+  legacy();
+  function legacy() { ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); var r = false; try { r = document.execCommand("copy"); } catch (e) {} if (r) ok(); else fail(); ta.blur(); }
+}
+function copyFrom(url) {
+  if (demo) return toast(t("demo"));
+  toast(t("loading"));
+  fetch(url + "?t=" + Date.now()).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (txt) {
+    var ta = $("logText"); ta.value = txt; $("logBox").classList.remove("hidden");
+    copyText(ta, function () { toast(t("clipCopied")); }, function () { toast(t("copyAgain")); });
+  }).catch(function (e) { toast(t("error", e.message)); });
+}
+$("logCopy").onclick = function () { copyFrom("/api/log"); };
+$("journalCopy").onclick = function () { copyFrom("/api/journal"); };
+$("logBoxCopy").onclick = function () { copyText($("logText"), function () { toast(t("clipCopied")); }, function () { toast(t("copyAgain")); }); };
 $("rebootBtn").onclick = function () { sure(t("confirmReboot")).then(function () { api.reboot().then(function () { toast(t("rebooting")); }); }); };
 $("otaBtn").onclick = function () { $("otaIn").click(); };
 $("otaIn").onchange = function () {

@@ -113,8 +113,9 @@ bool usb_mtp_connected(void)
 #define MTP_EP_OUT 0x02     // как в s_cfg_mtp
 
 static int s_dbg_lines = 0;
+static void ep_state(const char *where);
 #define MTP_DBG(fmt, ...) do {                                  \
-        if (s_dbg_lines < 60) { s_dbg_lines++; ESP_LOGW(TAG, fmt, ##__VA_ARGS__); } \
+        if (s_dbg_lines < 120) { s_dbg_lines++; ESP_LOGW(TAG, fmt, ##__VA_ARGS__); } \
         else ESP_LOGI(TAG, fmt, ##__VA_ARGS__);                  \
     } while (0)
 
@@ -164,6 +165,7 @@ bool __wrap_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_req
         }
     }
     bool r = __real_mtpd_control_xfer_cb(rhport, stage, req);
+    if (stage == CONTROL_STAGE_ACK && req->bRequest == 0x64) ep_state("cancel done");
     if (stage == CONTROL_STAGE_SETUP) {
         MTP_DBG("MTP ctrl: type 0x%02x req 0x%02x val 0x%04x idx 0x%04x len %u -> %s",
                 req->bmRequestType, req->bRequest, req->wValue, req->wIndex, req->wLength, r ? "ok" : "stall");
@@ -178,5 +180,51 @@ int32_t __wrap_tud_mtp_command_received_cb(tud_mtp_cb_data_t *cb)
     MTP_DBG("MTP cmd 0x%04x ...", op);
     int32_t r = __real_tud_mtp_command_received_cb(cb);
     MTP_DBG("MTP cmd 0x%04x -> 0x%04lx", op, (unsigned long)(r > 0 ? r : 0));
+    return r;
+}
+
+// Обмен по bulk-точкам MTP: что пришло от компьютера и что кубик ставит на передачу/приём
+static void ep_state(const char *where)
+{
+    MTP_DBG("MTP eps @%s: out02 busy %d stall %d, in82 busy %d stall %d", where,
+            usbd_edpt_busy(0, 0x02), usbd_edpt_stalled(0, 0x02), usbd_edpt_busy(0, 0x82), usbd_edpt_stalled(0, 0x82));
+}
+
+void usb_mtp_debug_state(const char *where)
+{
+    if (s_mtp) ep_state(where);
+}
+
+static const uint8_t *s_out_buf = NULL;     // буфер приёма команд (запоминаем при постановке приёма на 0x02)
+
+bool __real_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t xferred_bytes);
+bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t xferred_bytes)
+{
+    if (ep_addr == 0x02 && s_out_buf && xferred_bytes >= 12) {
+        const uint8_t *b = s_out_buf;
+        MTP_DBG("MTP got ep 0x02: result %d, %lu bytes, type %u code 0x%04x tid %lu", (int)event, (unsigned long)xferred_bytes,
+                b[4] | (b[5] << 8), b[6] | (b[7] << 8), (unsigned long)(b[8] | (b[9] << 8) | (b[10] << 16) | ((uint32_t)b[11] << 24)));
+    } else {
+        MTP_DBG("MTP bulk done: ep 0x%02x result %d bytes %lu", ep_addr, (int)event, (unsigned long)xferred_bytes);
+    }
+    bool r = __real_mtpd_xfer_cb(rhport, ep_addr, event, xferred_bytes);
+    if (!r) MTP_DBG("MTP bulk handler FAILED (ep 0x%02x)", ep_addr);
+    return r;
+}
+
+bool __real_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr);
+bool __wrap_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr)
+{
+    if (ep_addr == 0x02) s_out_buf = buffer;
+    bool r = __real_usbd_edpt_xfer(rhport, ep_addr, buffer, total_bytes, is_isr);
+    if (s_mtp && ep_addr != 0x00 && ep_addr != 0x80) {
+        if (ep_addr == 0x82 && buffer && total_bytes >= 12) {
+            const uint8_t *b = buffer;
+            MTP_DBG("MTP send ep 0x82: %u bytes, type %u code 0x%04x -> %s", total_bytes,
+                    b[4] | (b[5] << 8), b[6] | (b[7] << 8), r ? "queued" : "FAILED");
+        } else {
+            MTP_DBG("MTP xfer ep 0x%02x: %u bytes -> %s", ep_addr, total_bytes, r ? "queued" : "FAILED");
+        }
+    }
     return r;
 }
