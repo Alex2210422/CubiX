@@ -19,6 +19,7 @@
 #include "diskio_impl.h"
 #include "diskio_sdmmc.h"
 #include "esp_heap_caps.h"
+#include "usb_mtp.h"
 
 static const char *TAG = "storage";
 #define FLASH_MOUNT "/data"
@@ -31,26 +32,33 @@ static wl_handle_t s_wl = WL_INVALID_HANDLE;
 static SemaphoreHandle_t s_lock;
 static int s_busy = 0;                         // сколько запросов веб-сервера сейчас работают с файлами
 static bool s_flash_mode = false;
+static bool s_mtp_mode = false;
 static tinyusb_msc_storage_handle_t s_msc = NULL;
 static volatile bool s_host = false;           // компьютер подключён (USB настроен хостом)
 static bool s_on_usb = false;                  // память сейчас у компьютера
 static bool s_want_usb = true;                 // отдавать память компьютеру (false после «Обновить»)
 
-static bool load_flash_mode(void)
+// Ключ "mode" (0 зарядка, 1 флешка, 2 MTP); старые прошивки знали только "flash"
+static usb_mode_t load_mode(void)
 {
     nvs_handle_t h;
-    uint8_t v = 0;
+    uint8_t flash = 0, mode = 0xFF;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
-        nvs_get_u8(h, "flash", &v);
+        nvs_get_u8(h, "flash", &flash);
+        nvs_get_u8(h, "mode", &mode);
         nvs_close(h);
     }
-    return v != 0;
+    if (mode <= USB_MODE_MTP) return (usb_mode_t)mode;
+    return flash ? USB_MODE_FLASH : USB_MODE_CHARGE;
 }
 
 static void usb_event(tinyusb_event_t *event, void *arg)
 {
     if (event->id == TINYUSB_EVENT_ATTACHED) s_host = true;
-    else if (event->id == TINYUSB_EVENT_DETACHED) s_host = false;
+    else if (event->id == TINYUSB_EVENT_DETACHED) {
+        s_host = false;
+        if (s_mtp_mode) usb_mtp_on_detach();
+    }
 }
 
 // Переключить владельца памяти. Вызывать под s_lock.
@@ -185,7 +193,9 @@ static esp_err_t init_storage(bool *sd)
 esp_err_t storage_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
-    s_flash_mode = load_flash_mode();
+    usb_mode_t mode = load_mode();
+    s_flash_mode = mode == USB_MODE_FLASH;
+    s_mtp_mode = mode == USB_MODE_MTP;
     bool sd = false;
     esp_err_t err = init_storage(&sd);
     if (err != ESP_OK) {
@@ -194,11 +204,15 @@ esp_err_t storage_init(void)
         return err;
     }
     if (s_flash_mode) {
-        // USB включаем только в режиме флешки; в режиме «только зарядка» компьютер кубик не видит
+        // USB включаем только в режимах флешки и MTP; в режиме «только зарядка» компьютер кубик не видит
         tinyusb_config_t tcfg = TINYUSB_DEFAULT_CONFIG(usb_event);
         if (tinyusb_driver_install(&tcfg) != ESP_OK) ESP_LOGE(TAG, "USB failed to start");
+    } else if (s_mtp_mode) {
+        // Как телефон: память всегда у кубика, компьютер работает с файлами по MTP
+        usb_mtp_start(usb_event);
     }
-    ESP_LOGI(TAG, "Files: %s, USB: %s", sd ? "microSD card" : "internal memory", s_flash_mode ? "flash drive" : "charge only");
+    ESP_LOGI(TAG, "Files: %s, USB: %s", sd ? "microSD card" : "internal memory",
+             s_flash_mode ? "flash drive" : s_mtp_mode ? "phone (MTP)" : "charge only");
     app_state_t *st = app_state_lock();
     st->storage_ok = true;
     st->storage_sd = sd;
@@ -248,17 +262,18 @@ void storage_update_usage(void)
     app_state_unlock();
 }
 
-bool storage_usb_flash_mode(void)
+usb_mode_t storage_usb_mode(void)
 {
-    return load_flash_mode();
+    return load_mode();
 }
 
-esp_err_t storage_set_usb_flash_mode(bool on)
+esp_err_t storage_set_usb_mode(usb_mode_t m)
 {
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
-    err = nvs_set_u8(h, "flash", on ? 1 : 0);
+    err = nvs_set_u8(h, "mode", (uint8_t)m);
+    if (err == ESP_OK) err = nvs_set_u8(h, "flash", m == USB_MODE_FLASH ? 1 : 0);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;
@@ -266,6 +281,7 @@ esp_err_t storage_set_usb_flash_mode(bool on)
 
 usb_state_t storage_usb_state(void)
 {
+    if (s_mtp_mode) return usb_mtp_connected() ? USB_MTP : USB_WAIT;
     if (!s_flash_mode || !s_msc) return USB_OFF;
     if (s_on_usb) return USB_PC;
     return s_host ? USB_CUBE : USB_WAIT;
@@ -288,6 +304,7 @@ usb_state_t storage_usb_toggle(void)
 
 void storage_poll(void)
 {
+    if (s_mtp_mode) { usb_mtp_poll(); return; }
     if (!s_msc || !s_flash_mode) return;
     app_state_t st;
     app_state_get(&st);

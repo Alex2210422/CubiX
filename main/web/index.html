@@ -162,6 +162,8 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: va
 .usb .btn { margin-top: 10px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .seg .btn { padding: 0 10px; font-size: 16px; }
+.seg.three { grid-template-columns: 1fr 1fr 1fr; }
+.seg.three .btn { padding: 0 6px; font-size: 14px; }
 .panel h4 { margin: 0 0 8px; }
 textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font: inherit; line-height: 1.35; display: block; }
 
@@ -339,7 +341,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       </div>
       <div class="panel">
         <h4>USB</h4>
-        <div class="seg"><button class="btn" id="usbFlash" data-t="usbFlash"></button><button class="btn" id="usbCharge" data-t="usbCharge"></button></div>
+        <div class="seg three"><button class="btn" id="usbMtp" data-t="usbMtp"></button><button class="btn" id="usbFlash" data-t="usbFlash"></button><button class="btn" id="usbCharge" data-t="usbCharge"></button></div>
         <div class="note" data-t="usbNote"></div>
       </div>
       <div class="panel">
@@ -429,8 +431,8 @@ var T = {
     joining: "Подключаюсь к «{0}»…", notConnected: "не подключено", setupMode: "точка доступа {0}",
     fw: "Прошивка", version: "Версия", fwPick: "Обновить прошивку (.bin)", fwNote: "Файл cubix.bin со страницы Releases на GitHub. Если новая версия не запустится, кубик сам вернёт старую.",
     fwUp: "Загрузка прошивки… {0}%", fwDone: "Готово! Кубик перезагружается…", fwConfirm: "Установить прошивку «{0}»?",
-    usbFlash: "Флешка", usbCharge: "Только зарядка",
-    usbNote: "Флешка: подключённый к компьютеру кубик виден как обычная флешка, файлы в это время у компьютера. Только зарядка: компьютер кубик не видит, страница работает всегда. После смены кубик перезапустится. Флешка по USB медленнее Wi-Fi — большие файлы удобнее по Wi-Fi.",
+    usbMtp: "Телефон", usbFlash: "Флешка", usbCharge: "Зарядка",
+    usbNote: "Телефон (MTP): компьютер видит кубик как телефон Android. Файлы доступны и на компьютере, и здесь одновременно, ничего переключать не надо. Буквы диска нет, некоторые программы открывают файл только после копирования на компьютер. Флешка: кубик виден как обычная флешка, но файлы в это время только у компьютера. Зарядка: компьютер кубик не видит. После смены кубик перезапустится. По USB медленнее, чем по Wi-Fi: большие файлы удобнее по Wi-Fi.",
     usbPcT: "Кубик подключён к компьютеру как флешка", usbPcX: "Файлы сейчас у компьютера, здесь они недоступны. Нажимайте «Обновить» только когда копирование на компьютере закончено.",
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
@@ -466,8 +468,8 @@ var T = {
     joining: "Connecting to “{0}”…", notConnected: "not connected", setupMode: "hotspot {0}",
     fw: "Firmware", version: "Version", fwPick: "Update firmware (.bin)", fwNote: "Use cubix.bin from the GitHub Releases page. If the new version fails to start, CubiX rolls back by itself.",
     fwUp: "Uploading firmware… {0}%", fwDone: "Done! CubiX is restarting…", fwConfirm: "Install firmware “{0}”?",
-    usbFlash: "Flash drive", usbCharge: "Charge only",
-    usbNote: "Flash drive: plugged into a computer, CubiX shows up as a normal USB drive and the files belong to the computer meanwhile. Charge only: the computer does not see CubiX and this page always works. CubiX restarts after a change. USB is slower than Wi-Fi, so big files are easier over Wi-Fi.",
+    usbMtp: "Phone", usbFlash: "Flash drive", usbCharge: "Charge only",
+    usbNote: "Phone (MTP): the computer sees CubiX like an Android phone. Files are available on the computer and here at the same time, nothing to switch. There is no drive letter, and some programs open a file only after it is copied to the computer. Flash drive: CubiX shows up as a normal USB drive, but meanwhile the files belong to the computer only. Charge only: the computer does not see CubiX. CubiX restarts after a change. USB is slower than Wi-Fi, so big files are easier over Wi-Fi.",
     usbPcT: "CubiX is connected to a computer as a USB drive", usbPcX: "The files are with the computer now and not available here. Press Refresh only after copying on the computer has finished.",
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
@@ -634,8 +636,8 @@ if (demo) (function () {
   api.forget = function () { wifi = { mode: "ap", ssid: "", ip: "" }; return wait(200, { ok: true }); };
   api.reboot = function () { return wait(300, { ok: true }); };
   api.sdFormat = function () { return wait(300, { ok: true }); };
-  var dtz = -new Date().getTimezoneOffset(), dset = false, dusb = { flash: true, state: /usb/.test(location.search) ? "pc" : "wait" };
-  api.usbMode = function (m) { dusb.flash = m === "flash"; dusb.state = dusb.flash ? "wait" : "off"; return wait(200, { ok: true }); };
+  var dtz = -new Date().getTimezoneOffset(), dset = false, dusb = { flash: true, mode: "flash", state: /usb/.test(location.search) ? "pc" : "wait" };
+  api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
   api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
   api.time = function (e, tz) { dtz = tz; dset = true; return wait(150, { ok: true }); };
   api.fileUrl = function (p) { return blobs[p] || "data:,"; };
@@ -758,8 +760,10 @@ function renderUsb() {
   $("usbTitle").textContent = t(pc ? "usbPcT" : "usbCubeT");
   $("usbText").textContent = t(pc ? "usbPcX" : "usbCubeX");
   $("usbBtn").textContent = t(pc ? "usbRefresh" : "usbGive");
-  $("usbFlash").className = "btn" + (u.flash ? "" : " ghost");
-  $("usbCharge").className = "btn" + (u.flash ? " ghost" : "");
+  var m = usbModeOf(u);
+  $("usbMtp").className = "btn" + (m === "mtp" ? "" : " ghost");
+  $("usbFlash").className = "btn" + (m === "flash" ? "" : " ghost");
+  $("usbCharge").className = "btn" + (m === "charge" ? "" : " ghost");
 }
 function renderStatus() {
   if (!st) return;
@@ -1030,12 +1034,14 @@ $("usbBtn").onclick = function () {
   api.usbRefresh().then(function (r) { if (st && st.usb) st.usb.state = r.state; renderUsb(); setTimeout(poll, 800); })
     .catch(function (e) { toast(t("error", e.message)); }).then(function () { b.disabled = false; });
 };
-function setUsb(flash) {
-  if (st && st.usb && !!st.usb.flash === flash) return;
-  sure(t("usbConfirm")).then(function () { api.usbMode(flash ? "flash" : "charge").then(function () { toast(t("rebooting")); setTimeout(poll, 8000); }).catch(function (e) { toast(t("error", e.message)); }); });
+function usbModeOf(u) { return u.mode || (u.flash ? "flash" : "charge"); }
+function setUsb(mode) {
+  if (st && st.usb && usbModeOf(st.usb) === mode) return;
+  sure(t("usbConfirm")).then(function () { api.usbMode(mode).then(function () { toast(t("rebooting")); setTimeout(poll, 8000); }).catch(function (e) { toast(t("error", e.message)); }); });
 }
-$("usbFlash").onclick = function () { setUsb(true); };
-$("usbCharge").onclick = function () { setUsb(false); };
+$("usbMtp").onclick = function () { setUsb("mtp"); };
+$("usbFlash").onclick = function () { setUsb("flash"); };
+$("usbCharge").onclick = function () { setUsb("charge"); };
 /* ---------- ночная перезагрузка ---------- */
 function saveNight(on) {
   var v = ($("nrTime").value || "04:00").split(":"), min = (+v[0]) * 60 + (+v[1] || 0);

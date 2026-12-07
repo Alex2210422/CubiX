@@ -10,7 +10,14 @@ typedef enum {
     USB_WAIT,           // режим флешки, компьютер не подключён
     USB_PC,             // память сейчас у компьютера
     USB_CUBE,           // компьютер подключён, но память забрал кубик (кнопка «Обновить»)
+    USB_MTP,            // режим «как телефон»: компьютер открыл кубик, файлы доступны и тут, и там
 } usb_state_t;
+
+typedef enum {
+    USB_MODE_CHARGE = 0,  // только зарядка
+    USB_MODE_FLASH = 1,   // флешка
+    USB_MODE_MTP = 2,     // как телефон (MTP)
+} usb_mode_t;
 
 esp_err_t storage_init(void);
 // Корневая папка для файлов ("/sdcard" или "/data"); NULL, если память сейчас у компьютера
@@ -23,8 +30,8 @@ bool storage_acquire(void);
 void storage_release(void);
 int storage_busy(void);                      // сколько запросов сейчас работают с файлами
 
-bool storage_usb_flash_mode(void);           // настройка: true = флешка, false = только зарядка
-esp_err_t storage_set_usb_flash_mode(bool on); // сохраняет; действует после перезагрузки
+usb_mode_t storage_usb_mode(void);            // настройка режима USB
+esp_err_t storage_set_usb_mode(usb_mode_t m);  // сохраняет; действует после перезагрузки
 usb_state_t storage_usb_state(void);
 // «Обновить»: забрать память у компьютера (кубик перечитает файлы) или вернуть её компьютеру
 usb_state_t storage_usb_toggle(void);

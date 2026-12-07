@@ -271,6 +271,8 @@ void ui_update(void)
             lv_label_set_text(l_hint, LV_SYMBOL_WARNING " Storage not available");
         } else if (!st.storage_sd) {
             lv_label_set_text(l_hint, LV_SYMBOL_SD_CARD " No microSD card:\nfiles in internal memory");
+        } else if (us == USB_MTP) {
+            lv_label_set_text(l_hint, LV_SYMBOL_USB " Connected to computer");
         } else {
             lv_label_set_text(l_hint, "Tap the screen for QR code");
         }

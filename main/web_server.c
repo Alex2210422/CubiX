@@ -22,6 +22,7 @@
 #include "cJSON.h"
 #include "app_state.h"
 #include "storage.h"
+#include "usb_mtp.h"
 #include "wifi_mgr.h"
 #include "clock.h"
 #include "health.h"
@@ -244,7 +245,9 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(s, "total", (double)st.storage_total);
     cJSON_AddNumberToObject(s, "free", (double)st.storage_free);
     cJSON *u = cJSON_AddObjectToObject(r, "usb");
-    cJSON_AddBoolToObject(u, "flash", storage_usb_flash_mode());
+    usb_mode_t um = storage_usb_mode();
+    cJSON_AddBoolToObject(u, "flash", um == USB_MODE_FLASH);
+    cJSON_AddStringToObject(u, "mode", um == USB_MODE_FLASH ? "flash" : um == USB_MODE_MTP ? "mtp" : "charge");
     cJSON_AddStringToObject(u, "state", usb_state_name(storage_usb_state()));
 
     cJSON *rec = cJSON_AddArrayToObject(r, "recent");
@@ -450,6 +453,7 @@ static esp_err_t h_upload(httpd_req_t *req)
     s->files_received++;
     app_state_unlock();
     storage_update_usage();
+    usb_mtp_notify(dst);
     ESP_LOGI(TAG, "Received file %s (%u bytes)", relfile, (unsigned)req->content_len);
 
     cJSON *res = cJSON_CreateObject();
@@ -486,6 +490,7 @@ static esp_err_t h_delete(httpd_req_t *req)
     if (!*r || !full_path(rel, fp, sizeof(fp))) return send_err(req, "400 Bad Request", "bad path");
     if (rm_tree(fp) != 0) return send_err(req, "500 Internal Server Error", "delete failed");
     storage_update_usage();
+    usb_mtp_notify(fp);
     return send_ok(req);
 }
 
@@ -504,6 +509,8 @@ static esp_err_t h_rename(httpd_req_t *req)
     if (strlcat(np, to, sizeof(np)) >= sizeof(np)) return send_err(req, "400 Bad Request", "long name");
     if (exists(np)) return send_err(req, "409 Conflict", "exists");
     if (rename(fp, np) != 0) return send_err(req, "500 Internal Server Error", "rename failed");
+    usb_mtp_notify(fp);
+    usb_mtp_notify(np);
     return send_ok(req);
 }
 
@@ -517,6 +524,7 @@ static esp_err_t h_mkdir(httpd_req_t *req)
     if (snprintf(fp, sizeof(fp), "%s/%s", dir, name) >= (int)sizeof(fp)) return send_err(req, "400 Bad Request", "long name");
     if (exists(fp)) return send_err(req, "409 Conflict", "exists");
     if (mkdir(fp, 0775) != 0) return send_err(req, "500 Internal Server Error", "mkdir failed");
+    usb_mtp_notify(fp);
     return send_ok(req);
 }
 
@@ -704,17 +712,18 @@ static const char *usb_state_name(usb_state_t s)
     case USB_WAIT: return "wait";
     case USB_PC:   return "pc";
     case USB_CUBE: return "cube";
+    case USB_MTP:  return "mtp";
     default:       return "off";
     }
 }
 
-// POST /api/usb?mode=flash|charge — сохранить настройку и перезагрузиться
+// POST /api/usb?mode=flash|mtp|charge — сохранить настройку и перезагрузиться
 static esp_err_t h_usb_mode(httpd_req_t *req)
 {
     char v[12];
     if (!get_param(req, "mode", v, sizeof(v))) return send_err(req, "400 Bad Request", "mode");
-    bool flash = strcmp(v, "flash") == 0;
-    if (storage_set_usb_flash_mode(flash) != ESP_OK) return send_err(req, "500 Internal Server Error", "nvs");
+    usb_mode_t m = !strcmp(v, "flash") ? USB_MODE_FLASH : !strcmp(v, "mtp") ? USB_MODE_MTP : USB_MODE_CHARGE;
+    if (storage_set_usb_mode(m) != ESP_OK) return send_err(req, "500 Internal Server Error", "nvs");
     send_ok(req);
     reboot_later(1000);
     return ESP_OK;
@@ -802,6 +811,7 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     // пишем во временный файл и подменяем — так при сбое старый текст не пропадёт
     if (ok) { remove(path); ok = rename(tmp, path) == 0; }
     if (!ok) { remove(tmp); return send_err(req, "500 Internal Server Error", "write"); }
+    usb_mtp_notify(path);
     return send_ok(req);
 }
 
