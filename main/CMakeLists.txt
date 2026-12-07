@@ -16,7 +16,6 @@ idf_component_register(
         "display.c"
         "logbuf.c"
         "usb_mtp.c"
-        "mtp_driver.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"

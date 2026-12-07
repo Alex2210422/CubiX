@@ -138,7 +138,7 @@ static bool idle(bool screen_awake)
     app_state_t st;
     app_state_get(&st);
     usb_state_t u = storage_usb_state();
-    return !screen_awake && !st.ota_running && storage_busy() == 0 && u != USB_PC && u != USB_CUBE;
+    return !screen_awake && !st.ota_running && storage_busy() == 0 && u != USB_PC && u != USB_CUBE && u != USB_MTP;
 }
 
 // Предупреждения и ошибки из лога — в журнал на карте (переживают перезапуск)

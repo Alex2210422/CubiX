@@ -55,10 +55,7 @@ static usb_mode_t load_mode(void)
 static void usb_event(tinyusb_event_t *event, void *arg)
 {
     if (event->id == TINYUSB_EVENT_ATTACHED) s_host = true;
-    else if (event->id == TINYUSB_EVENT_DETACHED) {
-        s_host = false;
-        if (s_mtp_mode) usb_mtp_on_detach();
-    }
+    else if (event->id == TINYUSB_EVENT_DETACHED) s_host = false;
 }
 
 // Переключить владельца памяти. Вызывать под s_lock.
@@ -205,11 +202,10 @@ esp_err_t storage_init(void)
     }
     if (s_flash_mode) {
         // USB включаем только в режимах флешки и MTP; в режиме «только зарядка» компьютер кубик не видит
-        tinyusb_config_t tcfg = TINYUSB_DEFAULT_CONFIG(usb_event);
-        if (tinyusb_driver_install(&tcfg) != ESP_OK) ESP_LOGE(TAG, "USB failed to start");
+        usb_flash_start(usb_event);
     } else if (s_mtp_mode) {
         // Как телефон: память всегда у кубика, компьютер работает с файлами по MTP
-        usb_mtp_start(usb_event);
+        usb_mtp_start(usb_event, s_root, sd);
     }
     ESP_LOGI(TAG, "Files: %s, USB: %s", sd ? "microSD card" : "internal memory",
              s_flash_mode ? "flash drive" : s_mtp_mode ? "phone (MTP)" : "charge only");
@@ -304,7 +300,6 @@ usb_state_t storage_usb_toggle(void)
 
 void storage_poll(void)
 {
-    if (s_mtp_mode) { usb_mtp_poll(); return; }
     if (!s_msc || !s_flash_mode) return;
     app_state_t st;
     app_state_get(&st);
