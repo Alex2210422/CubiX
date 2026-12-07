@@ -108,6 +108,9 @@ bool usb_mtp_connected(void)
 // Отладка MTP: перехватываем вызовы драйвера TinyUSB (ключ компоновщика --wrap, см. CMakeLists.txt)
 // и пишем в журнал (строки W), что делал компьютер. Первые 60 строк — в журнал, дальше — только в лог.
 #include "class/mtp/mtp_device.h"
+#include "device/usbd_pvt.h"
+
+#define MTP_EP_OUT 0x02     // как в s_cfg_mtp
 
 static int s_dbg_lines = 0;
 #define MTP_DBG(fmt, ...) do {                                  \
@@ -125,9 +128,41 @@ uint16_t __wrap_mtpd_open(uint8_t rhport, tusb_desc_interface_t const *itf_desc,
     return r;
 }
 
+// Исправление ошибок драйвера MTP в TinyUSB из esp_tinyusb 3.0.1 (в новой TinyUSB они уже исправлены):
+//  1) запрос «Get Device Status» (0x67) отвергался (stall), а Windows задаёт его первым делом
+//     и без ответа «OK» не начинает работу с устройством;
+//  2) «Device Reset» (0x66) не завершался: драйвер не отправлял подтверждение, Windows ждала ~30 с.
+#define MTP_CTRL_RESET       0x66
+#define MTP_CTRL_DEV_STATUS  0x67
+static uint16_t s_dev_status[2] __attribute__((aligned(4)));
+
 bool __real_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *req);
 bool __wrap_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *req)
 {
+    if (req->bmRequestType_bit.type == TUSB_REQ_TYPE_CLASS) {
+        if (req->bRequest == MTP_CTRL_DEV_STATUS) {
+            if (stage != CONTROL_STAGE_SETUP) return true;
+            s_dev_status[0] = 4;        // длина ответа
+            s_dev_status[1] = 0x2001;   // MTP «OK»
+            bool r = tud_control_xfer(rhport, req, s_dev_status, 4);
+            MTP_DBG("MTP ctrl: device status -> %s", r ? "OK sent" : "FAILED");
+            return r;
+        }
+        if (req->bRequest == MTP_CTRL_RESET) {
+            if (stage == CONTROL_STAGE_SETUP) {
+                __real_mtpd_control_xfer_cb(rhport, stage, req);   // снимает stall с bulk-точек
+                bool r = tud_control_status(rhport, req);
+                MTP_DBG("MTP ctrl: device reset -> %s", r ? "ok" : "FAILED");
+                return r;
+            }
+            if (stage == CONTROL_STAGE_ACK) {
+                // Драйвер заново ставит приём команды; если приём ещё ждёт — только сбрасываем сессию
+                if (!usbd_edpt_busy(rhport, MTP_EP_OUT)) return __real_mtpd_control_xfer_cb(rhport, stage, req);
+                return tud_mtp_request_device_reset_cb(NULL);
+            }
+            return true;
+        }
+    }
     bool r = __real_mtpd_control_xfer_cb(rhport, stage, req);
     if (stage == CONTROL_STAGE_SETUP) {
         MTP_DBG("MTP ctrl: type 0x%02x req 0x%02x val 0x%04x idx 0x%04x len %u -> %s",
