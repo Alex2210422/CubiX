@@ -13,6 +13,7 @@ idf_component_register(
         "storage.c"
         "web_server.c"
         "ui.c"
+        "display.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"

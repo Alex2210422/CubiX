@@ -19,6 +19,8 @@ static void sntp_synced(struct timeval *tv);
 #include "mdns.h"
 #include "app_state.h"
 #include "dns_captive.h"
+#include "esp_heap_caps.h"
+#include "health.h"
 
 static const char *TAG = "wifi";
 
@@ -182,8 +184,21 @@ void wifi_mgr_start(void)
     esp_netif_set_hostname(s_sta, "cubix");
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    // Не падать, если памяти не хватило: несколько попыток, потом работаем без Wi-Fi
+    esp_err_t werr = ESP_FAIL;
+    for (int i = 0; i < 5 && werr != ESP_OK; i++) {
+        werr = esp_wifi_init(&cfg);
+        if (werr != ESP_OK) {
+            ESP_LOGE(TAG, "Wi-Fi init failed (%s), free internal %u B, try %d", esp_err_to_name(werr),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), i + 1);
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+    }
+    if (werr != ESP_OK) {
+        health_log("Wi-Fi did not start: %s", esp_err_to_name(werr));
+        return;
+    }
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
 
@@ -212,9 +227,9 @@ void wifi_mgr_start(void)
     app_state_unlock();
 
     // Сразу APSTA, чтобы обе конфигурации применились; лишнюю точку доступа потом выключим
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_config(WIFI_IF_AP, &ap));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_config(WIFI_IF_STA, &sta));
     s_ap_on = true;
     if (s_have_creds) {
         esp_wifi_set_mode(WIFI_MODE_STA);
@@ -224,7 +239,8 @@ void wifi_mgr_start(void)
     }
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
     s_connect_start_ms = app_millis();
-    ESP_ERROR_CHECK(esp_wifi_start());
+    esp_err_t serr = esp_wifi_start();
+    if (serr != ESP_OK) health_log("Wi-Fi start failed: %s", esp_err_to_name(serr));
 
     // mDNS: адрес http://cubix.local
     if (mdns_init() == ESP_OK) {

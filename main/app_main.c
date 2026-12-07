@@ -21,6 +21,7 @@
 #include "ui.h"
 #include "clock.h"
 #include "health.h"
+#include "display.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -86,7 +87,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
     // Экран + тач (драйверы из официального BSP Waveshare)
-    lv_display_t *disp = bsp_display_start();
+    lv_display_t *disp = display_start();
     s_display_ok = disp != NULL;
     if (s_display_ok) {
         LOCK();

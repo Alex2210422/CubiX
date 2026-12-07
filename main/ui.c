@@ -1,5 +1,6 @@
 // Экран кубика: большие часы; касание (или KEY) — QR-код для страницы обмена файлами.
 #include "ui.h"
+#include "display.h"
 #include <stdio.h>
 #include <string.h>
 #include "lvgl.h"
@@ -46,7 +47,7 @@ static void set_brightness(int pct)
 {
     if (pct == s_brightness) return;
     s_brightness = pct;
-    bsp_display_brightness_set(pct);
+    display_brightness_set(pct);
 }
 
 static lv_obj_t *mk_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color)
