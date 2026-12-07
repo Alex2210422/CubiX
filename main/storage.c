@@ -56,10 +56,8 @@ static void usb_event(tinyusb_event_t *event, void *arg)
 {
     if (event->id == TINYUSB_EVENT_ATTACHED) s_host = true;
     else if (event->id == TINYUSB_EVENT_DETACHED) s_host = false;
-    // В журнал (строка W): что делал компьютер с USB — для поиска проблем с подключением
     static const char *names[] = { "connected", "disconnected", "suspended", "resumed" };
-    ESP_LOGW(TAG, "USB event: %s", event->id <= 3 ? names[event->id] : "other");
-    if (event->id == TINYUSB_EVENT_SUSPENDED) usb_mtp_debug_state("suspend");
+    ESP_LOGI(TAG, "USB event: %s", event->id <= 3 ? names[event->id] : "other");
 }
 
 // Переключить владельца памяти. Вызывать под s_lock.

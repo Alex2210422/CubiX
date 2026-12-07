@@ -10,6 +10,9 @@
 esp_err_t usb_flash_start(tinyusb_event_cb_t event_cb);
 // Телефон: только интерфейс MTP; root — уже смонтированная папка с файлами ("/sdcard" или "/data")
 esp_err_t usb_mtp_start(tinyusb_event_cb_t event_cb, const char *root, bool sd);
-bool usb_mtp_connected(void);
-void usb_mtp_debug_state(const char *where);   // отладка: состояние точек MTP в журнал
-          // компьютер открыл кубик по MTP
+bool usb_mtp_connected(void);          // компьютер открыл кубик по MTP
+// Сообщить компьютеру (по MTP), что файл или папка изменились через Wi-Fi. path — полный путь.
+// Ничего не делают, если кубик не в режиме «Телефон» или компьютер не открыл сеанс.
+void usb_mtp_file_added(const char *path);
+void usb_mtp_file_removed(const char *path);
+void usb_mtp_file_changed(const char *path);   // перезаписан (удалён и добавлен заново)

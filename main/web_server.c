@@ -26,6 +26,7 @@
 #include "clock.h"
 #include "health.h"
 #include "logbuf.h"
+#include "usb_mtp.h"
 #include "nvs.h"
 
 static const char *TAG = "web";
@@ -452,6 +453,7 @@ static esp_err_t h_upload(httpd_req_t *req)
     s->files_received++;
     app_state_unlock();
     storage_update_usage();
+    usb_mtp_file_added(dst);            // компьютеру по MTP: появился новый файл
     ESP_LOGI(TAG, "Received file %s (%u bytes)", relfile, (unsigned)req->content_len);
 
     cJSON *res = cJSON_CreateObject();
@@ -488,6 +490,7 @@ static esp_err_t h_delete(httpd_req_t *req)
     if (!*r || !full_path(rel, fp, sizeof(fp))) return send_err(req, "400 Bad Request", "bad path");
     if (rm_tree(fp) != 0) return send_err(req, "500 Internal Server Error", "delete failed");
     storage_update_usage();
+    usb_mtp_file_removed(fp);
     return send_ok(req);
 }
 
@@ -506,6 +509,8 @@ static esp_err_t h_rename(httpd_req_t *req)
     if (strlcat(np, to, sizeof(np)) >= sizeof(np)) return send_err(req, "400 Bad Request", "long name");
     if (exists(np)) return send_err(req, "409 Conflict", "exists");
     if (rename(fp, np) != 0) return send_err(req, "500 Internal Server Error", "rename failed");
+    usb_mtp_file_removed(fp);
+    usb_mtp_file_added(np);
     return send_ok(req);
 }
 
@@ -519,6 +524,7 @@ static esp_err_t h_mkdir(httpd_req_t *req)
     if (snprintf(fp, sizeof(fp), "%s/%s", dir, name) >= (int)sizeof(fp)) return send_err(req, "400 Bad Request", "long name");
     if (exists(fp)) return send_err(req, "409 Conflict", "exists");
     if (mkdir(fp, 0775) != 0) return send_err(req, "500 Internal Server Error", "mkdir failed");
+    usb_mtp_file_added(fp);
     return send_ok(req);
 }
 
@@ -808,6 +814,7 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     // пишем во временный файл и подменяем — так при сбое старый текст не пропадёт
     if (ok) { remove(path); ok = rename(tmp, path) == 0; }
     if (!ok) { remove(tmp); return send_err(req, "500 Internal Server Error", "write"); }
+    usb_mtp_file_changed(path);
     return send_ok(req);
 }
 

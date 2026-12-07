@@ -112,34 +112,25 @@ bool usb_mtp_connected(void)
 }
 
 // ---------------------------------------------------------------------------
-// Отладка MTP: перехватываем вызовы драйвера TinyUSB (ключ компоновщика --wrap, см. CMakeLists.txt)
-// и пишем в журнал (строки W), что делал компьютер. Первые 60 строк — в журнал, дальше — только в лог.
+// Доработки драйвера MTP из esp_tinyusb 3.0.1 / TinyUSB 0.21. Вызовы драйвера перехватываются
+// ключом компоновщика --wrap (см. CMakeLists.txt).
 #include "class/mtp/mtp_device.h"
 #include "device/usbd_pvt.h"
+#include <sys/stat.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "mtp/tinyusb_mtp_internal.h"
+#include "mtp/tinyusb_mtp_context.h"
+#include "mtp/tinyusb_mtp_object_store.h"
 
-#define MTP_EP_OUT 0x02     // как в s_cfg_mtp
+#define MTP_EP_EVT  0x81    // как в s_cfg_mtp
+#define MTP_EP_OUT  0x02
+#define MTP_EP_IN   0x82
+#define MTP_STORAGE 0x00010001u     // id единственного хранилища (первое зарегистрированное)
 
-static int s_dbg_lines = 0;
-static void ep_state(const char *where);
-#define MTP_DBG(fmt, ...) do {                                  \
-        if (s_dbg_lines < 120) { s_dbg_lines++; ESP_LOGW(TAG, fmt, ##__VA_ARGS__); } \
-        else ESP_LOGI(TAG, fmt, ##__VA_ARGS__);                  \
-    } while (0)
-
-uint16_t __real_mtpd_open(uint8_t rhport, tusb_desc_interface_t const *itf_desc, uint16_t max_len);
-uint16_t __wrap_mtpd_open(uint8_t rhport, tusb_desc_interface_t const *itf_desc, uint16_t max_len)
-{
-    uint16_t r = __real_mtpd_open(rhport, itf_desc, max_len);
-    if (itf_desc && itf_desc->bInterfaceClass == TUSB_CLASS_IMAGE) {
-        MTP_DBG("MTP open: itf %u, len %u -> %u%s", itf_desc->bInterfaceNumber, max_len, r, r ? "" : " (FAILED)");
-    }
-    return r;
-}
-
-// Исправление ошибок драйвера MTP в TinyUSB из esp_tinyusb 3.0.1 (в новой TinyUSB они уже исправлены):
-//  1) запрос «Get Device Status» (0x67) отвергался (stall), а Windows задаёт его первым делом
-//     и без ответа «OK» не начинает работу с устройством;
-//  2) «Device Reset» (0x66) не завершался: драйвер не отправлял подтверждение, Windows ждала ~30 с.
+// 1) «Get Device Status» (0x67): драйвер отвечал stall, а Windows задаёт его первым делом.
+// 2) «Device Reset» (0x66): драйвер не отправлял подтверждение, Windows ждала ~30 с.
 #define MTP_CTRL_RESET       0x66
 #define MTP_CTRL_DEV_STATUS  0x67
 static uint16_t s_dev_status[2] __attribute__((aligned(4)));
@@ -152,16 +143,12 @@ bool __wrap_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_req
             if (stage != CONTROL_STAGE_SETUP) return true;
             s_dev_status[0] = 4;        // длина ответа
             s_dev_status[1] = 0x2001;   // MTP «OK»
-            bool r = tud_control_xfer(rhport, req, s_dev_status, 4);
-            MTP_DBG("MTP ctrl: device status -> %s", r ? "OK sent" : "FAILED");
-            return r;
+            return tud_control_xfer(rhport, req, s_dev_status, 4);
         }
         if (req->bRequest == MTP_CTRL_RESET) {
             if (stage == CONTROL_STAGE_SETUP) {
                 __real_mtpd_control_xfer_cb(rhport, stage, req);   // снимает stall с bulk-точек
-                bool r = tud_control_status(rhport, req);
-                MTP_DBG("MTP ctrl: device reset -> %s", r ? "ok" : "FAILED");
-                return r;
+                return tud_control_status(rhport, req);
             }
             if (stage == CONTROL_STAGE_ACK) {
                 // Драйвер заново ставит приём команды; если приём ещё ждёт — только сбрасываем сессию
@@ -171,67 +158,123 @@ bool __wrap_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_req
             return true;
         }
     }
-    bool r = __real_mtpd_control_xfer_cb(rhport, stage, req);
-    if (stage == CONTROL_STAGE_ACK && req->bRequest == 0x64) ep_state("cancel done");
-    if (stage == CONTROL_STAGE_SETUP) {
-        MTP_DBG("MTP ctrl: type 0x%02x req 0x%02x val 0x%04x idx 0x%04x len %u -> %s",
-                req->bmRequestType, req->bRequest, req->wValue, req->wIndex, req->wLength, r ? "ok" : "stall");
-    }
-    return r;
+    return __real_mtpd_control_xfer_cb(rhport, stage, req);
 }
 
-int32_t __real_tud_mtp_command_received_cb(tud_mtp_cb_data_t *cb);
-int32_t __wrap_tud_mtp_command_received_cb(tud_mtp_cb_data_t *cb)
-{
-    uint16_t op = cb->command_container ? cb->command_container->header.code : 0;
-    MTP_DBG("MTP cmd 0x%04x ...", op);
-    int32_t r = __real_tud_mtp_command_received_cb(cb);
-    MTP_DBG("MTP cmd 0x%04x -> 0x%04lx", op, (unsigned long)(r > 0 ? r : 0));
-    return r;
-}
+// 3) В описании устройства (GetDeviceInfo) список поддерживаемых событий пуст. Дописываем туда
+// «объект добавлен» и «объект удалён», чтобы Windows принимала наши уведомления об изменениях.
+static uint16_t rd16(const uint8_t *b) { return b[0] | (b[1] << 8); }
+static uint32_t rd32(const uint8_t *b) { return b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24); }
+static void wr16(uint8_t *b, uint16_t v) { b[0] = v; b[1] = v >> 8; }
+static void wr32(uint8_t *b, uint32_t v) { b[0] = v; b[1] = v >> 8; b[2] = v >> 16; b[3] = v >> 24; }
 
-// Обмен по bulk-точкам MTP: что пришло от компьютера и что кубик ставит на передачу/приём
-static void ep_state(const char *where)
+static uint16_t patch_device_info(uint8_t *b, uint16_t total)
 {
-    MTP_DBG("MTP eps @%s: out02 busy %d stall %d, in82 busy %d stall %d", where,
-            usbd_edpt_busy(0, 0x02), usbd_edpt_stalled(0, 0x02), usbd_edpt_busy(0, 0x82), usbd_edpt_stalled(0, 0x82));
-}
-
-void usb_mtp_debug_state(const char *where)
-{
-    if (s_mtp) ep_state(where);
-}
-
-static const uint8_t *s_out_buf = NULL;     // буфер приёма команд (запоминаем при постановке приёма на 0x02)
-
-bool __real_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t xferred_bytes);
-bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t event, uint32_t xferred_bytes)
-{
-    if (ep_addr == 0x02 && s_out_buf && xferred_bytes >= 12) {
-        const uint8_t *b = s_out_buf;
-        MTP_DBG("MTP got ep 0x02: result %d, %lu bytes, type %u code 0x%04x tid %lu", (int)event, (unsigned long)xferred_bytes,
-                b[4] | (b[5] << 8), b[6] | (b[7] << 8), (unsigned long)(b[8] | (b[9] << 8) | (b[10] << 16) | ((uint32_t)b[11] << 24)));
-    } else {
-        MTP_DBG("MTP bulk done: ep 0x%02x result %d bytes %lu", ep_addr, (int)event, (unsigned long)xferred_bytes);
-    }
-    bool r = __real_mtpd_xfer_cb(rhport, ep_addr, event, xferred_bytes);
-    if (!r) MTP_DBG("MTP bulk handler FAILED (ep 0x%02x)", ep_addr);
-    return r;
+    // заголовок контейнера: len(4) type(2) code(2) tid(4); тип 2 = данные, код 0x1001 = GetDeviceInfo
+    if (total < 12 || rd16(b + 4) != 2 || rd16(b + 6) != 0x1001 || rd32(b) != total) return total;
+    if (total + 4 > CFG_TUD_MTP_EP_BUFSIZE) return total;
+    uint32_t off = 12 + 2 + 4 + 2;                  // StandardVersion, VendorExtensionID, MTPVersion
+    if (off >= total) return total;
+    off += 1 + 2u * b[off];                         // MTPExtensions (строка)
+    off += 2;                                       // FunctionalMode
+    if (off + 4 > total) return total;
+    off += 4 + 2u * rd32(b + off);                  // OperationsSupported
+    if (off + 4 > total || rd32(b + off) != 0) return total;   // EventsSupported уже не пуст — не трогаем
+    memmove(b + off + 8, b + off + 4, total - (off + 4));
+    wr32(b + off, 2);
+    wr16(b + off + 4, 0x4002);                      // ObjectAdded
+    wr16(b + off + 6, 0x4003);                      // ObjectRemoved
+    total += 4;
+    wr32(b, total);
+    return total;
 }
 
 bool __real_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr);
 bool __wrap_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr)
 {
-    if (ep_addr == 0x02) s_out_buf = buffer;
-    bool r = __real_usbd_edpt_xfer(rhport, ep_addr, buffer, total_bytes, is_isr);
-    if (s_mtp && ep_addr != 0x00 && ep_addr != 0x80) {
-        if (ep_addr == 0x82 && buffer && total_bytes >= 12) {
-            const uint8_t *b = buffer;
-            MTP_DBG("MTP send ep 0x82: %u bytes, type %u code 0x%04x -> %s", total_bytes,
-                    b[4] | (b[5] << 8), b[6] | (b[7] << 8), r ? "queued" : "FAILED");
-        } else {
-            MTP_DBG("MTP xfer ep 0x%02x: %u bytes -> %s", ep_addr, total_bytes, r ? "queued" : "FAILED");
+    if (s_mtp && ep_addr == MTP_EP_IN && buffer) total_bytes = patch_device_info(buffer, total_bytes);
+    return __real_usbd_edpt_xfer(rhport, ep_addr, buffer, total_bytes, is_isr);
+}
+
+// ---------------------------------------------------------------------------
+// Уведомления компьютеру: файлы изменились через Wi-Fi. Без них Windows показывает старый список,
+// пока кабель не переподключить (так же делают телефоны Android).
+static uint8_t s_evt[16] __attribute__((aligned(4)));
+
+static void send_event(uint16_t code, uint32_t handle)
+{
+    for (int i = 0; i < 50; i++) {                  // до 0,5 с ждём, пока уйдёт прошлое событие
+        if (!tud_mtp_mounted()) return;
+        if (usbd_edpt_claim(0, MTP_EP_EVT)) {
+            wr32(s_evt, sizeof(s_evt));
+            wr16(s_evt + 4, 4);                     // тип контейнера: событие
+            wr16(s_evt + 6, code);
+            wr32(s_evt + 8, 0);                     // transaction id
+            wr32(s_evt + 12, handle);
+            if (!usbd_edpt_xfer(0, MTP_EP_EVT, s_evt, sizeof(s_evt), false)) usbd_edpt_release(0, MTP_EP_EVT);
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    ESP_LOGW(TAG, "MTP event 0x%04x not sent (endpoint busy)", code);
+}
+
+static bool session_ready(void)
+{
+    return s_mtp && tud_mounted() && tud_mtp_mounted() && mtp_session_is_open();
+}
+
+void usb_mtp_file_added(const char *path)
+{
+    if (!path || !session_ready()) return;
+    struct stat st;
+    if (stat(path, &st) != 0) return;
+    char dir[256];
+    strlcpy(dir, path, sizeof(dir));
+    char *slash = strrchr(dir, '/');
+    if (!slash) return;
+    *slash = 0;
+    uint32_t handle = MTP_OBJECT_HANDLE_INVALID;
+    if (!mtp_lifecycle_enter()) return;
+    mtp_lock();
+    tinyusb_mtp_storage_t *storage = mtp_storage_from_id_locked(MTP_STORAGE);
+    if (storage) {
+        uint32_t parent = MTP_ROOT_PARENT;
+        bool known = strcmp(dir, storage->base_path) == 0;      // файл в корне хранилища
+        if (!known) {
+            // папку компьютер ещё не открывал — уведомлять не нужно, он прочитает её при открытии
+            mtp_object_t *p = mtp_find_object_by_path_locked(storage, dir);
+            if (p) { parent = p->handle; known = true; }
+        }
+        if (known) {
+            mtp_object_t *o = mtp_get_or_create_object_locked(storage, parent, path, &st);
+            if (o) handle = o->handle;
         }
     }
-    return r;
+    mtp_unlock();
+    mtp_lifecycle_exit();
+    if (handle != MTP_OBJECT_HANDLE_INVALID) send_event(0x4002, handle);   // ObjectAdded
+}
+
+void usb_mtp_file_removed(const char *path)
+{
+    if (!path || !session_ready()) return;
+    uint32_t handle = MTP_OBJECT_HANDLE_INVALID;
+    if (!mtp_lifecycle_enter()) return;
+    mtp_lock();
+    tinyusb_mtp_storage_t *storage = mtp_storage_from_id_locked(MTP_STORAGE);
+    mtp_object_t *o = storage ? mtp_find_object_by_path_locked(storage, path) : NULL;
+    if (o) {
+        handle = o->handle;
+        mtp_drop_objects_under_path_locked(storage, path);  // сам объект и всё, что было в папке
+    }
+    mtp_unlock();
+    mtp_lifecycle_exit();
+    if (handle != MTP_OBJECT_HANDLE_INVALID) send_event(0x4003, handle);   // ObjectRemoved
+}
+
+void usb_mtp_file_changed(const char *path)
+{
+    usb_mtp_file_removed(path);
+    usb_mtp_file_added(path);
 }
