@@ -26,8 +26,18 @@
 static const char *TAG = "main";
 static bool s_display_ok = false;
 
-#define LOCK()   bsp_display_lock(-1)
-#define UNLOCK() bsp_display_unlock()
+// Замок LVGL. bsp_display_lock() возвращает результат esp_lv_adapter_lock() как bool,
+// а тот при успехе отдаёт ESP_OK (= 0) — получалось «не удалось», хотя замок взят.
+// Из-за этого главный цикл не обновлял экран и не отпускал замок, и тач переставал работать.
+// Поэтому зовём адаптер напрямую и понимаем оба варианта ответа (bool или esp_err_t).
+#define LV_LOCK_OK(r) _Generic((r), _Bool: (bool)(r), default: ((r) == ESP_OK))
+static bool ui_lock(void)
+{
+    __auto_type r = esp_lv_adapter_lock(-1);
+    return LV_LOCK_OK(r);
+}
+#define LOCK()   ui_lock()
+#define UNLOCK() esp_lv_adapter_unlock()
 
 static void on_button(btn_id_t id, btn_event_t ev)
 {
