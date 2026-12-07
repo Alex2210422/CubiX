@@ -16,6 +16,7 @@ idf_component_register(
         "display.c"
         "logbuf.c"
         "usb_mtp.c"
+        "mtp_driver.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
@@ -28,12 +29,3 @@ idf_component_register(
 # lvgl.h подключается напрямую (нужно для файлов шрифтов)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-format-truncation)
 
-# Режим «как телефон» (MTP): драйвер MTP есть в TinyUSB внутри esp_tinyusb, но там не собирается.
-# Собираем его здесь вместе с usb_mtp.c, с включённым MTP и своими настройками (mtp_cfg.h).
-idf_component_get_property(tusb_dir espressif__esp_tinyusb COMPONENT_DIR)
-set(MTP_DRIVER_SRC "${tusb_dir}/tinyusb/src/class/mtp/mtp_device.c")
-target_sources(${COMPONENT_LIB} PRIVATE "${MTP_DRIVER_SRC}")
-set_source_files_properties("${MTP_DRIVER_SRC}" "${CMAKE_CURRENT_LIST_DIR}/usb_mtp.c"
-    PROPERTIES
-        COMPILE_DEFINITIONS "CFG_TUD_MTP=1"
-        COMPILE_OPTIONS "-include;${CMAKE_CURRENT_LIST_DIR}/mtp_cfg.h;-Wno-error")

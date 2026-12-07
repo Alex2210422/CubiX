@@ -1,6 +1,8 @@
-// Настройки MTP-класса TinyUSB. Подключается принудительно (-include) только к usb_mtp.c и mtp_device.c,
+// Настройки MTP-класса TinyUSB. Подключается ПЕРВЫМ только в usb_mtp.c и mtp_driver.c;
 // остальная прошивка собирается без MTP (CFG_TUD_MTP=0), поэтому MTP регистрируется как драйвер приложения.
 #pragma once
+
+#define CFG_TUD_MTP                     1
 
 #define CFG_TUD_MTP_EP_BUFSIZE          4096
 #define CFG_TUD_MTP_EP_CONTROL_BUFSIZE  16

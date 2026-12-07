@@ -1,5 +1,6 @@
 // MTP (как телефон Android) поверх файлов кубика. Транспорт MTP — из TinyUSB (class/mtp/mtp_device.c),
 // здесь — описание устройства для компьютера и ответы на команды: список папок, чтение, запись, удаление.
+#include "mtp_cfg.h"      // до всех остальных: включает MTP в заголовках TinyUSB
 #include "usb_mtp.h"
 #include <string.h>
 #include <strings.h>
