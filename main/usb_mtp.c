@@ -54,7 +54,6 @@ static bool s_mtp = false;
 static esp_err_t start(tinyusb_event_cb_t event_cb, const tusb_desc_device_t *dev, const uint8_t *cfg)
 {
     tinyusb_config_t tcfg = TINYUSB_DEFAULT_CONFIG(event_cb);
-    tcfg.task.size = 8192;
     tcfg.descriptor.device = dev;
     tcfg.descriptor.string = s_strings;
     tcfg.descriptor.string_count = sizeof(s_strings) / sizeof(s_strings[0]);
