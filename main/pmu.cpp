@@ -59,9 +59,9 @@ esp_err_t pmu_init(void)
     // На плате нет датчика температуры батареи (TS) — без этого зарядка работает неправильно
     s_pmu.disableTSPinMeasure();
 
-    // Зарядка: как в примере Waveshare
+    // Зарядка: батарея маленькая (EEMB 320 мА·ч, запасная) — 100 мА, около 0.3C, бережно
     s_pmu.setPrechargeCurr(XPOWERS_AXP2101_PRECHARGE_50MA);
-    s_pmu.setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_400MA);
+    s_pmu.setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_100MA);
     s_pmu.setChargerTerminationCurr(XPOWERS_AXP2101_CHG_ITERM_25MA);
     s_pmu.setChargeTargetVoltage(XPOWERS_AXP2101_CHG_VOL_4V2);
 
