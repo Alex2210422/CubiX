@@ -58,6 +58,8 @@ static bool s_enc;
 static struct {
     uint16_t ancs_s, ancs_e, ams_s, ams_e;
     uint16_t ns, cp, ds, rc, eu;
+    uint16_t ns_c, ds_c, eu_c;          // описатели подписки (CCCD) — ищем, а не угадываем
+    uint8_t eu_bad;                     // подписка на музыку не удалась
 } H;
 
 static ble_music_t s_music;
@@ -210,6 +212,7 @@ static void ams_update(const uint8_t *d, int len)
     const uint8_t *v = d + 3;
     int vl = len - 3;
     char tmp[96];
+    ESP_LOGI(TAG, "Music %d/%d: %.*s", ent, attr, vl > 40 ? 40 : vl, (const char *)v);
     LOCK();
     if (ent == 0) {                                     // плеер
         if (attr == 0) copy_val(s_music.player, sizeof(s_music.player), v, vl);
@@ -350,9 +353,32 @@ static int chr_cb(uint16_t conn, const struct ble_gatt_error *err, const struct 
     return 0;
 }
 
+// Поиск описателей: идём по всем атрибутам сервиса; CCCD (0x2902) относится к последнему значению перед ним
+static uint16_t *s_dsc_cur;
+static int dsc_cb(uint16_t conn, const struct ble_gatt_error *err, uint16_t chr_val_handle,
+                  const struct ble_gatt_dsc *d, void *arg)
+{
+    if (err->status == 0 && d) {
+        uint16_t h = d->handle;
+        uint16_t u16 = d->uuid.u.type == BLE_UUID_TYPE_16 ? ble_uuid_u16(&d->uuid.u) : 0;
+        if (h == H.ns) s_dsc_cur = &H.ns_c;
+        else if (h == H.ds) s_dsc_cur = &H.ds_c;
+        else if (h == H.eu) s_dsc_cur = &H.eu_c;
+        else if (u16 == 0x2803) s_dsc_cur = NULL;               // началась следующая характеристика
+        else if (u16 == 0x2902 && s_dsc_cur) { *s_dsc_cur = h; s_dsc_cur = NULL; }
+        return 0;
+    }
+    s_step++;
+    step();
+    return 0;
+}
+
 static int wr_cb(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
 {
-    if (err->status != 0) ESP_LOGW(TAG, "Step %d write failed: %d", s_step, err->status);
+    if (err->status != 0) {
+        ESP_LOGW(TAG, "Step %d write failed: %d", s_step, err->status);
+        if (s_step >= 8) H.eu_bad = 1;
+    }
     s_step++;
     step();
     return 0;
@@ -370,15 +396,23 @@ static void step(void)
         case 1: rc = ble_gattc_disc_svc_by_uuid(s_conn, &U_AMS.u, svc_cb, NULL); break;
         case 2: if (H.ancs_s) rc = ble_gattc_disc_all_chrs(s_conn, H.ancs_s, H.ancs_e, chr_cb, NULL); break;
         case 3: if (H.ams_s) rc = ble_gattc_disc_all_chrs(s_conn, H.ams_s, H.ams_e, chr_cb, NULL); break;
-        // описатель подписки (CCCD) у сервисов Apple идёт сразу за значением
-        case 4: if (H.ds) rc = ble_gattc_write_flat(s_conn, H.ds + 1, on, 2, wr_cb, NULL); break;
-        case 5: if (H.ns) rc = ble_gattc_write_flat(s_conn, H.ns + 1, on, 2, wr_cb, NULL); break;
-        case 6: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu + 1, on, 2, wr_cb, NULL); break;
-        case 7: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu, eu_player, sizeof(eu_player), wr_cb, NULL); break;
-        case 8: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu, eu_track, sizeof(eu_track), wr_cb, NULL); break;
+        case 4: s_dsc_cur = NULL; if (H.ancs_s) rc = ble_gattc_disc_all_dscs(s_conn, H.ancs_s, H.ancs_e, dsc_cb, NULL); break;
+        case 5: s_dsc_cur = NULL; if (H.ams_s) rc = ble_gattc_disc_all_dscs(s_conn, H.ams_s, H.ams_e, dsc_cb, NULL); break;
+        case 6:
+            // не нашли описатель — пробуем «сразу за значением», как обычно у Apple
+            if (H.ds && !H.ds_c) H.ds_c = H.ds + 1;
+            if (H.ns && !H.ns_c) H.ns_c = H.ns + 1;
+            if (H.eu && !H.eu_c) H.eu_c = H.eu + 1;
+            ESP_LOGI(TAG, "Handles: NS %u/%u DS %u/%u EU %u/%u RC %u", H.ns, H.ns_c, H.ds, H.ds_c, H.eu, H.eu_c, H.rc);
+            if (H.ds) rc = ble_gattc_write_flat(s_conn, H.ds_c, on, 2, wr_cb, NULL);
+            break;
+        case 7: if (H.ns) rc = ble_gattc_write_flat(s_conn, H.ns_c, on, 2, wr_cb, NULL); break;
+        case 8: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu_c, on, 2, wr_cb, NULL); break;
+        case 9: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu, eu_player, sizeof(eu_player), wr_cb, NULL); break;
+        case 10: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu, eu_track, sizeof(eu_track), wr_cb, NULL); break;
         default:
-            ESP_LOGI(TAG, "iPhone ready: notifications %s, music %s", H.ns ? "yes" : "no", H.eu ? "yes" : "no");
-            LOCK(); s_music.ams = H.eu != 0; UNLOCK();
+            ESP_LOGI(TAG, "iPhone ready: notifications %s, music %s", H.ns ? "yes" : "no", H.eu && !H.eu_bad ? "yes" : "no");
+            LOCK(); s_music.ams = H.eu != 0 && !H.eu_bad; UNLOCK();
             return;
         }
         if (rc == 0) return;            // ждём ответа — следующий шаг из обратного вызова
