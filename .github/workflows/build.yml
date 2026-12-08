@@ -29,6 +29,9 @@ jobs:
           # Полный образ для первой прошивки через USB (записывать с адреса 0x0)
           cd build && python -m esptool --chip esp32s3 merge_bin -o ../out/cubix_full.bin @flash_args && cd ..
           ls -la out
+          # Отчёт о памяти: кто сколько занимает во внутренней RAM статически
+          idf.py size || true
+          idf.py size-components 2>/dev/null | head -45 || true
 
       - uses: actions/upload-artifact@v4
         if: always()

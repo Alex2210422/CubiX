@@ -1,6 +1,7 @@
 // CubiX — прошивка кубика на Waveshare ESP32-S3-Touch-AMOLED-2.16.
 // Этап 1: экран, тач, питание, кнопки, Wi-Fi, обновление по воздуху с откатом.
 // Этап 2: веб-страница обмена файлами (телефон -> кубик -> компьютер), часы.
+#include "esp_heap_caps.h"
 #include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -101,6 +102,14 @@ static void confirm_firmware_task(void *arg)
     vTaskDelete(NULL);
 }
 
+// Замер внутренней памяти после каждого шага запуска (чтобы видеть, кто её забирает)
+static void ram_step(const char *what)
+{
+    ESP_LOGW(TAG, "RAM after %s: free %u B, largest %u B", what,
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+}
+
 void app_main(void)
 {
     logbuf_init();      // копия лога для страницы (Settings → Log), без компьютера
@@ -116,9 +125,11 @@ void app_main(void)
     alarm_init();        // до экрана: экран показывает ближайший будильник
     ble_init();          // настройки Bluetooth (сам Bluetooth — позже, после экрана и Wi-Fi)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+    ram_step("start");
 
     // Экран + тач (драйверы из официального BSP Waveshare)
     lv_display_t *disp = display_start();
+    ram_step("display");
     s_display_ok = disp != NULL;
     if (s_display_ok) {
         LOCK();
@@ -127,6 +138,7 @@ void app_main(void)
     } else {
         ESP_LOGE(TAG, "Display failed to start, running without it");
     }
+    ram_step("ui");
 
     ble_start();         // Bluetooth раньше USB и Wi-Fi: контроллеру нужна внутренняя память
 
@@ -134,12 +146,17 @@ void app_main(void)
     bsp_i2c_init();
     if (pmu_init() != ESP_OK) ESP_LOGE(TAG, "AXP2101 not found");
     clock_init();     // время из микросхемы часов PCF85063 (та же шина I2C)
+    ram_step("pmu+clock");
 
     buttons_start(on_button);
     storage_init();
+    ram_step("storage+usb");
     health_init();       // журнал: почему кубик перезапускался в прошлый раз
+    ram_step("health");
     wifi_mgr_start();
+    ram_step("wifi");
     web_server_start();
+    ram_step("web");
     xTaskCreate(confirm_firmware_task, "fw_confirm", 3072, NULL, 2, NULL);
 
     // Главный цикл: обновление экрана и показаний. Сторожевой таймер перезагрузит кубик,
