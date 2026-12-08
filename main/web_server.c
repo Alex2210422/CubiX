@@ -417,6 +417,13 @@ static void content_type_for(const char *name, char *out, size_t size)
             {".mp4", "video/mp4"}, {".mov", "video/quicktime"}, {".mp3", "audio/mpeg"}, {".m4a", "audio/mp4"},
             {".pdf", "application/pdf"}, {".txt", "text/plain; charset=utf-8"},
             {".htm", "text/html; charset=utf-8"}, {".html", "text/html; charset=utf-8"},
+            {".heif", "image/heif"}, {".m4v", "video/x-m4v"}, {".wav", "audio/wav"},
+            {".csv", "text/csv; charset=utf-8"}, {".json", "application/json"}, {".rtf", "application/rtf"},
+            {".zip", "application/zip"}, {".doc", "application/msword"}, {".xls", "application/vnd.ms-excel"},
+            {".ppt", "application/vnd.ms-powerpoint"},
+            {".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+            {".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+            {".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
         };
         for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
             if (!strcasecmp(ext, map[i][0])) { t = map[i][1]; break; }
@@ -438,9 +445,11 @@ static esp_err_t h_file(httpd_req_t *req)
     if (!f) return send_err(req, "500 Internal Server Error", "open failed");
 
     const char *name = strrchr(fp, '/') ? strrchr(fp, '/') + 1 : fp;
-    char ctype[48];
+    char ctype[96];
     content_type_for(name, ctype, sizeof(ctype));
-    httpd_resp_set_type(req, download ? "application/octet-stream" : ctype);
+    // Настоящий тип и при скачивании: iPhone тогда показывает PDF/фото/документ, а не «данные»,
+    // а «attachment» ниже всё равно просит браузер сохранить файл
+    httpd_resp_set_type(req, ctype);
 
     // Content-Disposition: ASCII-запасное имя + настоящее имя в UTF-8 (для кириллицы)
     char *cd = malloc(1024);
