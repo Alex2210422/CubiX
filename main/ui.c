@@ -1,5 +1,5 @@
-// Экран кубика: часы (три циферблата на выбор), календарь свайпом вправо,
-// касание (или KEY) — QR-код для страницы обмена файлами.
+// Экран кубика: часы (три циферблата на выбор), календарь свайпом вправо, шторка (яркость и
+// будильник) свайпом вниз, долгое нажатие (или KEY) — QR-код для страницы обмена файлами.
 // Защита AMOLED от выгорания: картинка понемногу сдвигается, без касаний экран приглушается
 // и может гаснуть, ночью (22:00–07:00) яркость ниже.
 #include "ui.h"
@@ -14,9 +14,12 @@
 #include "app_state.h"
 #include "clock.h"
 #include "storage.h"
+#include "alarm.h"
+#include <sys/time.h>
 
 LV_FONT_DECLARE(font_cube_20);
 LV_FONT_DECLARE(font_cube_28);
+LV_FONT_DECLARE(font_cube_34);
 LV_FONT_DECLARE(font_clk_thin);     // Inter 200, 132 px — циферблат «iOS»
 LV_FONT_DECLARE(font_clk_light);    // Inter 300, 168 px — «Минимум»
 LV_FONT_DECLARE(font_clk_flip);     // Inter 700, 112 px — перекидные цифры
@@ -35,9 +38,8 @@ static const char *TAG = "ui";
 #define C_CARD    lv_color_hex(0x1C1C1E)
 #define C_FLAP    lv_color_hex(0x2C2C2E)
 
-#define BRIGHT_NORMAL   70      // % яркости днём
-#define BRIGHT_NIGHT    25      // % ночью (если включено ночное приглушение)
 #define BRIGHT_DIM      5       // % в режиме ожидания
+#define SHADE_AUTOCLOSE_MS (5 * 1000)
 #define QR_AUTOCLOSE_MS (90 * 1000)
 #define CAL_AUTOCLOSE_MS (15 * 1000)
 
@@ -46,6 +48,9 @@ static volatile int s_face = 0;          // 0 iOS, 1 минимум, 2 пере�
 static volatile int s_dim_s = 180;       // приглушить через, с (0 = никогда)
 static volatile int s_off_s = 0;         // погасить через, с (0 = никогда)
 static volatile bool s_night = true;     // ночью ярче не светить
+static volatile int s_br_day = 70;       // % яркости днём
+static volatile int s_br_night = 25;     // % ночью (если включено ночное приглушение)
+static bool br_ok(int v) { return v >= 5 && v <= 100; }
 
 static bool dim_ok(int v) { return v == 0 || v == 30 || v == 60 || v == 180 || v == 300 || v == 600; }
 static bool off_ok(int v) { return v == 0 || v == 300 || v == 600 || v == 1800 || v == 3600; }
@@ -59,6 +64,8 @@ static void settings_load(void)
     if (nvs_get_u16(h, "dim", &u16) == ESP_OK && dim_ok(u16)) s_dim_s = u16;
     if (nvs_get_u16(h, "off", &u16) == ESP_OK && off_ok(u16)) s_off_s = u16;
     if (nvs_get_u8(h, "night", &u8) == ESP_OK) s_night = u8 != 0;
+    if (nvs_get_u8(h, "br", &u8) == ESP_OK && br_ok(u8)) s_br_day = u8;
+    if (nvs_get_u8(h, "nbr", &u8) == ESP_OK && br_ok(u8)) s_br_night = u8;
     nvs_close(h);
 }
 
@@ -70,6 +77,8 @@ static void settings_save(void)
     nvs_set_u16(h, "dim", (uint16_t)s_dim_s);
     nvs_set_u16(h, "off", (uint16_t)s_off_s);
     nvs_set_u8(h, "night", s_night ? 1 : 0);
+    nvs_set_u8(h, "br", (uint8_t)s_br_day);
+    nvs_set_u8(h, "nbr", (uint8_t)s_br_night);
     nvs_commit(h);
     nvs_close(h);
 }
@@ -87,6 +96,19 @@ bool ui_screen_set(int face, int dim_s, int off_s, bool night)
     return true;
 }
 
+void ui_bright_get(int *day, int *night)
+{
+    *day = s_br_day; *night = s_br_night;
+}
+
+bool ui_bright_set(int day, int night)
+{
+    if (!br_ok(day) || !br_ok(night)) return false;
+    s_br_day = day; s_br_night = night;
+    settings_save();
+    return true;
+}
+
 // ---------------------------------------------------------------- общие объекты
 static lv_obj_t *s_scr;
 static lv_obj_t *s_main;                 // всё, что на экране часов (сдвигается против выгорания)
@@ -96,6 +118,9 @@ static lv_obj_t *l_wifi, *l_batt, *l_hint, *s_usb_btn, *l_usb_btn;
 static lv_obj_t *s_qr_layer, *s_qr, *l_qr_time, *l_qr_ip, *l_qr_caption;
 static lv_obj_t *s_ota_layer, *l_ota, *s_ota_bar;
 static lv_obj_t *s_cal;                  // календарь (создаётся только пока открыт)
+static lv_obj_t *s_shade, *s_shade_sw, *l_shade_al;   // шторка: яркость и будильник
+static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
+static lv_obj_t *l_bell;                 // значок будильника на часах
 static bool s_qr_open = false;
 static uint32_t s_qr_opened_ms = 0;
 static bool s_screen_off = false;        // погашен кнопкой PWR
@@ -138,7 +163,7 @@ static lv_obj_t *mk_box(lv_obj_t *parent)
 
 // ---------------------------------------------------------------- цифры фиксированной ширины
 // Шрифт Inter пропорциональный: «1» уже «0». Каждая цифра в своей ячейке, чтобы время не «прыгало».
-typedef struct { lv_obj_t *d[4]; } digits_t;
+typedef struct { lv_obj_t *d[4]; lv_obj_t *colon; } digits_t;
 
 static lv_obj_t *mk_digits(lv_obj_t *parent, digits_t *dg, const lv_font_t *font, int slot_w, int colon_w,
                            int h, lv_color_t color, lv_color_t colon_color)
@@ -150,7 +175,7 @@ static lv_obj_t *mk_digits(lv_obj_t *parent, digits_t *dg, const lv_font_t *font
         int x = i < 2 ? i * slot_w : i == 2 ? 2 * slot_w : 2 * slot_w + colon_w + (i - 3) * slot_w;
         lv_obj_set_width(l, i == 2 ? colon_w : slot_w);
         lv_obj_set_pos(l, x, 0);
-        if (i == 2) lv_label_set_text(l, ":");
+        if (i == 2) { lv_label_set_text(l, ":"); dg->colon = l; }
         else dg->d[i < 2 ? i : i - 1] = l;
     }
     return row;
@@ -216,16 +241,17 @@ static void face0_build(lv_obj_t *p)
 
     F0.month = mk_label(p, &font_cube_28, C_IOS_RED);
     lv_obj_set_style_text_letter_space(F0.month, 3, 0);
-    lv_obj_align(F0.month, LV_ALIGN_TOP_MID, 0, 76);
+    lv_obj_align(F0.month, LV_ALIGN_TOP_MID, 0, 116);
+    // цифры (высота 98 px от верха строки) — точно по центру экрана, на уровне рисок «3» и «9»
     lv_obj_t *row = mk_digits(p, &F0.dg, &font_clk_thin, 82, 36, 104, C_TEXT, C_TEXT);
-    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 150);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 240 - 49);
 
-    // день недели и число — под временем, крупнее, чем было
-    F0.wday = mk_label(p, &font_cube_28, C_GREY);
-    lv_obj_align(F0.wday, LV_ALIGN_TOP_MID, 0, 272);
+    // день недели и число — под временем
+    F0.wday = mk_label(p, &font_cube_34, C_GREY);
+    lv_obj_align(F0.wday, LV_ALIGN_TOP_MID, 0, 312);
     F0.env = mk_label(p, &font_cube_20, C_GREY);
     lv_label_set_text(F0.env, "— °C      — hPa");      // заполнится, когда подключим датчик BME280
-    lv_obj_align(F0.env, LV_ALIGN_BOTTOM_MID, 0, -104);
+    lv_obj_align(F0.env, LV_ALIGN_BOTTOM_MID, 0, -66);
 }
 
 static void face0_update(const struct tm *tm, bool time_ok)
@@ -259,10 +285,12 @@ static void face0_update(const struct tm *tm, bool time_ok)
     }
 }
 
-static void face0_env_visible(bool on)
+static void face0_env_visible(bool on, bool date_on)
 {
     if (on) lv_obj_remove_flag(F0.env, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(F0.env, LV_OBJ_FLAG_HIDDEN);
+    if (date_on) lv_obj_remove_flag(F0.wday, LV_OBJ_FLAG_HIDDEN);   // кнопка USB-флешки встаёт на место даты
+    else lv_obj_add_flag(F0.wday, LV_OBJ_FLAG_HIDDEN);
 }
 
 // ---------------------------------------------------------------- циферблат 1: минимум
@@ -295,7 +323,7 @@ typedef struct {
     bool half;
 } flip_t;
 
-static struct { lv_obj_t *date; flip_t big[4], sec[2]; } F2;
+static struct { lv_obj_t *date, *colon; flip_t big[4]; } F2;
 
 static void flip_anim_cb(void *var, int32_t v)
 {
@@ -371,22 +399,18 @@ static void flip_set(flip_t *f, char c, bool animate)
 static void face2_build(lv_obj_t *p)
 {
     memset(&F2, 0, sizeof(F2));
-    F2.date = mk_label(p, &font_cube_20, C_GREY);
-    lv_obj_align(F2.date, LV_ALIGN_TOP_MID, 0, 96);
-    // 4 карточки 96×150 + двоеточие 22 + зазоры 10 = 446 px
-    int x0 = (480 - 446) / 2, y = 140;
+    F2.date = mk_label(p, &font_cube_28, C_GREY);
+    lv_obj_align(F2.date, LV_ALIGN_TOP_MID, 0, 106);
+    // 4 карточки 96×150 + двоеточие 22 + зазоры 10 = 446 px, по центру экрана
+    int x0 = (480 - 446) / 2, y = 240 - 75;
     for (int i = 0; i < 4; i++) {
         int x = i < 2 ? x0 + i * 106 : x0 + 244 + (i - 2) * 106;
         flip_build(&F2.big[i], p, x, y, 96, 150, 14, &font_clk_flip, lv_color_hex(0xF2F2F7));
     }
-    lv_obj_t *colon = mk_label(p, &font_clk_flip_s, lv_color_hex(0x48484A));
-    lv_label_set_text(colon, ":");
-    lv_obj_set_width(colon, 22);
-    lv_obj_set_pos(colon, x0 + 2 * 106, y + 150 / 2 - 22);
-    // секунды: 2 карточки 48×72 под часами
-    int sx = (480 - (48 * 2 + 6)) / 2;
-    for (int i = 0; i < 2; i++)
-        flip_build(&F2.sec[i], p, sx + i * 54, 312, 48, 72, 9, &font_clk_flip_s, lv_color_hex(0x8E8E93));
+    F2.colon = mk_label(p, &font_clk_flip_s, lv_color_hex(0x8E8E93));     // мигает раз в секунду
+    lv_label_set_text(F2.colon, ":");
+    lv_obj_set_width(F2.colon, 22);
+    lv_obj_set_pos(F2.colon, x0 + 2 * 106, y + 150 / 2 - 22);
 }
 
 static void face2_update(const struct tm *tm, bool time_ok, bool animate)
@@ -394,13 +418,11 @@ static void face2_update(const struct tm *tm, bool time_ok, bool animate)
     char buf[48];
     if (!time_ok) {
         for (int i = 0; i < 4; i++) flip_set(&F2.big[i], '-', false);
-        for (int i = 0; i < 2; i++) flip_set(&F2.sec[i], '-', false);
         lv_label_set_text(F2.date, "");
         return;
     }
-    snprintf(buf, sizeof(buf), "%02d%02d%02d", tm->tm_hour, tm->tm_min, tm->tm_sec);
+    snprintf(buf, sizeof(buf), "%02d%02d", tm->tm_hour, tm->tm_min);
     for (int i = 0; i < 4; i++) flip_set(&F2.big[i], buf[i], animate);
-    for (int i = 0; i < 2; i++) flip_set(&F2.sec[i], buf[4 + i], animate);
     snprintf(buf, sizeof(buf), "%s, %d %s", WDAY_FULL[tm->tm_wday], tm->tm_mday, MONTH[tm->tm_mon]);
     lv_label_set_text(F2.date, buf);
 }
@@ -409,7 +431,6 @@ static void face_build(int face)
 {
     if (s_face_obj) {
         for (int i = 0; i < 4; i++) lv_anim_delete(&F2.big[i], NULL);
-        for (int i = 0; i < 2; i++) lv_anim_delete(&F2.sec[i], NULL);
         lv_obj_delete(s_face_obj);
     }
     s_face_obj = mk_box(s_main);
@@ -420,6 +441,18 @@ static void face_build(int face)
     else face2_build(s_face_obj);
     s_face_built = face;
     ESP_LOGI(TAG, "Clock face %d", face);
+}
+
+// Мигающее двоеточие («Минимум» и перекидные): полсекунды видно, полсекунды нет
+static void blink_timer_cb(lv_timer_t *t)
+{
+    lv_obj_t *c = s_face_built == 1 ? F1.dg.colon : s_face_built == 2 ? F2.colon : NULL;
+    if (!c) return;
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    struct tm tm;
+    lv_opa_t opa = (!clock_local(&tm) || tv.tv_usec < 500000) ? LV_OPA_COVER : LV_OPA_TRANSP;
+    if (lv_obj_get_style_text_opa(c, 0) != opa) lv_obj_set_style_text_opa(c, opa, 0);
 }
 
 // ---------------------------------------------------------------- календарь
@@ -532,12 +565,150 @@ static void usb_btn_cb(lv_event_t *e)
     lv_display_trigger_activity(NULL);
 }
 
+static bool is_night(const struct tm *tm, bool ok)
+{
+    return ok && (tm->tm_hour >= 22 || tm->tm_hour < 7);
+}
+
+static bool night_now(void)
+{
+    struct tm tm;
+    bool ok = clock_local(&tm);
+    return s_night && is_night(&tm, ok);
+}
+
+static int bright_normal(void)
+{
+    return night_now() ? s_br_night : s_br_day;
+}
+
+// ---------------------------------------------------------------- шторка: яркость и будильник
+static void shade_close(void)
+{
+    if (!s_shade) return;
+    lv_obj_delete(s_shade);
+    s_shade = NULL; s_shade_sw = NULL; l_shade_al = NULL;
+}
+
+static void shade_slider_cb(lv_event_t *e)
+{
+    lv_obj_t *sl = lv_event_get_target(e);
+    int v = lv_slider_get_value(sl);
+    if (night_now()) s_br_night = v; else s_br_day = v;
+    set_brightness(v);
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED) settings_save();
+}
+
+static void shade_fill_alarm(void)
+{
+    if (!l_shade_al) return;
+    char t[8], buf[48];
+    bool on = alarm_master();
+    if (on && alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL "  Alarm  %s", t);
+    else snprintf(buf, sizeof(buf), LV_SYMBOL_BELL "  Alarm  %s", on ? "not set" : "off");
+    lv_label_set_text(l_shade_al, buf);
+    if (on) lv_obj_add_state(s_shade_sw, LV_STATE_CHECKED);
+    else lv_obj_remove_state(s_shade_sw, LV_STATE_CHECKED);
+}
+
+static void shade_switch_cb(lv_event_t *e)
+{
+    alarm_set_master(lv_obj_has_state(s_shade_sw, LV_STATE_CHECKED));
+    shade_fill_alarm();
+}
+
+static void shade_open(void)
+{
+    shade_close();
+    s_shade = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(s_shade);
+    lv_obj_set_size(s_shade, 440, 210);
+    lv_obj_align(s_shade, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_set_style_bg_color(s_shade, C_CARD, 0);
+    lv_obj_set_style_bg_opa(s_shade, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(s_shade, 30, 0);
+    lv_obj_remove_flag(s_shade, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_shade, LV_OBJ_FLAG_CLICKABLE);       // касания по шторке не уходят на часы
+
+    lv_obj_t *t = mk_label(s_shade, &font_cube_20, C_GREY);
+    lv_label_set_text(t, night_now() ? "Brightness (night)" : "Brightness");
+    lv_obj_align(t, LV_ALIGN_TOP_LEFT, 32, 26);
+    lv_obj_t *sl = lv_slider_create(s_shade);
+    lv_obj_set_size(sl, 376, 18);
+    lv_obj_align(sl, LV_ALIGN_TOP_MID, 0, 70);
+    lv_slider_set_range(sl, 5, 100);
+    lv_slider_set_value(sl, bright_normal(), LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(sl, lv_color_hex(0x3A3A3C), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_pad_all(sl, 8, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(sl, 24);
+    lv_obj_remove_flag(sl, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_RELEASED, NULL);
+
+    lv_obj_t *line = mk_box(s_shade);
+    lv_obj_set_size(line, 376, 1);
+    lv_obj_align(line, LV_ALIGN_TOP_MID, 0, 116);
+    lv_obj_set_style_bg_color(line, lv_color_hex(0x3A3A3C), 0);
+    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+
+    l_shade_al = mk_label(s_shade, &font_cube_28, C_TEXT);
+    lv_obj_set_style_text_align(l_shade_al, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(l_shade_al, LV_ALIGN_TOP_LEFT, 32, 144);
+    s_shade_sw = lv_switch_create(s_shade);
+    lv_obj_set_size(s_shade_sw, 76, 42);
+    lv_obj_align(s_shade_sw, LV_ALIGN_TOP_RIGHT, -32, 138);
+    lv_obj_set_style_bg_color(s_shade_sw, lv_color_hex(0x3A3A3C), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_shade_sw, lv_color_hex(0x30D158), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_ext_click_area(s_shade_sw, 16);
+    lv_obj_add_event_cb(s_shade_sw, shade_switch_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    shade_fill_alarm();
+}
+
+// ---------------------------------------------------------------- будильник звонит
+static void ring_tap_cb(lv_event_t *e)
+{
+    alarm_dismiss();
+}
+
+static void ring_show(bool on)
+{
+    if (!on) {
+        if (s_ring) { lv_obj_delete(s_ring); s_ring = NULL; l_ring_time = NULL; }
+        return;
+    }
+    if (s_ring) return;
+    shade_close();
+    cal_close();
+    if (s_qr_open) ui_toggle_qr();
+    s_ring = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(s_ring);
+    lv_obj_set_size(s_ring, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_ring, C_BG, 0);
+    lv_obj_set_style_bg_opa(s_ring, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_ring, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_ring, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_ring, ring_tap_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *t = mk_label(s_ring, &font_cube_28, C_IOS_RED);
+    lv_obj_set_style_text_letter_space(t, 3, 0);
+    lv_label_set_text(t, LV_SYMBOL_BELL "  ALARM");
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 96);
+    l_ring_time = mk_label(s_ring, &font_clk_light, C_TEXT);
+    lv_obj_align(l_ring_time, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_t *h = mk_label(s_ring, &font_cube_20, C_GREY);
+    lv_label_set_text(h, "Tap to stop\nKEY: snooze 5 min");
+    lv_obj_align(h, LV_ALIGN_BOTTOM_MID, 0, -70);
+}
+
 static void tap_cb(lv_event_t *e)
 {
     if (s_gesture) { s_gesture = false; return; }     // это был свайп
+    if (alarm_ringing()) { alarm_dismiss(); return; }
     if (!ui_is_awake()) { ui_wake(); return; }        // первое касание погасшего экрана только будит его
+    if (s_shade) { shade_close(); return; }
     if (s_cal) { cal_close(); return; }
-    ui_toggle_qr();
+    if (s_qr_open) ui_toggle_qr();                    // QR открывается долгим нажатием, касание закрывает
 }
 
 static void press_cb(lv_event_t *e)
@@ -547,10 +718,9 @@ static void press_cb(lv_event_t *e)
 
 static void long_cb(lv_event_t *e)
 {
-    if (!ui_is_awake() || s_qr_open || s_cal) return;
-    s_face = (s_face + 1) % UI_FACE_COUNT;               // долгое нажатие — следующий циферблат
-    settings_save();
     s_gesture = true;                                    // отпускание после долгого нажатия — не касание
+    if (!ui_is_awake() || s_qr_open || s_cal || s_shade || alarm_ringing()) return;
+    ui_toggle_qr();                                      // долгое нажатие — QR-код страницы
 }
 
 static void gesture_cb(lv_event_t *e)
@@ -558,7 +728,11 @@ static void gesture_cb(lv_event_t *e)
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
     s_gesture = true;
     if (!ui_is_awake()) { ui_wake(); return; }
-    if (s_qr_open) return;
+    if (s_qr_open || alarm_ringing()) return;
+    if (s_shade) {                                                                       // шторка: вверх — закрыть
+        if (dir == LV_DIR_TOP) shade_close();
+        return;
+    }
     if (s_cal) {
         int m = s_cal_month, y = s_cal_year;
         if (dir == LV_DIR_LEFT) { if (++m > 11) { m = 0; y++; } cal_open(y, m); }        // следующий месяц
@@ -569,6 +743,8 @@ static void gesture_cb(lv_event_t *e)
     if (dir == LV_DIR_RIGHT) {
         struct tm tm;
         if (clock_local(&tm)) cal_open(tm.tm_year + 1900, tm.tm_mon);
+    } else if (dir == LV_DIR_BOTTOM) {
+        shade_open();                                                                    // вниз — шторка
     }
 }
 
@@ -596,6 +772,8 @@ void ui_init(void)
     lv_obj_set_style_text_align(l_wifi, LV_TEXT_ALIGN_LEFT, 0);
     l_batt = mk_label(s_main, &font_cube_20, C_MUTED);
     lv_obj_align(l_batt, LV_ALIGN_TOP_RIGHT, -42, 40);
+    l_bell = mk_label(s_main, &font_cube_20, C_MUTED);       // ближайший будильник
+    lv_obj_align(l_bell, LV_ALIGN_TOP_MID, 0, 40);
 
     l_hint = mk_label(s_main, &font_cube_20, C_MUTED);
     lv_obj_set_width(l_hint, 380);
@@ -655,7 +833,8 @@ void ui_init(void)
     lv_obj_set_style_bg_color(s_ota_bar, C_ACCENT, LV_PART_INDICATOR);
     lv_bar_set_range(s_ota_bar, 0, 100);
 
-    set_brightness(BRIGHT_NORMAL);
+    lv_timer_create(blink_timer_cb, 100, NULL);
+    set_brightness(bright_normal());
     ui_update();
 }
 
@@ -688,11 +867,6 @@ static void fill_qr(const app_state_t *st)
     }
     lv_label_set_text(l_qr_ip, ip);
     lv_label_set_text(l_qr_caption, cap);
-}
-
-static bool is_night(const struct tm *tm, bool ok)
-{
-    return ok && (tm->tm_hour >= 22 || tm->tm_hour < 7);
 }
 
 void ui_update(void)
@@ -784,7 +958,31 @@ void ui_update(void)
         lv_obj_set_style_text_color(l_hint, st.storage_ok && st.storage_sd ? C_MUTED : C_WARN, 0);
     }
     // на циферблате iOS строка температуры уступает место кнопке USB и подсказкам
-    if (s_face_built == 0) face0_env_visible(!hint && lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN));
+    bool usb_btn = !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
+    if (s_face_built == 0) face0_env_visible(!hint && !usb_btn, !usb_btn);
+
+    // Будильник: значок с ближайшим временем, экран звонка
+    {
+        char t[8];
+        if (alarm_snoozed()) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " snooze");
+        else if (alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " %s", t);
+        else buf[0] = 0;
+        if (strcmp(lv_label_get_text(l_bell), buf) != 0) lv_label_set_text(l_bell, buf);
+    }
+    bool ringing = alarm_ringing();
+    ring_show(ringing);
+    if (ringing) {
+        s_screen_off = false;
+        lv_display_trigger_activity(NULL);
+        if (time_ok) {
+            snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
+            lv_label_set_text(l_ring_time, buf);
+        }
+        static bool blink;
+        blink = !blink;                                   // время мигает: белое / красное
+        lv_obj_set_style_text_color(l_ring_time, blink ? C_TEXT : C_IOS_RED, 0);
+        lv_obj_move_foreground(s_ring);
+    }
 
     // Обновление прошивки
     if (st.ota_running) {
@@ -807,10 +1005,14 @@ void ui_update(void)
     // Календарь закрывается сам через 15 с без касаний
     uint32_t idle_ms = lv_display_get_inactive_time(NULL);
     if (s_cal && idle_ms > CAL_AUTOCLOSE_MS) cal_close();
+    if (s_shade && idle_ms > SHADE_AUTOCLOSE_MS) shade_close();
+    if (s_shade) shade_fill_alarm();
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются
-    int normal = (s_night && is_night(&tm, time_ok)) ? BRIGHT_NIGHT : BRIGHT_NORMAL;
-    if (s_screen_off) {
+    int normal = (s_night && is_night(&tm, time_ok)) ? s_br_night : s_br_day;
+    if (ringing) {
+        set_brightness(100);
+    } else if (s_screen_off) {
         set_brightness(0);
     } else if (s_qr_open) {
         set_brightness(100);                // QR лучше читается на полной яркости
@@ -828,6 +1030,7 @@ void ui_toggle_qr(void)
     s_qr_open = !s_qr_open;
     if (s_qr_open) {
         cal_close();
+        shade_close();
         app_state_t st;
         app_state_get(&st);
         fill_qr(&st);
@@ -839,7 +1042,7 @@ void ui_toggle_qr(void)
         set_brightness(100);
     } else {
         lv_obj_add_flag(s_qr_layer, LV_OBJ_FLAG_HIDDEN);
-        set_brightness(BRIGHT_NORMAL);
+        set_brightness(bright_normal());
     }
 }
 
@@ -847,7 +1050,7 @@ void ui_wake(void)
 {
     s_screen_off = false;
     lv_display_trigger_activity(NULL);
-    set_brightness(BRIGHT_NORMAL);
+    set_brightness(bright_normal());
 }
 
 bool ui_is_awake(void)
@@ -861,6 +1064,7 @@ void ui_toggle_screen(void)
     if (s_screen_off) {
         if (s_qr_open) ui_toggle_qr();
         cal_close();
+        shade_close();
         set_brightness(0);
     } else {
         ui_wake();

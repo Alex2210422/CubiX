@@ -193,6 +193,25 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .fp .cs { display: flex; gap: 2px; align-items: center; }
 .fp .c { background: #1c1c1e; border-radius: 3px; width: 16px; height: 24px; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
 .fp .c.s { width: 10px; height: 14px; font-size: 9px; color: #8e8e93; }
+.fp .bl { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.rng { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; margin-top: 12px; font-size: 15px; }
+.rng span:first-child { color: var(--muted); }
+.rng input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); height: 28px; }
+.al { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.al:first-of-type { border-top: 0; }
+.al .top { display: flex; align-items: center; gap: 10px; }
+.al input[type=time] { flex: 1; font-size: 28px; font-weight: 300; height: 52px; padding: 0 12px; }
+.al .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 10px; }
+.al .days button { height: 34px; border-radius: 10px; background: var(--card2); font-size: 13px; font-weight: 600; color: var(--muted); }
+.al .days button.on { background: var(--accent); color: var(--on-accent); }
+.al .snd { display: grid; grid-template-columns: 1fr 52px; gap: 8px; margin-top: 10px; }
+.al .snd .sq { height: 52px; color: var(--accent); font-size: 18px; }
+.al.off .days, .al.off input[type=time] { opacity: .45; }
+.sw { width: 56px; height: 34px; border-radius: 17px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+.sw.on { background: #30d158; }
+.sw.on::after { left: 25px; }
 .sheet button.cancel { justify-content: center; color: var(--muted); font-weight: 600; }
 .toast { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translate(-50%, -140px); background: var(--text); color: var(--bg);
   padding: 11px 18px; border-radius: 14px; font-size: 15px; font-weight: 600; transition: transform .25s; z-index: 40; max-width: 90%; }
@@ -324,7 +343,14 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="faces" id="faceGrid"></div>
       </div>
       <div class="panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><h4 data-t="alarm" style="margin:0"></h4><button class="sw" id="alMaster" aria-label="alarm"></button></div>
+        <div id="alarmList"></div>
+        <div class="note" data-t="alarmNote"></div>
+      </div>
+      <div class="panel">
         <h4 data-t="screen"></h4>
+        <div class="rng"><span data-t="brDay"></span><span id="brDayV"></span><input type="range" id="brDay" min="5" max="100" step="5"></div>
+        <div class="rng"><span data-t="brNight"></span><span id="brNightV"></span><input type="range" id="brNight" min="5" max="100" step="5"></div>
         <div class="stack">
           <select class="field" id="dimSel"></select>
           <select class="field" id="offSel"></select>
@@ -479,7 +505,10 @@ var T = {
     cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры",
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     nightDim: "Ночью (22:00–07:00) светить слабее",
-    screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. На кубике: долгое нажатие на экран меняет циферблат, свайп вправо — календарь, кнопка PWR — погасить или включить экран.",
+    screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. На кубике: долгое нажатие — QR-код этой страницы, свайп вправо — календарь, свайп вниз — яркость и будильник, кнопка PWR — погасить или включить экран.",
+    alarm: "Будильник", alarmNote: "Звонит с нарастающей громкостью до 2 минут. На кубике: касание экрана — выключить, кнопка KEY — отложить на 5 минут. Если не выбрать дни, будильник сработает один раз.",
+    dayNames: "Пн,Вт,Ср,Чт,Пт,Сб,Вс", snd0: "Классика", snd1: "Зуммер", snd2: "Сирена", snd3: "Колокольчик", snd4: "Маримба", snd5: "Рассвет",
+    sndLoud: "Громкие", sndSoft: "Спокойные", brDay: "Яркость днём", brNight: "Яркость ночью", playing: "Играет на кубике…",
     night: "Ночная перезагрузка", on: "Включена", off: "Выключена", nightAt: "Время", nightSaved: "Сохранено", recentOff: "Не показывать", recentS: "{0} с", recentMin: "1 минута", recentNote: "Сколько новые файлы видны на главной в блоке «Только что получено». Сами файлы всегда есть в «Просмотреть».",
     nightNote: "Раз в сутки кубик тихо перезапускается, чтобы работать стабильно. Только когда он не занят: никто не загружает файлы, USB не у компьютера, экран погас. Если в это время занят — попробует в течение часа.",
     lastReset: "Последний перезапуск",
@@ -520,7 +549,10 @@ var T = {
     cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits",
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     nightDim: "Dimmer at night (22:00–07:00)",
-    screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. On CubiX: long press on the screen changes the clock face, swipe right shows the calendar, the PWR button turns the screen off or on.",
+    screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. On CubiX: long press shows the QR code of this page, swipe right shows the calendar, swipe down shows brightness and alarm, the PWR button turns the screen off or on.",
+    alarm: "Alarm", alarmNote: "Rings with rising volume for up to 2 minutes. On CubiX: tap the screen to stop, KEY to snooze for 5 minutes. With no days selected the alarm rings once.",
+    dayNames: "Mo,Tu,We,Th,Fr,Sa,Su", snd0: "Classic", snd1: "Buzzer", snd2: "Siren", snd3: "Chime", snd4: "Marimba", snd5: "Dawn",
+    sndLoud: "Loud", sndSoft: "Calm", brDay: "Brightness by day", brNight: "Brightness at night", playing: "Playing on CubiX…",
     night: "Nightly restart", on: "On", off: "Off", nightAt: "Time", nightSaved: "Saved", recentOff: "Don't show", recentS: "{0} s", recentMin: "1 minute", recentNote: "How long new files stay in the Just received block on the home screen. The files are always in Browse.",
     nightNote: "Once a day CubiX quietly restarts to stay stable. Only when idle: no uploads, USB not with a computer, screen off. If busy, it retries within an hour.",
     lastReset: "Last restart",
@@ -617,7 +649,9 @@ var api = {
   clipGet: function () { return fetch("/api/clip", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }); },
   clipSet: function (txt) { return api.post("/api/clip", txt, "text/plain; charset=utf-8"); },
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
-  screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&night=" + (o.night ? 1 : 0)); },
+  screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&night=" + (o.night ? 1 : 0) + "&br=" + o.br + "&nbr=" + o.nbr); },
+  alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, x.snd].join(",")); }).join("")); },
+  sound: function (n) { return api.post("/api/sound?n=" + n); },
   night: function (on, min) { return api.post("/api/night?on=" + (on ? 1 : 0) + "&min=" + min); },
   usbMode: function (m) { return api.post("/api/usb?mode=" + m); },
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
@@ -663,13 +697,16 @@ if (demo) (function () {
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false },
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, fsRev: 1 });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, alarm: dalarm, fsRev: 1 });
   };
-  var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, night: true };
+  var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, night: true, br: 70, nbr: 25 };
+  var dalarm = { on: true, ringing: false, list: [{ on: true, h: 7, m: 0, days: 31, snd: 0 }, { on: false, h: 8, m: 0, days: 96, snd: 3 }, { on: false, h: 6, m: 30, days: 31, snd: 5 }] };
   api.clipGet = function () { return wait(100, dclip); };
   api.clipSet = function (t) { dclip = t; return wait(150, { ok: true }); };
   api.recent = function (sec) { dkeep = sec; return wait(150, { ok: true }); };
   api.screen = function (o) { dscreen = o; return wait(150, { ok: true }); };
+  api.alarm = function (a) { dalarm = JSON.parse(JSON.stringify(a)); return wait(150, { ok: true }); };
+  api.sound = function () { return wait(100, { ok: true }); };
   api.night = function (on, min) { dnight = { on: on, min: min }; return wait(150, { ok: true }); };
   api.list = function (p) {
     if (dusb.state === "pc") return wait(100).then(function () { throw new Error("503"); });
@@ -756,8 +793,8 @@ function renderFaces() {
   function cards(str, cls) { return str.split("").map(function (c) { return '<span class="c' + (cls || "") + '">' + c + "</span>"; }).join(""); }
   var prev = [
     '<span class="tk"></span><span class="m">' + mon + '</span><span class="t">' + H + ":" + M + '</span><span class="d">' + wd + "</span>",
-    '<span class="t l">' + H + ":" + M + '</span><span class="d">' + wd + "</span>",
-    '<span class="cs">' + cards(H) + '<span style="color:#48484a;font-weight:700">:</span>' + cards(M) + '</span><span class="cs">' + cards("00", " s") + "</span>"
+    '<span class="t l">' + H + '<span class="bl">:</span>' + M + '</span><span class="d">' + wd + "</span>",
+    '<span class="d">' + wd + '</span><span class="cs">' + cards(H) + '<span class="bl" style="color:#8e8e93;font-weight:700">:</span>' + cards(M) + "</span>"
   ];
   var g = $("faceGrid");
   g.innerHTML = prev.map(function (p, i) {
@@ -782,7 +819,63 @@ function renderCube() {
   }
   $("ndOn").className = "btn" + (sc.night ? "" : " ghost");
   $("ndOff").className = "btn" + (sc.night ? " ghost" : "");
+  if (active !== $("brDay")) { $("brDay").value = sc.br || 70; $("brDayV").textContent = (sc.br || 70) + "%"; }
+  if (active !== $("brNight")) { $("brNight").value = sc.nbr || 25; $("brNightV").textContent = (sc.nbr || 25) + "%"; }
+  renderAlarms();
 }
+var alEdit = 0;   // пока меняют время или сигнал, список не перерисовываем
+function alarmModel() {
+  var a = st && st.alarm;
+  return a ? JSON.parse(JSON.stringify(a)) : { on: true, list: [] };
+}
+function saveAlarm(a) {
+  if (st) st.alarm = a;
+  renderAlarms(true);
+  api.alarm(a).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+}
+function sndOptions(sel) {
+  function o(i) { return '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">" + esc(t("snd" + i)) + "</option>"; }
+  return '<optgroup label="' + esc(t("sndLoud")) + '">' + o(0) + o(1) + o(2) + '</optgroup><optgroup label="' + esc(t("sndSoft")) + '">' + o(3) + o(4) + o(5) + "</optgroup>";
+}
+function renderAlarms(force) {
+  var a = st && st.alarm;
+  if (!a) return;
+  $("alMaster").className = "sw" + (a.on ? " on" : "");
+  var box = $("alarmList");
+  if (!force && (alEdit > Date.now() || box.contains(document.activeElement))) return;
+  var dn = t("dayNames").split(",");
+  box.innerHTML = a.list.map(function (x, i) {
+    var tm = String(x.h).padStart(2, "0") + ":" + String(x.m).padStart(2, "0");
+    return '<div class="al' + (x.on && a.on ? "" : " off") + '" data-i="' + i + '"><div class="top"><input class="field" type="time" value="' + tm + '">' +
+      '<button class="sw' + (x.on ? " on" : "") + '" aria-label="on"></button></div><div class="days">' +
+      dn.map(function (d, k) { return '<button data-k="' + k + '"' + (x.days & (1 << k) ? ' class="on"' : "") + ">" + esc(d) + "</button>"; }).join("") +
+      '</div><div class="snd"><select class="field">' + sndOptions(x.snd) + '</select><button class="sq" aria-label="play">&#9654;</button></div></div>';
+  }).join("");
+  Array.prototype.forEach.call(box.querySelectorAll(".al"), function (row) {
+    var i = +row.getAttribute("data-i");
+    var ti = row.querySelector("input");
+    ti.onfocus = function () { alEdit = Date.now() + 60000; };
+    ti.onchange = function () {
+      var p = this.value.split(":"); if (p.length < 2) return;
+      var m = alarmModel(); m.list[i].h = +p[0]; m.list[i].m = +p[1]; m.list[i].on = true; alEdit = 0; saveAlarm(m);
+    };
+    row.querySelector(".top .sw").onclick = function () { var m = alarmModel(); m.list[i].on = !m.list[i].on; if (m.list[i].on) m.on = true; saveAlarm(m); };
+    Array.prototype.forEach.call(row.querySelectorAll(".days button"), function (b) {
+      b.onclick = function () { var m = alarmModel(); m.list[i].days ^= 1 << +b.getAttribute("data-k"); saveAlarm(m); };
+    });
+    var se = row.querySelector("select");
+    se.onfocus = function () { alEdit = Date.now() + 60000; };
+    se.onchange = function () { var m = alarmModel(); m.list[i].snd = +this.value; alEdit = 0; saveAlarm(m); api.sound(+this.value).catch(function () {}); };
+    row.querySelector(".snd .sq").onclick = function () {
+      api.sound(+se.value).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); });
+    };
+  });
+}
+$("alMaster").onclick = function () { var m = alarmModel(); m.on = !m.on; saveAlarm(m); };
+$("brDay").oninput = function () { $("brDayV").textContent = this.value + "%"; };
+$("brNight").oninput = function () { $("brNightV").textContent = this.value + "%"; };
+$("brDay").onchange = function () { saveScreen({ br: +this.value }); };
+$("brNight").onchange = function () { saveScreen({ nbr: +this.value }); };
 $("logoBtn").onclick = function () { show("cube"); };
 $("sheetBg").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
 $("viewX").onclick = $("viewer").onclick = function () { $("viewer").classList.remove("show"); $("viewImg").src = ""; };
@@ -1156,7 +1249,7 @@ $("recentSel").onchange = function () {
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
 };
 function saveScreen(patch) {
-  var sc = Object.assign({ face: 0, dim: 180, off: 0, night: true }, st && st.screen, patch);
+  var sc = Object.assign({ face: 0, dim: 180, off: 0, night: true, br: 70, nbr: 25 }, st && st.screen, patch);
   if (st) st.screen = sc;
   renderCube();
   api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });

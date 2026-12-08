@@ -22,6 +22,8 @@
 #include "cJSON.h"
 #include "app_state.h"
 #include "storage.h"
+#include "alarm.h"
+#include "audio.h"
 #include "wifi_mgr.h"
 #include "clock.h"
 #include "health.h"
@@ -273,6 +275,26 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(sc, "dim", dim);
     cJSON_AddNumberToObject(sc, "off", off);
     cJSON_AddBoolToObject(sc, "night", night);
+    int br, nbr;
+    ui_bright_get(&br, &nbr);
+    cJSON_AddNumberToObject(sc, "br", br);
+    cJSON_AddNumberToObject(sc, "nbr", nbr);
+    alarm_t al[ALARM_COUNT];
+    bool master;
+    alarm_get(al, &master);
+    cJSON *ao = cJSON_AddObjectToObject(r, "alarm");
+    cJSON_AddBoolToObject(ao, "on", master);
+    cJSON_AddBoolToObject(ao, "ringing", alarm_ringing());
+    cJSON *aa = cJSON_AddArrayToObject(ao, "list");
+    for (int i = 0; i < ALARM_COUNT; i++) {
+        cJSON *it = cJSON_CreateObject();
+        cJSON_AddBoolToObject(it, "on", al[i].on);
+        cJSON_AddNumberToObject(it, "h", al[i].h);
+        cJSON_AddNumberToObject(it, "m", al[i].m);
+        cJSON_AddNumberToObject(it, "days", al[i].days);
+        cJSON_AddNumberToObject(it, "snd", al[i].snd);
+        cJSON_AddItemToArray(aa, it);
+    }
     cJSON_AddNumberToObject(r, "fsRev", storage_fs_rev());
     return send_json(req, r);
 }
@@ -777,6 +799,44 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "off", v, sizeof(v))) off = atoi(v);
     if (get_param(req, "night", v, sizeof(v))) night = atoi(v) != 0;
     if (!ui_screen_set(face, dim, off, night)) return send_err(req, "400 Bad Request", "bad value");
+    int br, nbr;
+    ui_bright_get(&br, &nbr);
+    bool chg = false;
+    if (get_param(req, "br", v, sizeof(v))) { br = atoi(v); chg = true; }
+    if (get_param(req, "nbr", v, sizeof(v))) { nbr = atoi(v); chg = true; }
+    if (chg && !ui_bright_set(br, nbr)) return send_err(req, "400 Bad Request", "bad value");
+    return send_ok(req);
+}
+
+// POST /api/alarm?on=0|1&a0=<вкл>,<ч>,<мин>,<дни>,<сигнал>&a1=…&a2=… — будильники
+// (дни: биты 0 = пн … 6 = вс, 0 — один раз). Параметры, которых нет, не меняются.
+static esp_err_t h_alarm(httpd_req_t *req)
+{
+    char v[40];
+    alarm_t al[ALARM_COUNT];
+    bool master;
+    alarm_get(al, &master);
+    if (get_param(req, "on", v, sizeof(v))) master = atoi(v) != 0;
+    for (int i = 0; i < ALARM_COUNT; i++) {
+        char key[4] = { 'a', (char)('0' + i), 0 };
+        if (!get_param(req, key, v, sizeof(v))) continue;
+        int on, h, m, days, snd;
+        if (sscanf(v, "%d,%d,%d,%d,%d", &on, &h, &m, &days, &snd) != 5 || h < 0 || m < 0 || days < 0 || snd < 0)
+            return send_err(req, "400 Bad Request", "bad value");
+        al[i].on = on != 0; al[i].h = h; al[i].m = m; al[i].days = days; al[i].snd = snd;
+    }
+    if (!alarm_set(al, master)) return send_err(req, "400 Bad Request", "bad value");
+    return send_ok(req);
+}
+
+// POST /api/sound?n=0..5 — проиграть сигнал на кубике (послушать); n=-1 — замолчать
+static esp_err_t h_sound(httpd_req_t *req)
+{
+    char v[8];
+    int n = get_param(req, "n", v, sizeof(v)) ? atoi(v) : -1;
+    if (n < 0) { if (!alarm_ringing()) audio_stop(); return send_ok(req); }
+    if (alarm_ringing()) return send_err(req, "409 Conflict", "alarm is ringing");
+    if (!audio_play(n, false)) return send_err(req, "400 Bad Request", "bad value");
     return send_ok(req);
 }
 
@@ -917,6 +977,8 @@ esp_err_t web_server_start(void)
         { .uri = "/api/night",       .method = HTTP_POST, .handler = h_night },
         { .uri = "/api/recent",      .method = HTTP_POST, .handler = h_recent },
         { .uri = "/api/screen",      .method = HTTP_POST, .handler = h_screen },
+        { .uri = "/api/alarm",       .method = HTTP_POST, .handler = h_alarm },
+        { .uri = "/api/sound",       .method = HTTP_POST, .handler = h_sound },
         { .uri = "/api/clip",        .method = HTTP_GET,  .handler = g_clip_get },
         { .uri = "/api/clip",        .method = HTTP_POST, .handler = g_clip_set },
         { .uri = "/api/time",        .method = HTTP_POST, .handler = h_time },

@@ -23,6 +23,7 @@
 #include "health.h"
 #include "display.h"
 #include "logbuf.h"
+#include "alarm.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -44,6 +45,12 @@ static void on_button(btn_id_t id, btn_event_t ev)
 {
     ESP_LOGI(TAG, "Button %d %s", id, ev == BTN_LONG ? "long" : "short");
     if (!s_display_ok) return;
+    // Звонит будильник: KEY — отложить на 5 минут, остальные кнопки — выключить
+    if (alarm_ringing()) {
+        if (id == BTN_KEY) alarm_snooze();
+        else alarm_dismiss();
+        return;
+    }
     LOCK();
     switch (id) {
     case BTN_KEY:
@@ -96,6 +103,7 @@ void app_main(void)
         nvs_flash_init();
     }
     app_state_init();
+    alarm_init();        // до экрана: экран показывает ближайший будильник
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
     // Экран + тач (драйверы из официального BSP Waveshare)
@@ -129,6 +137,11 @@ void app_main(void)
         if (n % 10 == 0) pmu_poll();                 // раз в 5 с
         if (n % 60 == 30) storage_update_usage();    // раз в 30 с
         storage_poll();                              // USB-флешка: кому сейчас отдана память
+        {
+            struct tm tm;
+            bool ok = clock_local(&tm);
+            alarm_poll(&tm, ok);                     // будильники
+        }
         bool awake = false;
         if (s_display_ok && LOCK()) {
             ui_update();
