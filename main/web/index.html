@@ -340,6 +340,17 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         </div>
       </div>
       <div class="panel">
+        <h4 data-t="screen"></h4>
+        <div class="stack">
+          <select class="field" id="faceSel"></select>
+          <select class="field" id="dimSel"></select>
+          <select class="field" id="offSel"></select>
+        </div>
+        <div class="kv" style="margin-top:10px"><span data-t="nightDim"></span></div>
+        <div class="seg" style="margin-top:6px"><button class="btn" id="ndOn" data-t="on"></button><button class="btn" id="ndOff" data-t="off"></button></div>
+        <div class="note" data-t="screenNote"></div>
+      </div>
+      <div class="panel">
         <h4>USB</h4>
         <div class="seg three"><button class="btn" id="usbMtp" data-t="usbMtp"></button><button class="btn" id="usbFlash" data-t="usbFlash"></button><button class="btn" id="usbCharge" data-t="usbCharge"></button></div>
         <div class="note" data-t="usbNote"></div>
@@ -440,6 +451,10 @@ var T = {
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
     clip: "Буфер обмена", clipSend: "Отправить", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
+    screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры",
+    dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
+    nightDim: "Ночью (22:00–07:00) светить слабее",
+    screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. На кубике: долгое нажатие на экран меняет циферблат, свайп вправо — календарь, кнопка PWR — погасить или включить экран.",
     night: "Ночная перезагрузка", on: "Включена", off: "Выключена", nightAt: "Время", nightSaved: "Сохранено", recentOff: "Не показывать", recentS: "{0} с", recentMin: "1 минута", recentNote: "Сколько новые файлы видны на главной в блоке «Только что получено». Сами файлы всегда есть в «Просмотреть».",
     nightNote: "Раз в сутки кубик тихо перезапускается, чтобы работать стабильно. Только когда он не занят: никто не загружает файлы, USB не у компьютера, экран погас. Если в это время занят — попробует в течение часа.",
     lastReset: "Последний перезапуск",
@@ -477,6 +492,10 @@ var T = {
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
     clip: "Clipboard", clipSend: "Send", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
+    screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits",
+    dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
+    nightDim: "Dimmer at night (22:00–07:00)",
+    screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. On CubiX: long press on the screen changes the clock face, swipe right shows the calendar, the PWR button turns the screen off or on.",
     night: "Nightly restart", on: "On", off: "Off", nightAt: "Time", nightSaved: "Saved", recentOff: "Don't show", recentS: "{0} s", recentMin: "1 minute", recentNote: "How long new files stay in the Just received block on the home screen. The files are always in Browse.",
     nightNote: "Once a day CubiX quietly restarts to stay stable. Only when idle: no uploads, USB not with a computer, screen off. If busy, it retries within an hour.",
     lastReset: "Last restart",
@@ -573,6 +592,7 @@ var api = {
   clipGet: function () { return fetch("/api/clip", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }); },
   clipSet: function (txt) { return api.post("/api/clip", txt, "text/plain; charset=utf-8"); },
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
+  screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&night=" + (o.night ? 1 : 0)); },
   night: function (on, min) { return api.post("/api/night?on=" + (on ? 1 : 0) + "&min=" + min); },
   usbMode: function (m) { return api.post("/api/usb?mode=" + m); },
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
@@ -618,12 +638,13 @@ if (demo) (function () {
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false },
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen });
   };
-  var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 };
+  var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, night: true };
   api.clipGet = function () { return wait(100, dclip); };
   api.clipSet = function (t) { dclip = t; return wait(150, { ok: true }); };
   api.recent = function (sec) { dkeep = sec; return wait(150, { ok: true }); };
+  api.screen = function (o) { dscreen = o; return wait(150, { ok: true }); };
   api.night = function (on, min) { dnight = { on: on, min: min }; return wait(150, { ok: true }); };
   api.list = function (p) {
     if (dusb.state === "pc") return wait(100).then(function () { throw new Error("503"); });
@@ -1012,6 +1033,23 @@ function renderSettings() {
   } else $("sTime").textContent = t("notSet");
   if (document.activeElement !== $("tzSel")) $("tzSel").value = String(st.tz);
   $("sReset").textContent = st.lastReset || "—";
+  var sc = st.screen || { face: 0, dim: 180, off: 0, night: true };
+  var active = document.activeElement;
+  if (active !== $("faceSel")) {
+    $("faceSel").innerHTML = [0, 1, 2].map(function (v) { return '<option value="' + v + '">' + t("face") + ": " + t("face" + v) + "</option>"; }).join("");
+    $("faceSel").value = String(sc.face);
+  }
+  function dur(v) { return v === 0 ? t("never") : v < 60 ? t("sec", v) : v < 3600 ? t("min1", v / 60) : t("hour1"); }
+  if (active !== $("dimSel")) {
+    $("dimSel").innerHTML = [30, 60, 180, 300, 600, 0].map(function (v) { return '<option value="' + v + '">' + t("dimAfter") + ": " + dur(v) + "</option>"; }).join("");
+    $("dimSel").value = String(sc.dim);
+  }
+  if (active !== $("offSel")) {
+    $("offSel").innerHTML = [0, 300, 600, 1800, 3600].map(function (v) { return '<option value="' + v + '">' + t("offAfter") + ": " + dur(v) + "</option>"; }).join("");
+    $("offSel").value = String(sc.off);
+  }
+  $("ndOn").className = "btn" + (sc.night ? "" : " ghost");
+  $("ndOff").className = "btn" + (sc.night ? " ghost" : "");
   var nr = st.night || { on: true, min: 240 };
   $("nrOn").className = "btn" + (nr.on ? "" : " ghost");
   $("nrOff").className = "btn" + (nr.on ? " ghost" : "");
@@ -1057,6 +1095,17 @@ $("recentSel").onchange = function () {
   var v = +this.value;
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
 };
+function saveScreen(patch) {
+  var sc = Object.assign({ face: 0, dim: 180, off: 0, night: true }, st && st.screen, patch);
+  if (st) st.screen = sc;
+  renderSettings();
+  api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+}
+$("faceSel").onchange = function () { saveScreen({ face: +this.value }); };
+$("dimSel").onchange = function () { saveScreen({ dim: +this.value }); };
+$("offSel").onchange = function () { saveScreen({ off: +this.value }); };
+$("ndOn").onclick = function () { saveScreen({ night: true }); };
+$("ndOff").onclick = function () { saveScreen({ night: false }); };
 $("nrOn").onclick = function () { saveNight(true); };
 $("nrOff").onclick = function () { saveNight(false); };
 $("nrTime").onchange = function () { saveNight(); };

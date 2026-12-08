@@ -27,6 +27,7 @@
 #include "health.h"
 #include "logbuf.h"
 #include "usb_mtp.h"
+#include "ui.h"
 #include "nvs.h"
 
 static const char *TAG = "web";
@@ -265,6 +266,13 @@ static esp_err_t h_status(httpd_req_t *req)
     }
     xSemaphoreGive(s_recent_lock);
     cJSON_AddNumberToObject(r, "recentKeep", keep);
+    int face, dim, off; bool night;
+    ui_screen_get(&face, &dim, &off, &night);
+    cJSON *sc = cJSON_AddObjectToObject(r, "screen");
+    cJSON_AddNumberToObject(sc, "face", face);
+    cJSON_AddNumberToObject(sc, "dim", dim);
+    cJSON_AddNumberToObject(sc, "off", off);
+    cJSON_AddBoolToObject(sc, "night", night);
     return send_json(req, r);
 }
 
@@ -753,6 +761,20 @@ static esp_err_t h_night(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/screen?face=0..2&dim=<с>&off=<с>&night=0|1 — циферблат и защита экрана
+static esp_err_t h_screen(httpd_req_t *req)
+{
+    char v[12];
+    int face, dim, off; bool night;
+    ui_screen_get(&face, &dim, &off, &night);
+    if (get_param(req, "face", v, sizeof(v))) face = atoi(v);
+    if (get_param(req, "dim", v, sizeof(v))) dim = atoi(v);
+    if (get_param(req, "off", v, sizeof(v))) off = atoi(v);
+    if (get_param(req, "night", v, sizeof(v))) night = atoi(v) != 0;
+    if (!ui_screen_set(face, dim, off, night)) return send_err(req, "400 Bad Request", "bad value");
+    return send_ok(req);
+}
+
 // POST /api/recent?s=<0|5|10|15|30|60> — сколько секунд показывать «Just received»
 static esp_err_t h_recent(httpd_req_t *req)
 {
@@ -862,7 +884,7 @@ esp_err_t web_server_start(void)
 {
     s_recent_lock = xSemaphoreCreateMutex();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 28;
+    cfg.max_uri_handlers = 32;
     cfg.stack_size = 10240;
     cfg.max_open_sockets = 10;
     cfg.lru_purge_enable = true;
@@ -888,6 +910,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/ota",         .method = HTTP_POST, .handler = h_ota },
         { .uri = "/api/night",       .method = HTTP_POST, .handler = h_night },
         { .uri = "/api/recent",      .method = HTTP_POST, .handler = h_recent },
+        { .uri = "/api/screen",      .method = HTTP_POST, .handler = h_screen },
         { .uri = "/api/clip",        .method = HTTP_GET,  .handler = g_clip_get },
         { .uri = "/api/clip",        .method = HTTP_POST, .handler = g_clip_set },
         { .uri = "/api/time",        .method = HTTP_POST, .handler = h_time },

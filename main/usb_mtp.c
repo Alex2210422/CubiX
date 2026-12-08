@@ -206,7 +206,7 @@ bool __wrap_tud_mtp_data_send(mtp_container_info_t *c)
 {
     if (s_mtp && c && c->header && c->header->code == 0x1001) {
         bool ok = patch_device_info((uint8_t *)c->header);
-        ESP_LOGI(TAG, "MTP DeviceInfo: events %s", ok ? "added" : "NOT added");
+        ESP_LOGD(TAG, "MTP DeviceInfo: events %s", ok ? "added" : "NOT added");
     }
     return __real_tud_mtp_data_send(c);
 }
@@ -227,7 +227,7 @@ bool __real_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, 
 bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
 {
     if (ep_addr == MTP_EP_EVT) {
-        ESP_LOGI(TAG, "MTP event delivered to PC: result %d, %lu bytes", result, (unsigned long)xferred_bytes);
+        ESP_LOGD(TAG, "MTP event delivered to PC: result %d, %lu bytes", result, (unsigned long)xferred_bytes);
     } else if (ep_addr == MTP_EP_OUT && s_out_buf && xferred_bytes >= 12 && rd16(s_out_buf + 4) == 1) {
         s_last_tid = rd32(s_out_buf + 8);
     }
@@ -257,7 +257,7 @@ static void send_event(uint16_t code, uint32_t handle)
             wr32(s_evt + 12, handle);
             bool ok = usbd_edpt_xfer(0, MTP_EP_EVT, s_evt, sizeof(s_evt), false);
             if (!ok) usbd_edpt_release(0, MTP_EP_EVT);
-            ESP_LOGI(TAG, "MTP event 0x%04x handle %lu tid %lu -> %s", code, (unsigned long)handle, (unsigned long)s_last_tid, ok ? "queued" : "FAILED");
+            ESP_LOGD(TAG, "MTP event 0x%04x handle %lu tid %lu -> %s", code, (unsigned long)handle, (unsigned long)s_last_tid, ok ? "queued" : "FAILED");
             return;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
@@ -269,7 +269,7 @@ static bool session_ready(void)
 {
     if (!s_mtp) return false;
     bool ok = tud_mounted() && tud_mtp_mounted() && mtp_session_is_open();
-    if (!ok) ESP_LOGI(TAG, "MTP notify skipped: mounted %d, session %d", tud_mounted(), tud_mtp_mounted() && mtp_session_is_open());
+    if (!ok) ESP_LOGD(TAG, "MTP notify skipped: mounted %d, session %d", tud_mounted(), tud_mtp_mounted() && mtp_session_is_open());
     return ok;
 }
 
@@ -303,7 +303,7 @@ void usb_mtp_file_added(const char *path)
     mtp_unlock();
     mtp_lifecycle_exit();
     if (handle != MTP_OBJECT_HANDLE_INVALID) send_event(0x4002, handle);   // ObjectAdded
-    else ESP_LOGI(TAG, "MTP notify: %s not known to the computer, no event", path);
+    else ESP_LOGD(TAG, "MTP notify: %s not known to the computer, no event", path);
 }
 
 void usb_mtp_file_removed(const char *path)
