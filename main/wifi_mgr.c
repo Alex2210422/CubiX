@@ -21,6 +21,7 @@ static void sntp_synced(struct timeval *tv);
 #include "dns_captive.h"
 #include "esp_heap_caps.h"
 #include "health.h"
+#include "ble.h"
 
 static const char *TAG = "wifi";
 
@@ -184,10 +185,27 @@ void wifi_mgr_start(void)
     esp_netif_set_hostname(s_sta, "cubix");
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    // Bluetooth выключен — его память свободна: больше буферов Wi-Fi, файлы идут быстрее.
+    // С Bluetooth — урезанные буферы из sdkconfig (иначе не хватает внутренней памяти).
+    bool fast = !ble_enabled();
+    if (fast) {
+        cfg.static_rx_buf_num = 16;
+        cfg.dynamic_rx_buf_num = 64;
+        cfg.rx_ba_win = 16;
+        cfg.static_tx_buf_num = 12;
+        cfg.dynamic_tx_buf_num = 64;
+    }
+    ESP_LOGI(TAG, "Wi-Fi buffers: %s (RX %d, BA %d, TX %d)", fast ? "fast, Bluetooth off" : "small, Bluetooth on",
+             cfg.static_rx_buf_num, cfg.rx_ba_win, cfg.static_tx_buf_num);
     // Не падать, если памяти не хватило: несколько попыток, потом работаем без Wi-Fi
     esp_err_t werr = ESP_FAIL;
     for (int i = 0; i < 5 && werr != ESP_OK; i++) {
         werr = esp_wifi_init(&cfg);
+        if (werr != ESP_OK && fast) {             // большие буферы не влезли — обычные
+            wifi_init_config_t def = WIFI_INIT_CONFIG_DEFAULT();
+            cfg = def;
+            fast = false;
+        }
         if (werr != ESP_OK) {
             ESP_LOGE(TAG, "Wi-Fi init failed (%s), free internal %u B, try %d", esp_err_to_name(werr),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), i + 1);

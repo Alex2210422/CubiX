@@ -8,12 +8,13 @@
 #include "esp_log.h"
 #include "bsp/esp-bsp.h"
 #include "esp_codec_dev.h"
+#include "nvs.h"
 
 static const char *TAG = "audio";
 
 #define RATE        16000
 #define CHUNK       256                 // кадров за одну запись (16 мс)
-#define CODEC_VOL   90                  // громкость кодека; нарастание делаем сами, в цифре
+#define CODEC_VOL   100                 // громкость кодека (максимум, как в демо Waveshare); нарастание — в цифре
 #define TWO_PI      6.28318530718f
 
 enum { W_SQ, W_SINE, W_BELL, W_MARIMBA };
@@ -85,6 +86,38 @@ static const struct { const note_t *n; int cnt; float v0; int ramp_s; } SOUNDS[A
 
 static TaskHandle_t s_task;
 static esp_codec_dev_handle_t s_dev;
+static volatile int s_nvol = -1;           // громкость уведомлений, % (NVS "audio"/"nvol"), -1 — не прочитана
+
+static int nvol(void)
+{
+    if (s_nvol < 0) {
+        int v = 100;
+        nvs_handle_t h;
+        if (nvs_open("audio", NVS_READONLY, &h) == ESP_OK) {
+            uint8_t u;
+            if (nvs_get_u8(h, "nvol", &u) == ESP_OK && u >= 10 && u <= 100) v = u;
+            nvs_close(h);
+        }
+        s_nvol = v;
+    }
+    return s_nvol;
+}
+
+int audio_ntf_volume(void) { return nvol(); }
+
+bool audio_set_ntf_volume(int pct)
+{
+    if (pct < 10 || pct > 100) return false;
+    s_nvol = pct;
+    nvs_handle_t h;
+    if (nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "nvol", (uint8_t)pct);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    return true;
+}
+
 static volatile int s_req_sound = -1;
 static volatile bool s_req_loop;
 static volatile bool s_stop;
@@ -112,7 +145,8 @@ static void play(int idx, bool loop)
     const note_t *n = SOUNDS[idx].n;
     int cnt = SOUNDS[idx].cnt;
     bool shortsnd = idx >= AUDIO_PING;             // звуки уведомлений: один раз, своей громкостью
-    float v0 = loop ? SOUNDS[idx].v0 : shortsnd ? SOUNDS[idx].v0 : 0.8f;
+    // уведомления — на полный уровень, умноженный на громкость со страницы (раньше было ~40 %)
+    float v0 = loop ? SOUNDS[idx].v0 : shortsnd ? nvol() / 100.0f : 0.8f;
     float ramp = loop ? SOUNDS[idx].ramp_s * (float)RATE : 1;
     uint32_t total = 0;                             // проиграно кадров
     uint32_t limit = loop ? UINT32_MAX : RATE * 4;  // прослушивание — до 4 с (но хотя бы одна нота)

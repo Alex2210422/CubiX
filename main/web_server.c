@@ -40,13 +40,19 @@ static const char *usb_state_name(usb_state_t s);
 extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[]   asm("_binary_index_html_end");
 
-#define IO_BUF_SIZE   (8 * 1024)     // внутренняя память (быстро для SD), её мало — 8 КБ хватает
-
-// Буфер для файлов: лучше во внутренней памяти (SD-карта пишет напрямую), если там нет куска 8 КБ —
-// во внешней (медленнее, но загрузка не сорвётся)
+// Буфер для файлов: лучше во внутренней памяти (SD-карта пишет напрямую). С Bluetooth её мало — 8 КБ;
+// без него пробуем 16 КБ (быстрее). Нет куска 8 КБ — во внешней (медленнее, но загрузка не сорвётся).
+// Запросы сервер обрабатывает по одному, поэтому размер текущего буфера можно держать в одной переменной.
+static int s_io_cur = 8 * 1024;
+#define IO_BUF_SIZE   s_io_cur
 static void *io_buf_alloc(void)
 {
-    return heap_caps_malloc_prefer(IO_BUF_SIZE, 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!ble_enabled()) {
+        void *p = heap_caps_malloc(16 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (p) { s_io_cur = 16 * 1024; return p; }
+    }
+    s_io_cur = 8 * 1024;
+    return heap_caps_malloc_prefer(s_io_cur, 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 }
 #define PATH_MAX_LEN  512
 #define RECENT_MAX    12
@@ -292,6 +298,15 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(sc, "dimp", ui_dimp_get());
     cJSON_AddBoolToObject(sc, "frcv", ui_frcv_get());
     cJSON_AddNumberToObject(sc, "theme", ui_theme_get());
+    cJSON_AddBoolToObject(sc, "utc", ui_utc_get());
+    cJSON_AddBoolToObject(sc, "saver", ui_saver_get());
+    {
+        bool son; int sf, stt;
+        ui_sched_get(&son, &sf, &stt);
+        cJSON_AddBoolToObject(sc, "sch", son);
+        cJSON_AddNumberToObject(sc, "schf", sf);
+        cJSON_AddNumberToObject(sc, "scht", stt);
+    }
     alarm_t al[ALARM_COUNT];
     bool master;
     alarm_get(al, &master);
@@ -324,6 +339,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddBoolToObject(bo, "nsnd", bc.nsnd);
         cJSON_AddNumberToObject(bo, "pstyle", bc.pstyle);
         cJSON_AddNumberToObject(bo, "nsound", bc.nsound);
+        cJSON_AddNumberToObject(bo, "nvol", audio_ntf_volume());
         static char ids[16][48];
         bool muted[16];
         int n = ble_apps_get(ids, muted, 16);
@@ -857,6 +873,17 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "dimp", v, sizeof(v)) && !ui_dimp_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "frcv", v, sizeof(v))) ui_frcv_set(atoi(v) != 0);
     if (get_param(req, "theme", v, sizeof(v)) && !ui_theme_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "utc", v, sizeof(v))) ui_utc_set(atoi(v) != 0);
+    if (get_param(req, "saver", v, sizeof(v))) ui_saver_set(atoi(v) != 0);
+    {
+        bool son; int sf, stt;
+        ui_sched_get(&son, &sf, &stt);
+        bool schg = false;
+        if (get_param(req, "sch", v, sizeof(v))) { son = atoi(v) != 0; schg = true; }
+        if (get_param(req, "schf", v, sizeof(v))) { sf = atoi(v); schg = true; }
+        if (get_param(req, "scht", v, sizeof(v))) { stt = atoi(v); schg = true; }
+        if (schg && !ui_sched_set(son, sf, stt)) return send_err(req, "400 Bad Request", "bad value");
+    }
     return send_ok(req);
 }
 
@@ -901,6 +928,7 @@ static esp_err_t h_ble(httpd_req_t *req)
     if (get_param(req, "nsnd", v, sizeof(v))) c.nsnd = atoi(v) != 0;
     if (get_param(req, "pstyle", v, sizeof(v))) c.pstyle = atoi(v) ? 1 : 0;
     if (get_param(req, "nsound", v, sizeof(v)) && atoi(v) >= 0 && atoi(v) < AUDIO_NTF_COUNT) c.nsound = atoi(v);
+    if (get_param(req, "nvol", v, sizeof(v))) audio_set_ntf_volume(atoi(v));
     ble_cfg_set(&c);
     if (get_param(req, "en", v, sizeof(v)) && (atoi(v) != 0) != ble_enabled()) {
         ble_set_enabled(atoi(v) != 0);

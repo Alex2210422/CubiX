@@ -13,3 +13,6 @@
 bool audio_play(int sound, bool loop);
 void audio_stop(void);
 bool audio_busy(void);
+// Громкость звуков уведомлений и «Файл получен», 10..100 % (хранится в NVS)
+int  audio_ntf_volume(void);
+bool audio_set_ntf_volume(int pct);

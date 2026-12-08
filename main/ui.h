@@ -2,7 +2,7 @@
 #pragma once
 #include <stdbool.h>
 
-#define UI_FACE_COUNT 4      // 0 — в стиле iOS, 1 — минимум, 2 — перекидные цифры, 3 — местное + UTC
+#define UI_FACE_COUNT 3      // 0 — в стиле iOS, 1 — минимум, 2 — перекидные цифры (UTC — галочкой)
 
 void ui_init(void);
 void ui_update(void);        // раз в полсекунды
@@ -32,3 +32,10 @@ int  ui_theme_get(void);
 bool ui_theme_set(int t);
 // Значок новых файлов на часах: сбросить (открыли список файлов на странице)
 void ui_newfiles_clear(void);
+// Строка UTC на циферблатах, часы при погасшем экране, гасить экран по расписанию (минуты от полуночи)
+bool ui_utc_get(void);
+void ui_utc_set(bool on);
+bool ui_saver_get(void);
+void ui_saver_set(bool on);
+void ui_sched_get(bool *on, int *from_min, int *to_min);
+bool ui_sched_set(bool on, int from_min, int to_min);

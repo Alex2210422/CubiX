@@ -83,6 +83,10 @@ static volatile int s_face = 0;          // 0 iOS, 1 минимум, 2 пере�
 static volatile int s_dim_s = 180;       // приглушить через, с (0 = никогда)
 static volatile int s_off_s = 0;         // погасить через, с (0 = никогда)
 static volatile int s_theme = 0;         // 0 тёмная, 1 светлая, 2 авто (светлая 07–22)
+static volatile bool s_utc = false;      // строка «UTC 13:13» под датой на всех циферблатах
+static volatile bool s_saver = true;     // погас по таймеру — маленькие тусклые часы, раз в минуту на новом месте
+static volatile bool s_sch = false;      // гасить экран по расписанию
+static volatile int s_sch_from = 23 * 60, s_sch_to = 7 * 60;   // минуты от полуночи
 static volatile int s_br_day = 70;       // % яркости днём
 static volatile int s_dimp = 50;         // в простое: % от обычной яркости (25/50/75)
 static volatile bool s_frcv = true;      // показывать «Файл получен»
@@ -96,7 +100,15 @@ static void settings_load(void)
     nvs_handle_t h;
     if (nvs_open("screen", NVS_READONLY, &h) != ESP_OK) return;
     uint8_t u8; uint16_t u16;
-    if (nvs_get_u8(h, "face", &u8) == ESP_OK && u8 < UI_FACE_COUNT) s_face = u8;
+    if (nvs_get_u8(h, "face", &u8) == ESP_OK) {
+        if (u8 == 3) { s_face = 1; s_utc = true; }       // был отдельный «Local + UTC» = «Минимум» + строка UTC
+        else if (u8 < UI_FACE_COUNT) s_face = u8;
+    }
+    if (nvs_get_u8(h, "utc", &u8) == ESP_OK) s_utc = u8 != 0;
+    if (nvs_get_u8(h, "saver", &u8) == ESP_OK) s_saver = u8 != 0;
+    if (nvs_get_u8(h, "sch", &u8) == ESP_OK) s_sch = u8 != 0;
+    if (nvs_get_u16(h, "schf", &u16) == ESP_OK && u16 < 1440) s_sch_from = u16;
+    if (nvs_get_u16(h, "scht", &u16) == ESP_OK && u16 < 1440) s_sch_to = u16;
     if (nvs_get_u16(h, "dim", &u16) == ESP_OK && dim_ok(u16)) s_dim_s = u16;
     if (nvs_get_u16(h, "off", &u16) == ESP_OK && off_ok(u16)) s_off_s = u16;
     if (nvs_get_u8(h, "theme", &u8) == ESP_OK && u8 < 3) s_theme = u8;
@@ -114,6 +126,11 @@ static void settings_save(void)
     nvs_set_u16(h, "dim", (uint16_t)s_dim_s);
     nvs_set_u16(h, "off", (uint16_t)s_off_s);
     nvs_set_u8(h, "theme", (uint8_t)s_theme);
+    nvs_set_u8(h, "utc", s_utc ? 1 : 0);
+    nvs_set_u8(h, "saver", s_saver ? 1 : 0);
+    nvs_set_u8(h, "sch", s_sch ? 1 : 0);
+    nvs_set_u16(h, "schf", (uint16_t)s_sch_from);
+    nvs_set_u16(h, "scht", (uint16_t)s_sch_to);
     nvs_set_u8(h, "br", (uint8_t)s_br_day);
     nvs_set_u8(h, "dimp", (uint8_t)s_dimp);
     nvs_set_u8(h, "frcv", s_frcv ? 1 : 0);
@@ -163,6 +180,19 @@ bool ui_theme_set(int t)
 {
     if (t < 0 || t > 2) return false;
     s_theme = t;
+    settings_save();
+    return true;
+}
+
+bool ui_utc_get(void) { return s_utc; }
+void ui_utc_set(bool on) { s_utc = on; settings_save(); }
+bool ui_saver_get(void) { return s_saver; }
+void ui_saver_set(bool on) { s_saver = on; settings_save(); }
+void ui_sched_get(bool *on, int *from_min, int *to_min) { *on = s_sch; *from_min = s_sch_from; *to_min = s_sch_to; }
+bool ui_sched_set(bool on, int from_min, int to_min)
+{
+    if (from_min < 0 || from_min >= 1440 || to_min < 0 || to_min >= 1440) return false;
+    s_sch = on; s_sch_from = from_min; s_sch_to = to_min;
     settings_save();
     return true;
 }
@@ -266,11 +296,28 @@ static void set_digits(digits_t *dg, const char *hhmm)      // "HHMM"
     }
 }
 
+// ---------------------------------------------------------------- строка UTC (галочка «Show UTC»)
+static void utc_fill(lv_obj_t *l, bool time_ok)
+{
+    bool usb = s_usb_btn && !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);   // кнопка флешки на этом месте
+    if (!s_utc || !time_ok || usb) {
+        if (!lv_obj_has_flag(l, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    char buf[24];
+    time_t now = time(NULL);
+    struct tm u;
+    gmtime_r(&now, &u);
+    snprintf(buf, sizeof(buf), "UTC %02d:%02d", u.tm_hour, u.tm_min);
+    if (strcmp(lv_label_get_text(l), buf) != 0) lv_label_set_text(l, buf);
+    if (lv_obj_has_flag(l, LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(l, LV_OBJ_FLAG_HIDDEN);
+}
+
 // ---------------------------------------------------------------- циферблат 0: в стиле iOS
 #define TICK_L  452     // сторона квадрата с рисками
 #define TICK_O  14      // отступ от края
 static struct {
-    lv_obj_t *ticks, *month, *wday, *env;
+    lv_obj_t *ticks, *month, *wday, *env, *utc;
     digits_t dg;
     int tick_sec;
 } F0;
@@ -326,6 +373,8 @@ static void face0_build(lv_obj_t *p)
     // день недели и число — под временем
     F0.wday = mk_label(p, &font_cube_34, C_GREY);
     lv_obj_align(F0.wday, LV_ALIGN_TOP_MID, 0, 312);
+    F0.utc = mk_label(p, &font_cube_20, C_GREY);
+    lv_obj_align(F0.utc, LV_ALIGN_TOP_MID, 0, 358);
     F0.env = mk_label(p, &font_cube_20, C_GREY);
     lv_label_set_text(F0.env, "— °C      — hPa");      // заполнится, когда подключим датчик BME280
     lv_obj_align(F0.env, LV_ALIGN_BOTTOM_MID, 0, -66);
@@ -334,6 +383,7 @@ static void face0_build(lv_obj_t *p)
 static void face0_update(const struct tm *tm, bool time_ok)
 {
     char buf[32];
+    utc_fill(F0.utc, time_ok);
     if (!time_ok) {
         set_digits(&F0.dg, "----");
         lv_label_set_text(F0.month, "");
@@ -371,7 +421,7 @@ static void face0_env_visible(bool on, bool date_on)
 }
 
 // ---------------------------------------------------------------- циферблат 1: минимум
-static struct { lv_obj_t *date; digits_t dg; } F1;
+static struct { lv_obj_t *date, *utc; digits_t dg; } F1;
 
 static void face1_build(lv_obj_t *p)
 {
@@ -380,11 +430,14 @@ static void face1_build(lv_obj_t *p)
     lv_obj_align(row, LV_ALIGN_CENTER, 0, -26);
     F1.date = mk_label(p, &font_cube_28, C_GREY);
     lv_obj_align(F1.date, LV_ALIGN_CENTER, 0, 68);
+    F1.utc = mk_label(p, &font_cube_28, C_GREY);
+    lv_obj_align(F1.utc, LV_ALIGN_CENTER, 0, 112);
 }
 
 static void face1_update(const struct tm *tm, bool time_ok)
 {
     char buf[48];
+    utc_fill(F1.utc, time_ok);
     if (!time_ok) { set_digits(&F1.dg, "----"); lv_label_set_text(F1.date, ""); return; }
     snprintf(buf, sizeof(buf), "%02d%02d", tm->tm_hour, tm->tm_min);
     set_digits(&F1.dg, buf);
@@ -400,7 +453,7 @@ typedef struct {
     bool half;
 } flip_t;
 
-static struct { lv_obj_t *date, *colon; flip_t big[4]; } F2;
+static struct { lv_obj_t *date, *colon, *utc; flip_t big[4]; } F2;
 
 static void flip_anim_cb(void *var, int32_t v)
 {
@@ -488,11 +541,14 @@ static void face2_build(lv_obj_t *p)
     lv_label_set_text(F2.colon, ":");
     lv_obj_set_width(F2.colon, 22);
     lv_obj_set_pos(F2.colon, x0 + 2 * 106, y + 150 / 2 - 22);
+    F2.utc = mk_label(p, &font_cube_28, C_GREY);
+    lv_obj_align(F2.utc, LV_ALIGN_TOP_MID, 0, 336);
 }
 
 static void face2_update(const struct tm *tm, bool time_ok, bool animate)
 {
     char buf[48];
+    utc_fill(F2.utc, time_ok);
     if (!time_ok) {
         for (int i = 0; i < 4; i++) flip_set(&F2.big[i], '-', false);
         lv_label_set_text(F2.date, "");
@@ -502,35 +558,6 @@ static void face2_update(const struct tm *tm, bool time_ok, bool animate)
     for (int i = 0; i < 4; i++) flip_set(&F2.big[i], buf[i], animate);
     snprintf(buf, sizeof(buf), "%s, %d %s", WDAY_FULL[tm->tm_wday], tm->tm_mday, MONTH[tm->tm_mon]);
     lv_label_set_text(F2.date, buf);
-}
-
-// ---------------------------------------------------------------- циферблат 3: местное время + UTC
-static struct { lv_obj_t *date, *utc; digits_t dg; } F3;
-
-static void face3_build(lv_obj_t *p)
-{
-    memset(&F3, 0, sizeof(F3));
-    F3.date = mk_label(p, &font_cube_28, C_GREY);
-    lv_obj_align(F3.date, LV_ALIGN_TOP_MID, 0, 104);
-    lv_obj_t *row = mk_digits(p, &F3.dg, &font_clk_light, 100, 47, 130, C_TEXT, C_TEXT);
-    lv_obj_align(row, LV_ALIGN_CENTER, 0, -6);
-    F3.utc = mk_label(p, &font_cube_34, C_GREY);
-    lv_obj_align(F3.utc, LV_ALIGN_CENTER, 0, 106);
-}
-
-static void face3_update(const struct tm *tm, bool time_ok)
-{
-    char buf[48];
-    if (!time_ok) { set_digits(&F3.dg, "----"); lv_label_set_text(F3.date, ""); lv_label_set_text(F3.utc, ""); return; }
-    snprintf(buf, sizeof(buf), "%02d%02d", tm->tm_hour, tm->tm_min);
-    set_digits(&F3.dg, buf);
-    snprintf(buf, sizeof(buf), "%s, %d %s", WDAY[tm->tm_wday], tm->tm_mday, MONTH[tm->tm_mon]);
-    if (strcmp(lv_label_get_text(F3.date), buf) != 0) lv_label_set_text(F3.date, buf);
-    time_t now = time(NULL);
-    struct tm u;
-    gmtime_r(&now, &u);
-    snprintf(buf, sizeof(buf), "UTC  %02d:%02d", u.tm_hour, u.tm_min);
-    if (strcmp(lv_label_get_text(F3.utc), buf) != 0) lv_label_set_text(F3.utc, buf);
 }
 
 static void face_build(int face)
@@ -544,7 +571,6 @@ static void face_build(int face)
     lv_obj_move_background(s_face_obj);
     if (face == 0) face0_build(s_face_obj);
     else if (face == 1) face1_build(s_face_obj);
-    else if (face == 3) face3_build(s_face_obj);
     else face2_build(s_face_obj);
     s_face_built = face;
     ESP_LOGI(TAG, "Clock face %d", face);
@@ -553,7 +579,7 @@ static void face_build(int face)
 // Мигающее двоеточие («Минимум» и перекидные): полсекунды видно, полсекунды нет
 static void blink_timer_cb(lv_timer_t *t)
 {
-    lv_obj_t *c = s_face_built == 1 ? F1.dg.colon : s_face_built == 2 ? F2.colon : s_face_built == 3 ? F3.dg.colon : NULL;
+    lv_obj_t *c = s_face_built == 1 ? F1.dg.colon : s_face_built == 2 ? F2.colon : NULL;
     if (!c) return;
     struct timeval tv;
     gettimeofday(&tv, NULL);
@@ -1649,6 +1675,44 @@ static void fill_qr(const app_state_t *st)
     lv_label_set_text(l_qr_caption, cap);
 }
 
+// ---------------------------------------------------------------- часы при погасшем экране
+// Чёрный экран с маленькими тусклыми цифрами; раз в минуту они перескакивают на новое место.
+#define SCHED_IDLE_MS (30 * 1000)
+static lv_obj_t *s_ss, *l_ss;
+static int s_ss_min = -1;
+
+static void saver_tap_cb(lv_event_t *e) { ui_wake(); }
+
+static void saver_show(bool on, const struct tm *tm, bool time_ok)
+{
+    if (!on) {
+        if (s_ss) { lv_obj_delete(s_ss); s_ss = NULL; l_ss = NULL; s_ss_min = -1; }
+        return;
+    }
+    if (!s_ss) {
+        s_ss = lv_obj_create(s_scr);
+        lv_obj_remove_style_all(s_ss);
+        lv_obj_set_size(s_ss, 480, 480);
+        lv_obj_set_style_bg_color(s_ss, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(s_ss, LV_OPA_COVER, 0);
+        lv_obj_remove_flag(s_ss, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(s_ss, LV_OBJ_FLAG_CLICKABLE);        // касание будит (и не нажимает то, что под ним)
+        lv_obj_add_event_cb(s_ss, saver_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
+        l_ss = mk_label(s_ss, &font_cube_44, lv_color_hex(0x8E8E93));
+        lv_obj_move_foreground(s_ss);
+    }
+    int key = time_ok ? tm->tm_hour * 60 + tm->tm_min : -2;
+    if (key == s_ss_min) return;
+    s_ss_min = key;
+    char buf[8];
+    if (time_ok) snprintf(buf, sizeof(buf), "%02d:%02d", tm->tm_hour, tm->tm_min);
+    else snprintf(buf, sizeof(buf), "--:--");
+    lv_label_set_text(l_ss, buf);
+    lv_obj_update_layout(l_ss);
+    int w = lv_obj_get_width(l_ss), h = lv_obj_get_height(l_ss);
+    lv_obj_set_pos(l_ss, lv_rand(40, 480 - 40 - w), lv_rand(40, 480 - 40 - h));
+}
+
 // Смена темы: фон, верхняя строка, OTA, циферблат заново; шторка/календарь/список закрываются, плеер пересоздаётся
 static void theme_apply(bool light)
 {
@@ -1719,7 +1783,6 @@ void ui_update(void)
     bool awake = ui_is_awake();
     if (s_face_built == 0) face0_update(&tm, time_ok);
     else if (s_face_built == 1) face1_update(&tm, time_ok);
-    else if (s_face_built == 3) face3_update(&tm, time_ok);
     else face2_update(&tm, time_ok, awake && !s_qr_open && !s_cal);
     if (time_ok) {
         snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
@@ -1765,10 +1828,6 @@ void ui_update(void)
     bool usb_btn = !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
     // строка «°C / hPa» появится, когда подключим датчик BME280 (пока прячем, чтобы не было прочерков)
     if (s_face_built == 0) face0_env_visible(false, !usb_btn);
-    if (s_face_built == 3) {                               // кнопка USB-флешки встаёт на место строки UTC
-        if (usb_btn) lv_obj_add_flag(F3.utc, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_remove_flag(F3.utc, LV_OBJ_FLAG_HIDDEN);
-    }
 
     // Новые файлы: значок с числом слева от батареи (пропадает, когда открыли список файлов на странице)
     {
@@ -1888,13 +1947,25 @@ void ui_update(void)
     int lvl = 0;
     if (s_off_s && idle_ms > (uint32_t)s_off_s * 1000) lvl = 2;
     else if (s_dim_s && idle_ms > (uint32_t)s_dim_s * 1000) lvl = 1;
+    // расписание (например 23:00–07:00): экран чёрный, касание будит на 30 с
+    bool sched = false;
+    if (s_sch && time_ok && s_sch_from != s_sch_to) {
+        int m = tm.tm_hour * 60 + tm.tm_min;
+        sched = s_sch_from < s_sch_to ? (m >= s_sch_from && m < s_sch_to) : (m >= s_sch_from || m < s_sch_to);
+        if (sched && idle_ms > SCHED_IDLE_MS) lvl = 2;
+    }
     if (s_ovr > lvl) lvl = s_ovr;
     if (s_qr_open || s_nt || s_fr || s_nl) lvl = 0;
     s_sleep = lvl;
+    bool saver = !ringing && !s_screen_off && lvl == 2 && s_saver && !sched;
+    saver_show(saver, &tm, time_ok);
     if (ringing) {
         set_brightness(100);
     } else if (s_screen_off) {
         set_brightness(0);
+    } else if (saver) {
+        int d = normal / 4;                 // маленькие часы — тускло
+        set_brightness(d < BRIGHT_MIN + 1 ? BRIGHT_MIN + 1 : d);
     } else if (lvl == 2) {
         set_brightness(0);
     } else if (lvl == 1) {
