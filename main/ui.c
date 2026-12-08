@@ -1196,6 +1196,26 @@ static void pl_vol_cb(lv_event_t *e)      // «Кольцо»: отпустил�
     ble_music_vol_steps(lv_slider_get_value(P.volsl) - vol_steps(m.volume));
 }
 
+// постоянный ползунок громкости справа: тонкая полоска, но широкая зона касания
+static void pl_volsl(lv_obj_t *b, int x, int y, int h)
+{
+    P.volsl = lv_slider_create(b);
+    lv_obj_set_size(P.volsl, 10, h);
+    lv_obj_set_pos(P.volsl, x, y);
+    lv_slider_set_range(P.volsl, 0, 16);
+    lv_slider_set_value(P.volsl, 8, LV_ANIM_OFF);
+    lv_obj_set_style_radius(P.volsl, 5, LV_PART_MAIN);
+    lv_obj_set_style_radius(P.volsl, 5, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(P.volsl, C_LINE, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(P.volsl, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(P.volsl, C_STRONG, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(P.volsl, LV_OPA_TRANSP, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(P.volsl, 0, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(P.volsl, 25);
+    lv_obj_remove_flag(P.volsl, LV_OBJ_FLAG_GESTURE_BUBBLE);    // вверх/вниз по нему — не шторка и не список
+    lv_obj_add_event_cb(P.volsl, pl_vol_cb, LV_EVENT_RELEASED, NULL);
+}
+
 static void pl_open(void)
 {
     pl_close();
@@ -1221,8 +1241,6 @@ static void pl_open(void)
     if (s_pl_style == 0) {                               // «Кольцо»
         P.app = mk_label(b, &font_cube_20, C_IOS_RED);
         lv_obj_set_pos(P.app, 44, 30);
-        P.clock = mk_label(b, &font_cube_20, C_MUTED);
-        lv_obj_align(P.clock, LV_ALIGN_TOP_RIGHT, -44, 30);
         P.arc = lv_arc_create(b);
         lv_obj_set_size(P.arc, 300, 300);
         lv_obj_set_pos(P.arc, 90, 52);
@@ -1236,10 +1254,10 @@ static void pl_open(void)
         lv_obj_set_style_arc_width(P.arc, 6, LV_PART_INDICATOR);
         lv_obj_set_style_arc_color(P.arc, C_CARD, LV_PART_MAIN);
         lv_obj_set_style_arc_color(P.arc, C_IOS_RED, LV_PART_INDICATOR);
-        P.time = mk_label(b, &font_clk_64, C_TEXT);
-        lv_obj_align(P.time, LV_ALIGN_TOP_MID, 0, 116);
-        P.total = mk_label(b, &font_cube_20, C_DIM2);
-        lv_obj_align(P.total, LV_ALIGN_TOP_MID, 0, 170);
+        P.clock = mk_label(b, &font_clk_64, C_TEXT);                // в центре кольца — который час
+        lv_obj_align(P.clock, LV_ALIGN_TOP_MID, 0, 116);
+        P.time = mk_label(b, &font_cube_20, C_DIM2);                // под ним «0:50 / 4:08»
+        lv_obj_align(P.time, LV_ALIGN_TOP_MID, 0, 170);
         P.title = mk_label(b, &font_cube_28, C_TEXT);
         lv_obj_set_width(P.title, 236);
         lv_label_set_long_mode(P.title, LV_LABEL_LONG_SCROLL_CIRCULAR);
@@ -1251,58 +1269,44 @@ static void pl_open(void)
         pl_btn(b, 112, 414, 120, 110, SYM_PREV, 4, false);
         P.play = pl_btn(b, 240, 414, 120, 110, SYM_PAUSE, 2, true);
         pl_btn(b, 368, 414, 120, 110, SYM_NEXT, 3, false);
-        // постоянный ползунок громкости справа от кольца: тонкая полоска, но широкая зона касания
-        P.volsl = lv_slider_create(b);
-        lv_obj_set_size(P.volsl, 10, 220);
-        lv_obj_set_pos(P.volsl, 436, 110);
-        lv_slider_set_range(P.volsl, 0, 16);
-        lv_slider_set_value(P.volsl, 8, LV_ANIM_OFF);
-        lv_obj_set_style_radius(P.volsl, 5, LV_PART_MAIN);
-        lv_obj_set_style_radius(P.volsl, 5, LV_PART_INDICATOR);
-        lv_obj_set_style_bg_color(P.volsl, C_LINE, LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(P.volsl, LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(P.volsl, C_STRONG, LV_PART_INDICATOR);
-        lv_obj_set_style_bg_opa(P.volsl, LV_OPA_TRANSP, LV_PART_KNOB);
-        lv_obj_set_style_pad_all(P.volsl, 0, LV_PART_KNOB);
-        lv_obj_set_ext_click_area(P.volsl, 25);
-        lv_obj_remove_flag(P.volsl, LV_OBJ_FLAG_GESTURE_BUBBLE);    // вверх/вниз по нему — не шторка и не список
-        lv_obj_add_event_cb(P.volsl, pl_vol_cb, LV_EVENT_RELEASED, NULL);
+        pl_volsl(b, 436, 110, 220);
     } else if (s_pl_style == 2) {                        // «Часы»: крупное время сверху, плеер на карточке
         // часы — прямо на экране плеера: видны, даже когда музыка не играет
         P.clock = mk_label(s_pl, &font_clk_thin, C_TEXT);           // Inter 200, 132 px, как у циферблата iOS
         lv_obj_align(P.clock, LV_ALIGN_TOP_MID, 0, 52);
         lv_obj_align(P.msg, LV_ALIGN_CENTER, 0, 90);
         lv_obj_t *card = mk_box(b);
-        lv_obj_set_size(card, 428, 252);
-        lv_obj_set_pos(card, 26, 202);
+        lv_obj_set_size(card, 392, 252);             // справа место под ползунок громкости
+        lv_obj_set_pos(card, 20, 202);
         lv_obj_set_style_radius(card, 24, 0);
         lv_obj_set_style_bg_color(card, C_CARD, 0);
         lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
         P.title = mk_label(b, &font_cube_28, C_TEXT);               // одна строка, длинное — бегущей строкой
-        lv_obj_set_width(P.title, 372);
+        lv_obj_set_width(P.title, 344);
         lv_label_set_long_mode(P.title, LV_LABEL_LONG_SCROLL_CIRCULAR);
-        lv_obj_align(P.title, LV_ALIGN_TOP_MID, 0, 222);
+        lv_obj_align(P.title, LV_ALIGN_TOP_MID, -24, 222);
         P.artist = mk_label(b, &font_cube_20, C_GREY);              // одна строка с «…»
-        lv_obj_set_size(P.artist, 360, lv_font_get_line_height(&font_cube_20));
+        lv_obj_set_size(P.artist, 330, lv_font_get_line_height(&font_cube_20));
         lv_label_set_long_mode(P.artist, LV_LABEL_LONG_DOT);
-        lv_obj_align(P.artist, LV_ALIGN_TOP_MID, 0, 264);
+        lv_obj_align(P.artist, LV_ALIGN_TOP_MID, -24, 264);
         P.bar = lv_bar_create(b);
-        lv_obj_set_size(P.bar, 352, 6);
-        lv_obj_set_pos(P.bar, 64, 304);
+        lv_obj_set_size(P.bar, 312, 6);
+        lv_obj_set_pos(P.bar, 60, 304);
         lv_bar_set_range(P.bar, 0, 1000);
         lv_obj_set_style_bg_color(P.bar, TH(0x4A4A4E, 0xC7C7CC), LV_PART_MAIN);   // дорожка заметнее на карточке
         lv_obj_set_style_bg_color(P.bar, C_IOS_RED, LV_PART_INDICATOR);
         // прошло / осталось — одинаковые рамки на одной линии
         P.time = mk_label(b, &font_cube_20, C_MUTED);
         lv_obj_set_size(P.time, 150, lv_font_get_line_height(&font_cube_20));
-        lv_obj_set_pos(P.time, 64, 318);
+        lv_obj_set_pos(P.time, 60, 318);
         P.left = mk_label(b, &font_cube_20, C_MUTED);
         lv_obj_set_size(P.left, 150, lv_font_get_line_height(&font_cube_20));
         lv_obj_set_style_text_align(P.left, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_pos(P.left, 416 - 150, 318);
-        pl_btn(b, 132, 398, 120, 96, SYM_PREV, 4, false);
-        P.play = pl_btn(b, 240, 398, 110, 96, SYM_PAUSE, 2, true);
-        pl_btn(b, 348, 398, 120, 96, SYM_NEXT, 3, false);
+        lv_obj_set_pos(P.left, 372 - 150, 318);
+        pl_btn(b, 108, 398, 120, 96, SYM_PREV, 4, false);
+        P.play = pl_btn(b, 216, 398, 110, 96, SYM_PAUSE, 2, true);
+        pl_btn(b, 324, 398, 120, 96, SYM_NEXT, 3, false);
+        pl_volsl(b, 440, 212, 220);
     } else {                                             // «Карточка»
         P.clock = mk_label(b, &font_cube_20, C_MUTED);
         lv_obj_set_pos(P.clock, 44, 30);
@@ -1320,30 +1324,31 @@ static void pl_open(void)
         lv_label_set_text(ic, SYM_MUSIC);
         lv_obj_center(ic);
         P.title = mk_label(b, &font_cube_28, C_TEXT);
-        lv_obj_set_size(P.title, 256, 72);
+        lv_obj_set_size(P.title, 222, 72);
         lv_label_set_long_mode(P.title, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(P.title, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_pos(P.title, 180, 90);
         P.artist = mk_label(b, &font_cube_20, C_GREY);
-        lv_obj_set_width(P.artist, 256);
+        lv_obj_set_width(P.artist, 222);
         lv_label_set_long_mode(P.artist, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(P.artist, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_pos(P.artist, 180, 168);
         P.bar = lv_bar_create(b);
-        lv_obj_set_size(P.bar, 392, 8);
+        lv_obj_set_size(P.bar, 352, 8);
         lv_obj_set_pos(P.bar, 44, 252);
         lv_bar_set_range(P.bar, 0, 1000);
-        lv_obj_set_style_bg_color(P.bar, C_FLAP, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(P.bar, C_LINE, LV_PART_MAIN);
         lv_obj_set_style_bg_color(P.bar, C_STRONG, LV_PART_INDICATOR);
         P.time = mk_label(b, &font_cube_20, C_MUTED);
         lv_obj_set_pos(P.time, 44, 272);
         P.left = mk_label(b, &font_cube_20, C_MUTED);
-        lv_obj_align(P.left, LV_ALIGN_TOP_RIGHT, -44, 272);
+        lv_obj_align(P.left, LV_ALIGN_TOP_RIGHT, -84, 272);
         pl_btn(b, 112, 392, 130, 120, SYM_PREV, 4, false);
         P.play = pl_btn(b, 240, 392, 130, 120, SYM_PAUSE, 2, false);
         pl_btn(b, 368, 392, 130, 120, SYM_NEXT, 3, false);
+        pl_volsl(b, 440, 84, 216);
     }
-    if (P.volsl) return;                 // в «Кольце» громкость — постоянным ползунком
+    if (P.volsl) return;                 // во всех видах громкость — постоянным ползунком
     // полоска громкости справа (видна 2 с после нажатия KEY/BOOT)
     P.vol = mk_box(s_pl);
     lv_obj_set_size(P.vol, 8, 240);
@@ -1394,14 +1399,16 @@ static void pl_update(const struct tm *tm, bool time_ok)
     if (m.duration > 0 && el > m.duration) el = m.duration;
     int prog = m.duration > 0 ? (int)(el * 1000 / m.duration) : 0;
     fmt_t(buf, sizeof(buf), el);
-    lv_label_set_text(P.time, buf);
     char t2[24];
     fmt_t(t2, sizeof(t2), m.duration);
-    if (s_pl_style == 0) {
-        snprintf(buf, sizeof(buf), "/ %s", t2);
-        lv_label_set_text(P.total, buf);
+    if (s_pl_style == 0) {                                // «Кольцо»: «0:50 / 4:08» под часами
+        char t1[24];
+        strlcpy(t1, buf, sizeof(t1));
+        snprintf(buf, sizeof(buf), "%s / %s", t1, t2);
+        lv_label_set_text(P.time, buf);
         lv_arc_set_value(P.arc, prog);
     } else {
+        lv_label_set_text(P.time, buf);
         fmt_t(t2, sizeof(t2), m.duration - el);
         snprintf(buf, sizeof(buf), "-%s", t2);
         lv_label_set_text(P.left, buf);

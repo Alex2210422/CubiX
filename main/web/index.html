@@ -127,6 +127,20 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 /* отправка */
 .drop { border: 2px dashed var(--line); border-radius: 20px; padding: 30px 18px; text-align: center; background: var(--card); }
 .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.dropAll { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); padding: 24px; }
+.dropAll.show { display: flex; }
+.dropAll div { width: 100%; max-width: 640px; height: 60vh; border: 3px dashed var(--accent); border-radius: 28px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 20px; font-weight: 700; color: var(--accent); pointer-events: none; }
+.dropAll svg.i { width: 48px; height: 48px; }
+.lc { display: none; }
+@media (min-width: 1000px) {
+  .wrap { max-width: 1000px; }
+  #list .lc { display: block; flex: none; color: var(--muted); font-size: 13.5px; text-align: right; }
+  #list .lc.s { width: 90px; } #list .lc.t { width: 160px; }
+  #list .nm small { display: none; }
+  #list .lhd { min-height: 0; padding-top: 8px; padding-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; cursor: default; }
+  #list .lhd .nm { padding-left: 54px; }
+  #list .lhd .gap { width: 92px; flex: none; }
+}
 .drop .c { width: 66px; height: 66px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin: 0 auto; }
 .drop .c svg.i { width: 32px; height: 32px; }
 .drop p { color: var(--muted); margin: 12px 0 18px; }
@@ -218,7 +232,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .faces.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .faces:not(.two) .pp { zoom: .77; }
 .pp .ck { position: absolute; left: 0; right: 0; top: 11px; text-align: center; font-size: 33px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
-.pp .cc { position: absolute; left: 7px; right: 7px; top: 54px; bottom: 7px; border-radius: 9px; background: #1c1c1e; }
+.pp .cc { position: absolute; left: 7px; right: 15px; top: 54px; bottom: 7px; border-radius: 9px; background: #1c1c1e; }
 .pp .cn { position: absolute; left: 0; right: 0; top: 60px; text-align: center; font-size: 9px; font-weight: 700; }
 .pp .cb { position: absolute; left: 18px; right: 18px; top: 76px; height: 2px; border-radius: 1px; background: #3a3a3c; }
 .pp .cb::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 40%; background: var(--acc, #ff453a); border-radius: 1px; }
@@ -232,12 +246,14 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .pp .ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #000; }
 .pp .rtm { position: absolute; left: 0; right: 0; top: 30px; text-align: center; font-size: 17px; font-weight: 200; z-index: 1; }
 .pp .rn { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font-size: 8px; font-weight: 600; z-index: 1; }
+.pp .vs { position: absolute; right: 5px; top: 26px; width: 3px; height: 50px; border-radius: 2px; background: #3a3a3c; overflow: hidden; }
+.pp .vs::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 60%; background: #fff; }
 .pp .ctl { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 11px; }
 .pp .ctl b { width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; font-size: 9px; }
 .pp .sq { position: absolute; left: 12px; top: 22px; width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(var(--acc, #ff453a), color-mix(in srgb, var(--acc, #ff453a) 50%, #000)); border: 0; }
 .pp .ct { position: absolute; left: 52px; top: 24px; right: 8px; font-size: 10px; font-weight: 700; text-align: left; }
 .pp .ca { position: absolute; left: 52px; top: 40px; font-size: 8px; color: #a1a1a6; }
-.pp .bar { position: absolute; left: 12px; right: 12px; top: 68px; height: 3px; border-radius: 2px; background: #2c2c2e; }
+.pp .bar { position: absolute; left: 12px; right: 20px; top: 68px; height: 3px; border-radius: 2px; background: #2c2c2e; }
 .pp .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 40%; background: #fff; border-radius: 2px; }
 .app { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .app .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
@@ -541,6 +557,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 </div>
 <div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 <div class="viewer" id="viewer"><img id="viewImg" alt=""><button id="viewX" aria-label="close"><svg class="i"><use href="#i-x"/></svg></button></div>
+<div class="dropAll" id="dropAll"><div><svg class="i"><use href="#i-up"/></svg><span data-t="dropAll"></span></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -552,7 +569,7 @@ var T = {
   ru: {
     send: "Отправить", sendSub: "Файлы и фото", browse: "Просмотреть", browseSub: "Все файлы",
     home: "Главная", justGot: "Только что получено", allFiles: "Все файлы →",
-    dropHint: "Выберите файлы — они сразу загрузятся на кубик", pick: "Выбрать файлы",
+    dropHint: "Выберите файлы — они сразу загрузятся на кубик", dropAll: "Отпусти — файлы уйдут на CubiX", colName: "Имя", colSize: "Размер", colDate: "Дата", pick: "Выбрать файлы",
     uploads: "Загрузки", queued: "в очереди", done: "готово", failed: "ошибка", cancelled: "отменено",
     upProg: "Загрузка {0} из {1} · {2}%", sNew: "Сначала новые", sOld: "Сначала старые", sName: "По имени", sSize: "По размеру",
     search: "Поиск", empty: "Папка пуста", nothing: "Ничего не найдено", fAll: "Все", fImg: "Фото", fVideo: "Видео", fWord: "Word", fExcel: "Excel", fPdf: "PDF", fOther: "Другое", root: "CubiX",
@@ -600,7 +617,7 @@ var T = {
   en: {
     send: "Send", sendSub: "Files & photos", browse: "Browse", browseSub: "All files",
     home: "Home", justGot: "Just received", allFiles: "All files →",
-    dropHint: "Pick files — they upload straight to CubiX", pick: "Choose files",
+    dropHint: "Pick files — they upload straight to CubiX", dropAll: "Drop to send to CubiX", colName: "Name", colSize: "Size", colDate: "Date", pick: "Choose files",
     uploads: "Uploads", queued: "queued", done: "done", failed: "failed", cancelled: "cancelled",
     upProg: "Uploading {0} of {1} · {2}%", sNew: "Newest first", sOld: "Oldest first", sName: "By name", sSize: "By size",
     search: "Search", empty: "Folder is empty", nothing: "Nothing found", fAll: "All", fImg: "Photos", fVideo: "Video", fWord: "Word", fExcel: "Excel", fPdf: "PDF", fOther: "Other", root: "CubiX",
@@ -975,9 +992,9 @@ function renderBle() {
   $("plPanel").classList.toggle("hidden", !b.en);
   $("ntPanel").classList.toggle("hidden", !b.en);
   var pg = $("plGrid");
-  var prev = ['<span class="ring"></span><span class="rtm">1:42</span><span class="rn">Track</span><span class="ctl">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>',
-              '<span class="sq"></span><span class="ct">Track</span><span class="ca">Artist</span><span class="bar"></span><span class="ctl" style="gap:22px;font-size:13px">&#9664;&#9664;<span>&#10073;&#10073;</span>&#9654;&#9654;</span>',
-              '<span class="ck">10:42</span><span class="cc"></span><span class="cn">Track</span><span class="cb"></span><span class="ctl" style="bottom:12px">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>'];
+  var prev = ['<span class="ring"></span><span class="rtm">10:42</span><span class="rn">Track</span><span class="vs"></span><span class="ctl">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>',
+              '<span class="sq"></span><span class="ct">Track</span><span class="ca">Artist</span><span class="bar"></span><span class="vs"></span><span class="ctl" style="gap:22px;font-size:13px">&#9664;&#9664;<span>&#10073;&#10073;</span>&#9654;&#9654;</span>',
+              '<span class="ck">10:42</span><span class="cc"></span><span class="vs" style="top:56px"></span><span class="cn">Track</span><span class="cb"></span><span class="ctl" style="bottom:12px">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>'];
   if (pg.getAttribute("data-s") !== String(b.pstyle)) {
     pg.setAttribute("data-s", b.pstyle);
     pg.innerHTML = prev.map(function (p, i) {
@@ -1273,7 +1290,20 @@ $("fileIn").onchange = function () { addFiles(this.files, ""); this.value = ""; 
 var drop = $("drop");
 ["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
 ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
-drop.addEventListener("drop", function (e) { addFiles(e.dataTransfer.files, ""); });
+drop.addEventListener("drop", function (e) { e.stopPropagation(); addFiles(e.dataTransfer.files, ""); });
+// файлы с компьютера можно бросить в любое место страницы: в «Browse» — в открытую папку, иначе — в корень
+(function () {
+  var depth = 0, ov = $("dropAll");
+  function hasFiles(e) { var ty = e.dataTransfer && e.dataTransfer.types; return !!ty && Array.prototype.indexOf.call(ty, "Files") >= 0; }
+  window.addEventListener("dragenter", function (e) { if (!hasFiles(e)) return; e.preventDefault(); depth++; ov.classList.add("show"); });
+  window.addEventListener("dragover", function (e) { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  window.addEventListener("dragleave", function (e) { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; ov.classList.remove("show"); } });
+  window.addEventListener("drop", function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; ov.classList.remove("show");
+    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files, screen === "browse" ? cwd : "");
+  });
+})();
 window.addEventListener("beforeunload", function (e) { if (active) { e.preventDefault(); e.returnValue = ""; } });
 
 /* ---------- все файлы ---------- */
@@ -1333,11 +1363,16 @@ function renderList() {
     var p = join(cwd, it.n), meta = it.d ? "" : fmtSize(it.s), dt = fmtDate(it.t);
     if (dt) meta += (meta ? " · " : "") + dt;
     var right = selecting ? '<span class="tick">' + ico("check") + "</span>" :
-      (it.d ? "" : '<button class="ib dl" data-dl="' + esc(p) + '" aria-label="download">' + ico("down") + "</button>") +
+      (it.d ? '<span class="ib lc"></span>' : '<button class="ib dl" data-dl="' + esc(p) + '" aria-label="download">' + ico("down") + "</button>") +
       '<button class="ib more" data-m="' + esc(p) + '" aria-label="more">' + ico("more") + "</button>";
     return '<div class="row click' + (sel[p] ? " sel" : "") + '" data-p="' + esc(p) + '" data-d="' + (it.d ? 1 : 0) + '">' + badge(it, p) +
-      '<div class="nm"><b>' + esc(it.n) + "</b><small>" + esc(meta) + "</small></div>" + right + "</div>";
+      '<div class="nm"><b>' + esc(it.n) + "</b><small>" + esc(meta) + "</small></div>" +
+      '<span class="lc s">' + (it.d ? "" : esc(fmtSize(it.s))) + '</span><span class="lc t">' + esc(dt || "") + "</span>" + right + "</div>";
   }).join("");
+  // шапка колонок — только на широком экране (на телефоне скрыта стилями)
+  if (window.innerWidth >= 1000) $("list").insertAdjacentHTML("afterbegin",
+    '<div class="row lhd"><div class="nm">' + esc(t("colName")) + '</div><span class="lc s">' + esc(t("colSize")) +
+    '</span><span class="lc t">' + esc(t("colDate")) + '</span><span class="gap"></span></div>');
 }
 $("crumbs").onclick = function (e) { var b = e.target.closest("[data-c]"); if (b) { cwd = b.getAttribute("data-c"); loadDir(); pushDir(); } };
 function pushDir() { try { history.pushState({ s: "browse", p: cwd }, ""); } catch (e) {} }
