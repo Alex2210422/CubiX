@@ -30,6 +30,17 @@ jobs:
           cd build && python -m esptool --chip esp32s3 merge_bin -o ../out/cubix_full.bin @flash_args && cd ..
           ls -la out
 
+      - name: Dump BSP audio API (temporary)
+        if: always()
+        shell: bash
+        run: |
+          ls managed_components
+          B=$(ls -d managed_components/waveshare__esp32_s3_touch_amoled_2_16)
+          cat $B/idf_component.yml
+          grep -n -i "audio\|codec\|i2s\|PA_\|POWER_AMP" $B/include/bsp/*.h
+          grep -n -i -A40 "bsp_audio_codec_speaker_init\|bsp_audio_init" $B/*.c | head -150
+          grep -n "esp_codec_dev_set_out_vol\|esp_codec_dev_open\|esp_codec_dev_write" managed_components/espressif__esp_codec_dev/include/*.h | head
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
