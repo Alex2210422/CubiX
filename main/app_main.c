@@ -128,6 +128,8 @@ void app_main(void)
         ESP_LOGE(TAG, "Display failed to start, running without it");
     }
 
+    ble_start();         // Bluetooth раньше USB и Wi-Fi: контроллеру нужна внутренняя память
+
     // Питание (AXP2101 на той же шине I2C, что и тач)
     bsp_i2c_init();
     if (pmu_init() != ESP_OK) ESP_LOGE(TAG, "AXP2101 not found");
@@ -138,7 +140,6 @@ void app_main(void)
     health_init();       // журнал: почему кубик перезапускался в прошлый раз
     wifi_mgr_start();
     web_server_start();
-    ble_start();         // музыка и уведомления с iPhone
     xTaskCreate(confirm_firmware_task, "fw_confirm", 3072, NULL, 2, NULL);
 
     // Главный цикл: обновление экрана и показаний. Сторожевой таймер перезагрузит кубик,

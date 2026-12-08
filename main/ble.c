@@ -2,6 +2,7 @@
 // После шифрования (сопряжения) находим на iPhone сервисы Apple:
 //   ANCS — уведомления: Notification Source (что пришло) → запрос текста → Data Source (текст);
 //   AMS  — музыка: подписка на название/исполнителя/состояние/громкость + команды (пауза, next…).
+#include "esp_heap_caps.h"
 #include "ble.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -522,7 +523,11 @@ void ble_start(void)
 {
     if (!s_en) { ESP_LOGI(TAG, "Bluetooth off in settings"); return; }
 
+    ESP_LOGI(TAG, "Before Bluetooth: free internal %u B, largest %u B",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     if (nimble_port_init() != ESP_OK) { ESP_LOGE(TAG, "Bluetooth init failed"); s_en = false; return; }
+    ESP_LOGI(TAG, "Bluetooth OK, free internal %u B", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
