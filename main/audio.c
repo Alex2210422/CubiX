@@ -56,6 +56,19 @@ static const note_t S_PING[] = {           // «пим» — пришло уве
     { 1760, 1760, 90, W_BELL, 120 }, { 2349, 2349, 260, W_BELL, 160 },
 };
 
+static const note_t S_DROP[] = {           // «капля»: быстрый спад тона
+    { 1900, 700, 70, W_SINE, 90 }, { 1100, 1100, 180, W_SINE, 90 },
+};
+static const note_t S_CHIME3[] = {         // три ноты вверх
+    { 1047, 1047, 110, W_BELL, 160 }, { 1319, 1319, 110, W_BELL, 160 }, { 1568, 1568, 380, W_BELL, 260 },
+};
+static const note_t S_POP[] = {            // пузырёк: короткий подъём тона
+    { 350, 1100, 45, W_SINE, 40 }, REST(40), { 500, 1500, 45, W_SINE, 40 },
+};
+static const note_t S_BELL1[] = {          // один колокольчик
+    { 2093, 2093, 700, W_BELL, 320 },
+};
+
 static const struct { const note_t *n; int cnt; float v0; int ramp_s; } SOUNDS[AUDIO_SOUND_COUNT] = {
     { S_CLASSIC, sizeof(S_CLASSIC) / sizeof(note_t), 0.45f, 30 },
     { S_BUZZER,  sizeof(S_BUZZER) / sizeof(note_t),  0.45f, 30 },
@@ -64,6 +77,10 @@ static const struct { const note_t *n; int cnt; float v0; int ramp_s; } SOUNDS[A
     { S_MARIMBA, sizeof(S_MARIMBA) / sizeof(note_t), 0.30f, 45 },
     { S_DAWN,    sizeof(S_DAWN) / sizeof(note_t),    0.10f, 90 },
     { S_PING,    sizeof(S_PING) / sizeof(note_t),    0.60f, 1 },
+    { S_DROP,    sizeof(S_DROP) / sizeof(note_t),    0.65f, 1 },
+    { S_CHIME3,  sizeof(S_CHIME3) / sizeof(note_t),  0.60f, 1 },
+    { S_POP,     sizeof(S_POP) / sizeof(note_t),     0.70f, 1 },
+    { S_BELL1,   sizeof(S_BELL1) / sizeof(note_t),   0.55f, 1 },
 };
 
 static TaskHandle_t s_task;
@@ -94,7 +111,8 @@ static void play(int idx, bool loop)
 {
     const note_t *n = SOUNDS[idx].n;
     int cnt = SOUNDS[idx].cnt;
-    float v0 = loop ? SOUNDS[idx].v0 : idx == AUDIO_PING ? SOUNDS[idx].v0 : 0.8f;
+    bool shortsnd = idx >= AUDIO_PING;             // звуки уведомлений: один раз, своей громкостью
+    float v0 = loop ? SOUNDS[idx].v0 : shortsnd ? SOUNDS[idx].v0 : 0.8f;
     float ramp = loop ? SOUNDS[idx].ramp_s * (float)RATE : 1;
     uint32_t total = 0;                             // проиграно кадров
     uint32_t limit = loop ? UINT32_MAX : RATE * 4;  // прослушивание — до 4 с (но хотя бы одна нота)
@@ -129,7 +147,7 @@ static void play(int idx, bool loop)
             if (++nf >= len) {
                 nf = 0;
                 ph = 0;
-                if (++ni >= cnt) { ni = 0; if (!loop && (total >= RATE * 2 || idx == AUDIO_PING)) limit = total; }
+                if (++ni >= cnt) { ni = 0; if (!loop && (total >= RATE * 2 || shortsnd)) limit = total; }
             }
             if (fade && fade_left > 0) fade_left--;
         }

@@ -37,6 +37,9 @@ const char *ble_name(void);      // имя для списка Bluetooth на iP
 
 void ble_music_get(ble_music_t *out);
 bool ble_music_cmd(int cmd);     // 0 play, 1 pause, 2 play/pause, 3 next, 4 prev, 5 vol+, 6 vol-
+// Громкость iPhone: точно выставить нельзя, только шагами (16 шагов). +n — громче на n шагов, −n — тише.
+// Шаги отправляются по одному, каждый после ответа iPhone на предыдущий.
+void ble_music_vol_steps(int n);
 
 // Новое уведомление для показа на экране: true и копия, если есть непоказанное
 bool ble_ntf_pop(ble_ntf_t *out);
@@ -47,6 +50,7 @@ typedef struct {
     uint8_t nmode;               // 0 — только значок, 1 — значок + текст
     bool nsnd;                   // звук «пим»
     uint8_t pstyle;              // 0 — «Кольцо», 1 — «Карточка»
+    uint8_t nsound;              // звук уведомления: 0 Ping, 1 Drop, 2 Chime, 3 Pop, 4 Bell
 } ble_cfg_t;
 void ble_cfg_get(ble_cfg_t *c);
 void ble_cfg_set(const ble_cfg_t *c);

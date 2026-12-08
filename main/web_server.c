@@ -32,6 +32,7 @@
 #include "usb_mtp.h"
 #include "ui.h"
 #include "nvs.h"
+#include "pmu.h"
 
 static const char *TAG = "web";
 static const char *usb_state_name(usb_state_t s);
@@ -249,6 +250,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(b, "mv", st.batt_mv);
     cJSON_AddBoolToObject(b, "chg", st.charging);
     cJSON_AddBoolToObject(b, "usb", st.usb_power);
+    cJSON_AddNumberToObject(b, "lim", pmu_charge_limit());
     cJSON *s = cJSON_AddObjectToObject(r, "storage");
     cJSON_AddBoolToObject(s, "ok", st.storage_ok);
     cJSON_AddBoolToObject(s, "sd", st.storage_sd);
@@ -287,6 +289,8 @@ static esp_err_t h_status(httpd_req_t *req)
     ui_bright_get(&br, &nbr);
     cJSON_AddNumberToObject(sc, "br", br);
     cJSON_AddNumberToObject(sc, "nbr", nbr);
+    cJSON_AddNumberToObject(sc, "dimp", ui_dimp_get());
+    cJSON_AddBoolToObject(sc, "frcv", ui_frcv_get());
     alarm_t al[ALARM_COUNT];
     bool master;
     alarm_get(al, &master);
@@ -318,6 +322,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddNumberToObject(bo, "nmode", bc.nmode);
         cJSON_AddBoolToObject(bo, "nsnd", bc.nsnd);
         cJSON_AddNumberToObject(bo, "pstyle", bc.pstyle);
+        cJSON_AddNumberToObject(bo, "nsound", bc.nsound);
         static char ids[16][48];
         bool muted[16];
         int n = ble_apps_get(ids, muted, 16);
@@ -521,6 +526,14 @@ static esp_err_t h_upload(httpd_req_t *req)
     usb_mtp_file_added(dst);            // компьютеру по MTP: появился новый файл
     storage_fs_changed();
     ESP_LOGI(TAG, "Received file %s (%u bytes)", relfile, (unsigned)req->content_len);
+    {
+        // на экране кубика — «Файл получен» со значком: телефон или компьютер
+        char ua[160] = "";
+        esp_err_t ue = httpd_req_get_hdr_value_str(req, "User-Agent", ua, sizeof(ua));
+        bool phone = (ue == ESP_OK || ue == ESP_ERR_HTTPD_RESULT_TRUNC) &&
+                     (strstr(ua, "iPhone") || strstr(ua, "iPad") || strstr(ua, "Android") || strstr(ua, "Mobile"));
+        ui_file_received(name, phone);
+    }
 
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "ok", true);
@@ -822,7 +835,7 @@ static esp_err_t h_night(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/screen?face=0..2&dim=<с>&off=<с>&night=0|1 — циферблат и защита экрана
+// POST /api/screen?face=0..2&dim=<с>&off=<с>&night=0|1&dimp=25|50|75&frcv=0|1 — циферблат и защита экрана
 static esp_err_t h_screen(httpd_req_t *req)
 {
     char v[12];
@@ -839,6 +852,17 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "br", v, sizeof(v))) { br = atoi(v); chg = true; }
     if (get_param(req, "nbr", v, sizeof(v))) { nbr = atoi(v); chg = true; }
     if (chg && !ui_bright_set(br, nbr)) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "dimp", v, sizeof(v)) && !ui_dimp_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "frcv", v, sizeof(v))) ui_frcv_set(atoi(v) != 0);
+    return send_ok(req);
+}
+
+// POST /api/battery?lim=80|90|100 — до скольких процентов заряжать батарею
+static esp_err_t h_battery(httpd_req_t *req)
+{
+    char v[8];
+    if (!get_param(req, "lim", v, sizeof(v)) || !pmu_set_charge_limit(atoi(v)))
+        return send_err(req, "400 Bad Request", "bad value");
     return send_ok(req);
 }
 
@@ -863,7 +887,7 @@ static esp_err_t h_alarm(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/ble?en=0|1&nmode=0|1&nsnd=0|1&pstyle=0|1 — Bluetooth, уведомления, вид плеера.
+// POST /api/ble?en=0|1&nmode=0|1&nsnd=0|1&pstyle=0|1&nsound=0..4 — Bluetooth, уведомления, вид плеера.
 // Включение/выключение Bluetooth — с перезагрузкой кубика.
 static esp_err_t h_ble(httpd_req_t *req)
 {
@@ -873,6 +897,7 @@ static esp_err_t h_ble(httpd_req_t *req)
     if (get_param(req, "nmode", v, sizeof(v))) c.nmode = atoi(v) ? 1 : 0;
     if (get_param(req, "nsnd", v, sizeof(v))) c.nsnd = atoi(v) != 0;
     if (get_param(req, "pstyle", v, sizeof(v))) c.pstyle = atoi(v) ? 1 : 0;
+    if (get_param(req, "nsound", v, sizeof(v)) && atoi(v) >= 0 && atoi(v) < AUDIO_NTF_COUNT) c.nsound = atoi(v);
     ble_cfg_set(&c);
     if (get_param(req, "en", v, sizeof(v)) && (atoi(v) != 0) != ble_enabled()) {
         ble_set_enabled(atoi(v) != 0);
@@ -1048,6 +1073,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/night",       .method = HTTP_POST, .handler = h_night },
         { .uri = "/api/recent",      .method = HTTP_POST, .handler = h_recent },
         { .uri = "/api/screen",      .method = HTTP_POST, .handler = h_screen },
+        { .uri = "/api/battery",     .method = HTTP_POST, .handler = h_battery },
         { .uri = "/api/alarm",       .method = HTTP_POST, .handler = h_alarm },
         { .uri = "/api/sound",       .method = HTTP_POST, .handler = h_sound },
         { .uri = "/api/ble",         .method = HTTP_POST, .handler = h_ble },

@@ -124,6 +124,7 @@ bool usb_mtp_connected(void)
 #include "mtp/tinyusb_mtp_context.h"
 #include "mtp/tinyusb_mtp_object_store.h"
 #include "storage.h"
+#include "ui.h"
 
 #define MTP_EP_EVT  0x81    // как в s_cfg_mtp
 #define MTP_EP_OUT  0x02
@@ -222,6 +223,32 @@ bool __wrap_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uin
     return __real_usbd_edpt_xfer(rhport, ep_addr, buffer, total_bytes, is_isr);
 }
 
+// Имя файла, который компьютер копирует на кубик: из описания объекта (SendObjectInfo, 0x100C).
+// Показываем «Файл получен», когда после самого файла (SendObject, 0x100D) пришла следующая команда.
+static char s_mtp_name[64];
+static bool s_mtp_name_ok;
+static uint16_t s_prev_code;
+
+static void mtp_name_from_info(const uint8_t *d, uint32_t n)
+{
+    // контейнер данных: заголовок 12 байт, ObjectFormat +16, имя (строка PTP: длина + UTF-16LE) +64
+    s_mtp_name_ok = false;
+    if (n < 67 || rd16(d + 16) == 0x3001) return;            // 0x3001 — папка
+    int cnt = d[64], o = 0;
+    for (int i = 0; i < cnt && 65u + i * 2u + 1u < n; i++) {
+        uint16_t c = rd16(d + 65 + i * 2);
+        if (!c) break;
+        if (c >= 0xD800 && c < 0xE000) c = '?';             // символы вне BMP (эмодзи)
+        int need = c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+        if (o + need >= (int)sizeof(s_mtp_name)) break;
+        if (need == 1) s_mtp_name[o++] = (char)c;
+        else if (need == 2) { s_mtp_name[o++] = 0xC0 | (c >> 6); s_mtp_name[o++] = 0x80 | (c & 0x3F); }
+        else { s_mtp_name[o++] = 0xE0 | (c >> 12); s_mtp_name[o++] = 0x80 | ((c >> 6) & 0x3F); s_mtp_name[o++] = 0x80 | (c & 0x3F); }
+    }
+    s_mtp_name[o] = 0;
+    s_mtp_name_ok = o > 0;
+}
+
 // 4) Завершение передач: запоминаем номер команды (Android ставит его в события)
 // и пишем в лог, забрал ли компьютер уведомление.
 bool __real_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes);
@@ -229,8 +256,19 @@ bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, 
 {
     if (ep_addr == MTP_EP_EVT) {
         ESP_LOGD(TAG, "MTP event delivered to PC: result %d, %lu bytes", result, (unsigned long)xferred_bytes);
-    } else if (ep_addr == MTP_EP_OUT && s_out_buf && xferred_bytes >= 12 && rd16(s_out_buf + 4) == 1) {
+    } else if (ep_addr == MTP_EP_OUT && s_out_buf && xferred_bytes >= 12 && xferred_bytes < CFG_TUD_MTP_EP_BUFSIZE &&
+               rd16(s_out_buf + 4) == 2 && rd16(s_out_buf + 6) == 0x100C && s_prev_code == 0x100C &&
+               rd32(s_out_buf + 8) == s_last_tid) {
+        mtp_name_from_info(s_out_buf, xferred_bytes);       // описание нового файла
+    } else if (ep_addr == MTP_EP_OUT && s_out_buf && xferred_bytes >= 12 && xferred_bytes <= 32 &&
+               rd32(s_out_buf) == xferred_bytes && rd16(s_out_buf + 4) == 1) {
         s_last_tid = rd32(s_out_buf + 8);
+        uint16_t c0 = rd16(s_out_buf + 6);
+        if (s_prev_code == 0x100D && s_mtp_name_ok) {       // файл целиком записан
+            s_mtp_name_ok = false;
+            ui_file_received(s_mtp_name, false);
+        }
+        s_prev_code = c0;
         // Компьютер меняет файлы: веб-страница сама перечитает список.
         // Счётчик растёт на команде и ещё раз на следующей (к ней файл уже записан).
         static bool s_dirty;

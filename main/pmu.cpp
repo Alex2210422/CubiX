@@ -1,5 +1,6 @@
 // Работа с AXP2101 через библиотеку XPowersLib (Lewis He, MIT).
 // Настройки зарядки взяты из официального примера Waveshare 01_AXP2101 для этой платы.
+#include "nvs.h"
 #include "pmu.h"
 #include <string.h>
 #include <stdlib.h>
@@ -33,6 +34,41 @@ static int pmu_write(uint8_t addr, uint8_t reg, uint8_t *data, uint8_t len)
     return i2c_master_transmit(s_dev, buf, len + 1, 100) == ESP_OK ? 0 : -1;
 }
 
+// Предел заряда: батарея почти всегда на кабеле — 80 % (4,0 В) сильно продлевает ей жизнь
+static int s_lim = 80;
+
+static void lim_load(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("pmu", NVS_READONLY, &h) != ESP_OK) return;
+    uint8_t v;
+    if (nvs_get_u8(h, "lim", &v) == ESP_OK && (v == 80 || v == 90 || v == 100)) s_lim = v;
+    nvs_close(h);
+}
+
+static void lim_apply(void)
+{
+    s_pmu.setChargeTargetVoltage(s_lim >= 100 ? XPOWERS_AXP2101_CHG_VOL_4V2
+                               : s_lim >= 90 ? XPOWERS_AXP2101_CHG_VOL_4V1 : XPOWERS_AXP2101_CHG_VOL_4V);
+}
+
+extern "C" int pmu_charge_limit(void) { return s_lim; }
+
+extern "C" bool pmu_set_charge_limit(int pct)
+{
+    if (pct != 80 && pct != 90 && pct != 100) return false;
+    s_lim = pct;
+    nvs_handle_t h;
+    if (nvs_open("pmu", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "lim", (uint8_t)pct);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    if (s_ok) lim_apply();
+    ESP_LOGI(TAG, "Charge limit %d%%", pct);
+    return true;
+}
+
 esp_err_t pmu_init(void)
 {
     i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
@@ -63,7 +99,8 @@ esp_err_t pmu_init(void)
     s_pmu.setPrechargeCurr(XPOWERS_AXP2101_PRECHARGE_50MA);
     s_pmu.setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_100MA);
     s_pmu.setChargerTerminationCurr(XPOWERS_AXP2101_CHG_ITERM_25MA);
-    s_pmu.setChargeTargetVoltage(XPOWERS_AXP2101_CHG_VOL_4V2);
+    lim_load();
+    lim_apply();
 
     // Долгое удержание PWR (6 с) — выключение питания
     s_pmu.setPowerKeyPressOffTime(XPOWERS_POWEROFF_6S);

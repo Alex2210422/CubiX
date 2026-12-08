@@ -2,9 +2,11 @@
 #pragma once
 #include <stdbool.h>
 
-#define AUDIO_SOUND_COUNT 7   // 0 Classic, 1 Buzzer, 2 Siren, 3 Chime, 4 Marimba, 5 Dawn, 6 «пим»
+#define AUDIO_SOUND_COUNT 11  // 0 Classic, 1 Buzzer, 2 Siren, 3 Chime, 4 Marimba, 5 Dawn,
+                              // 6 Ping, 7 Drop, 8 Chime3, 9 Pop, 10 Bell (короткие — для уведомлений)
 #define AUDIO_ALARM_SOUNDS 6  // для будильника — первые шесть
-#define AUDIO_PING 6
+#define AUDIO_PING 6          // первый из звуков уведомлений
+#define AUDIO_NTF_COUNT 5
 
 // Проиграть сигнал. loop: повторять, пока не вызовут audio_stop() (будильник), громкость нарастает;
 // иначе — один раз (около 3 секунд), чтобы послушать.

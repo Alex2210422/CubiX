@@ -91,6 +91,7 @@ static void cfg_save(void)
     nvs_set_u8(h, "nmode", s_cfg.nmode);
     nvs_set_u8(h, "nsnd", s_cfg.nsnd);
     nvs_set_u8(h, "pstyle", s_cfg.pstyle);
+    nvs_set_u8(h, "nsound", s_cfg.nsound);
     nvs_set_blob(h, "apps", s_apps, sizeof(app_ent_t) * s_apps_n);
     nvs_commit(h);
     nvs_close(h);
@@ -105,6 +106,7 @@ static void cfg_load(void)
     if (nvs_get_u8(h, "nmode", &v) == ESP_OK && v < 2) s_cfg.nmode = v;
     if (nvs_get_u8(h, "nsnd", &v) == ESP_OK) s_cfg.nsnd = v;
     if (nvs_get_u8(h, "pstyle", &v) == ESP_OK && v < 2) s_cfg.pstyle = v;
+    if (nvs_get_u8(h, "nsound", &v) == ESP_OK && v < 5) s_cfg.nsound = v;
     size_t len = sizeof(s_apps);
     if (nvs_get_blob(h, "apps", s_apps, &len) == ESP_OK) {
         s_apps_n = len / sizeof(app_ent_t);
@@ -196,6 +198,52 @@ bool ble_music_cmd(int cmd)
     if (s_conn == BLE_HS_CONN_HANDLE_NONE || !H.rc) return false;
     uint8_t v = (uint8_t)cmd;
     return ble_gattc_write_flat(s_conn, H.rc, &v, 1, NULL, NULL) == 0;
+}
+
+// Громкость шагами: очередь шагов, следующий — после ответа iPhone
+static portMUX_TYPE s_vol_mux = portMUX_INITIALIZER_UNLOCKED;
+static int s_vol_left;           // сколько шагов ещё отправить (+ громче, − тише)
+static bool s_vol_busy;
+
+static void vol_send_next(void);
+static int vol_cb(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
+{
+    portENTER_CRITICAL(&s_vol_mux);
+    s_vol_busy = false;
+    if (err->status != 0) s_vol_left = 0;          // iPhone не принял — не настаиваем
+    portEXIT_CRITICAL(&s_vol_mux);
+    vol_send_next();
+    return 0;
+}
+
+static void vol_send_next(void)
+{
+    int dir = 0;
+    portENTER_CRITICAL(&s_vol_mux);
+    if (!s_vol_busy && s_vol_left != 0) {
+        dir = s_vol_left > 0 ? 1 : -1;
+        s_vol_left -= dir;
+        s_vol_busy = true;
+    }
+    portEXIT_CRITICAL(&s_vol_mux);
+    if (!dir) return;
+    uint8_t v = dir > 0 ? 5 : 6;
+    if (s_conn == BLE_HS_CONN_HANDLE_NONE || !H.rc ||
+        ble_gattc_write_flat(s_conn, H.rc, &v, 1, vol_cb, NULL) != 0) {
+        portENTER_CRITICAL(&s_vol_mux);
+        s_vol_busy = false; s_vol_left = 0;
+        portEXIT_CRITICAL(&s_vol_mux);
+    }
+}
+
+void ble_music_vol_steps(int n)
+{
+    if (n > 16) n = 16;
+    if (n < -16) n = -16;
+    portENTER_CRITICAL(&s_vol_mux);
+    s_vol_left = n;                                 // новая цель заменяет старую
+    portEXIT_CRITICAL(&s_vol_mux);
+    vol_send_next();
 }
 
 static void copy_val(char *dst, int size, const uint8_t *v, int len)
@@ -455,6 +503,7 @@ static void advertise(void)
 
 static void conn_reset(void)
 {
+    s_vol_busy = false; s_vol_left = 0;
     s_conn = BLE_HS_CONN_HANDLE_NONE;
     s_enc = false;
     memset(&H, 0, sizeof(H));

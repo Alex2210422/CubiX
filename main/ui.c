@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "lvgl.h"
+#include "freertos/FreeRTOS.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
 #include "esp_log.h"
@@ -30,6 +31,7 @@ LV_FONT_DECLARE(font_clk_64);       // Inter 200, 64 px — время трек�
 LV_FONT_DECLARE(font_sym_56);       // значки (Font Awesome): приложения и кнопки плеера
 LV_FONT_DECLARE(font_sym_100);      // крупные значки приложений
 LV_FONT_DECLARE(font_cube_44);
+LV_FONT_DECLARE(font_sym_34);       // значки «телефон» и «компьютер» для «Файл получен»
 
 #define SYM_PLANE  "\xEF\x87\x98"
 #define SYM_CHAT   "\xEF\x81\xB5"
@@ -58,11 +60,12 @@ static const char *TAG = "ui";
 #define C_CARD    lv_color_hex(0x1C1C1E)
 #define C_FLAP    lv_color_hex(0x2C2C2E)
 
-#define BRIGHT_DIM      5       // % в режиме ожидания
+#define BRIGHT_MIN      2       // % — тусклее не бывает
 #define SHADE_AUTOCLOSE_MS (8 * 1000)
 #define NTF_SHOW_MS (5 * 1000)
 #define PLAYER_AUTOCLOSE_MS (120 * 1000)
-#define QR_AUTOCLOSE_MS (90 * 1000)
+#define QR_AUTOCLOSE_MS (30 * 1000)
+#define FR_SHOW_MS (3 * 1000)              // «Файл получен»
 #define CAL_AUTOCLOSE_MS (15 * 1000)
 
 // ---------------------------------------------------------------- настройки экрана (NVS "screen")
@@ -71,6 +74,8 @@ static volatile int s_dim_s = 180;       // приглушить через, с 
 static volatile int s_off_s = 0;         // погасить через, с (0 = никогда)
 static volatile bool s_night = true;     // ночью ярче не светить
 static volatile int s_br_day = 70;       // % яркости днём
+static volatile int s_dimp = 50;         // в простое: % от обычной яркости (25/50/75)
+static volatile bool s_frcv = true;      // показывать «Файл получен»
 static bool br_ok(int v) { return v >= 5 && v <= 100; }
 static int br_night(void) { int v = s_br_day / 3; return v < 5 ? 5 : v; }   // ночью — в 3 раза тусклее
 
@@ -87,6 +92,8 @@ static void settings_load(void)
     if (nvs_get_u16(h, "off", &u16) == ESP_OK && off_ok(u16)) s_off_s = u16;
     if (nvs_get_u8(h, "night", &u8) == ESP_OK) s_night = u8 != 0;
     if (nvs_get_u8(h, "br", &u8) == ESP_OK && br_ok(u8)) s_br_day = u8;
+    if (nvs_get_u8(h, "dimp", &u8) == ESP_OK && (u8 == 25 || u8 == 50 || u8 == 75)) s_dimp = u8;
+    if (nvs_get_u8(h, "frcv", &u8) == ESP_OK) s_frcv = u8 != 0;
     nvs_close(h);
 }
 
@@ -99,6 +106,8 @@ static void settings_save(void)
     nvs_set_u16(h, "off", (uint16_t)s_off_s);
     nvs_set_u8(h, "night", s_night ? 1 : 0);
     nvs_set_u8(h, "br", (uint8_t)s_br_day);
+    nvs_set_u8(h, "dimp", (uint8_t)s_dimp);
+    nvs_set_u8(h, "frcv", s_frcv ? 1 : 0);
     nvs_commit(h);
     nvs_close(h);
 }
@@ -130,6 +139,18 @@ bool ui_bright_set(int day, int night)
     return true;
 }
 
+int ui_dimp_get(void) { return s_dimp; }
+bool ui_dimp_set(int pct)
+{
+    if (pct != 25 && pct != 50 && pct != 75) return false;
+    s_dimp = pct;
+    settings_save();
+    return true;
+}
+
+bool ui_frcv_get(void) { return s_frcv; }
+void ui_frcv_set(bool on) { s_frcv = on; settings_save(); }
+
 // ---------------------------------------------------------------- общие объекты
 static lv_obj_t *s_scr;
 static lv_obj_t *s_main;                 // всё, что на экране часов (сдвигается против выгорания)
@@ -140,6 +161,7 @@ static lv_obj_t *s_qr_layer, *s_qr, *l_qr_time, *l_qr_ip, *l_qr_caption;
 static lv_obj_t *s_ota_layer, *l_ota, *s_ota_bar;
 static lv_obj_t *s_cal;                  // календарь (создаётся только пока открыт)
 static lv_obj_t *s_shade, *s_shade_sw, *l_shade_al;   // шторка: яркость и будильник
+static lv_obj_t *s_shade_vol;            // шторка: громкость музыки iPhone (только с AMS)
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
 static lv_obj_t *s_nt;                   // уведомление на весь экран
@@ -152,6 +174,13 @@ static struct {
 static bool s_qr_open = false;
 static uint32_t s_qr_opened_ms = 0;
 static bool s_screen_off = false;        // погашен кнопкой PWR
+static int s_sleep = 0;                  // от простоя: 0 светит, 1 приглушён, 2 погашен
+static int s_ovr = 0;                    // после уведомления вернуться в сон: 1 приглушить, 2 погасить
+static uint32_t s_ovr_ms;
+static int s_back = 0;                   // каким был экран до уведомления: 0 светил, 1/2 сон, 3 погашен PWR
+static lv_obj_t *s_fr, *l_fr_name, *l_fr_icon, *s_fr_check;   // «Файл получен»
+static uint32_t s_fr_ms;
+static int s_fr_count;
 static bool s_gesture = false;           // был свайп — следующее «касание» не считаем
 static int s_brightness = -1;
 static int s_shift_min = -1;
@@ -652,7 +681,29 @@ static void nt_close(void)
     s_nt = NULL;
 }
 
-static void nt_tap_cb(lv_event_t *e) { nt_close(); }
+static void nt_tap_cb(lv_event_t *e) { nt_close(); s_back = 0; }
+
+// ---------------------------------------------------------------- экран до/после уведомления
+// Уведомление или «Файл получен» будят экран (и ночью, только тусклее). Если до этого экран спал
+// (приглушён, погашен по таймеру или кнопкой PWR), то после автозакрытия он сразу возвращается в сон.
+static int sleep_state(void) { return s_screen_off ? 3 : s_sleep; }
+
+static void overlay_wake(void)
+{
+    if (!s_nt && !s_fr) s_back = sleep_state();
+    s_screen_off = false;
+    s_ovr = 0;
+    s_sleep = 0;
+    lv_display_trigger_activity(NULL);
+}
+
+static void overlay_done(void)               // окно закрылось само
+{
+    if (s_nt || s_fr) return;
+    if (s_back == 3) s_screen_off = true;
+    else if (s_back) { s_ovr = s_back; s_ovr_ms = app_millis(); }
+    s_back = 0;
+}
 
 static void nt_show(const ble_ntf_t *n, int mode)
 {
@@ -695,6 +746,130 @@ static void nt_show(const ble_ntf_t *n, int mode)
     lv_obj_set_size(m, 420, 35 * 4);
     lv_label_set_long_mode(m, LV_LABEL_LONG_DOT);
     lv_obj_align(m, LV_ALIGN_TOP_MID, 0, 246);
+}
+
+// ---------------------------------------------------------------- «Файл получен»
+// Зелёный круг с рисующейся галочкой, имя файла и значок источника (телефон / компьютер), ~3 с.
+static portMUX_TYPE s_fr_mux = portMUX_INITIALIZER_UNLOCKED;
+static struct { int n; bool phone; char name[64]; } s_fr_pend;
+static lv_point_precise_t s_fr_pts[3];
+static char s_fr_name[64];
+
+static void utf8_trim(char *t)                // не оставлять обрезанную русскую букву в конце
+{
+    size_t n = strlen(t), i = n;
+    while (i > 0 && ((unsigned char)t[i - 1] & 0xC0) == 0x80) i--;
+    if (i == 0) return;
+    unsigned char c = (unsigned char)t[i - 1];
+    size_t need = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    if (n - (i - 1) < need) t[i - 1] = 0;
+}
+
+void ui_file_received(const char *name, bool phone)       // из задач веб-сервера и USB
+{
+    if (!s_frcv || !name) return;
+    const char *b = strrchr(name, '/');
+    if (b) name = b + 1;
+    char tmp[64];
+    strlcpy(tmp, name, sizeof(tmp));
+    utf8_trim(tmp);
+    portENTER_CRITICAL(&s_fr_mux);
+    s_fr_pend.n++;
+    s_fr_pend.phone = phone;
+    memcpy(s_fr_pend.name, tmp, sizeof(tmp));
+    portEXIT_CRITICAL(&s_fr_mux);
+}
+
+static void fr_close(void)
+{
+    if (!s_fr) return;
+    lv_obj_delete(s_fr);                      // анимации детей удаляются вместе с ними
+    s_fr = NULL; l_fr_name = NULL; l_fr_icon = NULL; s_fr_check = NULL;
+}
+
+static void fr_tap_cb(lv_event_t *e) { fr_close(); s_back = 0; }
+
+static void fr_circle_anim(void *o, int32_t v) { lv_obj_set_size(o, v, v); }
+
+static void fr_check_anim(void *o, int32_t v)          // v 0..1000: сначала короткий штрих, потом длинный
+{
+    static const int X[3] = { 48, 75, 124 }, Y[3] = { 90, 117, 62 };
+    int n;
+    s_fr_pts[0].x = X[0]; s_fr_pts[0].y = Y[0];
+    if (v <= 350) {
+        s_fr_pts[1].x = X[0] + (X[1] - X[0]) * v / 350;
+        s_fr_pts[1].y = Y[0] + (Y[1] - Y[0]) * v / 350;
+        n = 2;
+    } else {
+        s_fr_pts[1].x = X[1]; s_fr_pts[1].y = Y[1];
+        s_fr_pts[2].x = X[1] + (X[2] - X[1]) * (v - 350) / 650;
+        s_fr_pts[2].y = Y[1] + (Y[2] - Y[1]) * (v - 350) / 650;
+        n = 3;
+    }
+    lv_line_set_points(o, s_fr_pts, n);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void fr_text(bool phone)
+{
+    char buf[80];
+    if (s_fr_count > 1) snprintf(buf, sizeof(buf), "%d files", s_fr_count);
+    else snprintf(buf, sizeof(buf), "%s", s_fr_name);
+    lv_label_set_text(l_fr_name, buf);
+    lv_label_set_text(l_fr_icon, phone ? "\xEF\x8F\x8D" : "\xEF\x84\x89");   // F3CD телефон, F109 ноутбук
+}
+
+static void fr_show(bool phone)
+{
+    if (s_fr) { fr_text(phone); return; }     // ещё файлы, пока окно открыто — только счётчик
+    s_fr = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(s_fr);
+    lv_obj_set_size(s_fr, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_fr, C_BG, 0);
+    lv_obj_set_style_bg_opa(s_fr, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_fr, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_fr, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_fr, fr_tap_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *c = mk_box(s_fr);
+    lv_obj_set_size(c, 40, 40);
+    lv_obj_align(c, LV_ALIGN_CENTER, 0, -40);
+    lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(c, lv_color_hex(0x30D158), 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, c);
+    lv_anim_set_exec_cb(&a, fr_circle_anim);
+    lv_anim_set_values(&a, 40, 170);
+    lv_anim_set_duration(&a, 220);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+
+    s_fr_check = lv_line_create(s_fr);
+    lv_obj_remove_flag(s_fr_check, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(s_fr_check, 155, 115);               // там, где круг станет 170×170
+    lv_obj_set_size(s_fr_check, 170, 170);
+    lv_obj_set_style_line_width(s_fr_check, 14, 0);
+    lv_obj_set_style_line_rounded(s_fr_check, true, 0);
+    lv_obj_set_style_line_color(s_fr_check, lv_color_white(), 0);
+    lv_obj_add_flag(s_fr_check, LV_OBJ_FLAG_HIDDEN);
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_fr_check);
+    lv_anim_set_exec_cb(&a, fr_check_anim);
+    lv_anim_set_values(&a, 0, 1000);
+    lv_anim_set_delay(&a, 200);
+    lv_anim_set_duration(&a, 380);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
+
+    l_fr_icon = mk_label(s_fr, &font_sym_34, C_GREY);          // откуда: телефон или компьютер
+    lv_obj_align(l_fr_icon, LV_ALIGN_TOP_MID, 0, 302);
+    l_fr_name = mk_label(s_fr, &font_cube_28, C_TEXT);
+    lv_obj_set_width(l_fr_name, 400);
+    lv_label_set_long_mode(l_fr_name, LV_LABEL_LONG_DOT);
+    lv_obj_align(l_fr_name, LV_ALIGN_TOP_MID, 0, 352);
+    fr_text(phone);
 }
 
 // ---------------------------------------------------------------- плеер (музыка с iPhone)
@@ -913,7 +1088,42 @@ static void shade_close(void)
 {
     if (!s_shade) return;
     lv_obj_delete(s_shade);
-    s_shade = NULL; s_shade_sw = NULL; l_shade_al = NULL;
+    s_shade = NULL; s_shade_sw = NULL; l_shade_al = NULL; s_shade_vol = NULL;
+}
+
+// Громкость iPhone: точно выставить нельзя, поэтому на отпускание шлём нужное число шагов «громче/тише»
+static int vol_steps(float v) { return v < 0 ? 8 : (int)(v * 16 + 0.5f); }
+
+static void shade_vol_cb(lv_event_t *e)
+{
+    ble_music_t m;
+    ble_music_get(&m);
+    if (!m.connected || !m.ams) return;
+    ble_music_vol_steps(lv_slider_get_value(s_shade_vol) - vol_steps(m.volume));
+}
+
+static void shade_fill_vol(void)              // iPhone сам поменял громкость — двигаем ползунок
+{
+    if (!s_shade_vol || lv_obj_has_state(s_shade_vol, LV_STATE_PRESSED)) return;
+    ble_music_t m;
+    ble_music_get(&m);
+    if (m.volume >= 0) lv_slider_set_value(s_shade_vol, vol_steps(m.volume), LV_ANIM_OFF);
+}
+
+static lv_obj_t *shade_slider(int y, int min, int max, int val)
+{
+    lv_obj_t *sl = lv_slider_create(s_shade);
+    lv_obj_set_size(sl, 376, 18);
+    lv_obj_align(sl, LV_ALIGN_TOP_MID, 0, y);
+    lv_slider_set_range(sl, min, max);
+    lv_slider_set_value(sl, val, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(sl, lv_color_hex(0x3A3A3C), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_pad_all(sl, 8, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(sl, 24);
+    lv_obj_remove_flag(sl, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    return sl;
 }
 
 static void shade_slider_cb(lv_event_t *e)
@@ -959,52 +1169,56 @@ static void shade_open(void)
     lv_obj_t *t = mk_label(s_shade, &font_cube_20, C_GREY);
     lv_label_set_text(t, "Brightness");
     lv_obj_align(t, LV_ALIGN_TOP_LEFT, 32, 26);
-    lv_obj_t *sl = lv_slider_create(s_shade);
-    lv_obj_set_size(sl, 376, 18);
-    lv_obj_align(sl, LV_ALIGN_TOP_MID, 0, 70);
-    lv_slider_set_range(sl, 5, 100);
-    lv_slider_set_value(sl, s_br_day, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(sl, lv_color_hex(0x3A3A3C), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_KNOB);
-    lv_obj_set_style_pad_all(sl, 8, LV_PART_KNOB);
-    lv_obj_set_ext_click_area(sl, 24);
-    lv_obj_remove_flag(sl, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_t *sl = shade_slider(70, 5, 100, s_br_day);
     lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_RELEASED, NULL);
 
+    // громкость музыки — только когда iPhone подключён и отдал сервис музыки
+    ble_music_t mu;
+    ble_music_get(&mu);
+    int dy = 0;
+    if (mu.connected && mu.ams) {
+        dy = 84;
+        lv_obj_set_height(s_shade, 210 + dy);
+        lv_obj_t *vt = mk_label(s_shade, &font_cube_20, C_GREY);
+        lv_label_set_text(vt, LV_SYMBOL_AUDIO "  Music volume");
+        lv_obj_align(vt, LV_ALIGN_TOP_LEFT, 32, 110);
+        s_shade_vol = shade_slider(154, 0, 16, vol_steps(mu.volume));
+        lv_obj_add_event_cb(s_shade_vol, shade_vol_cb, LV_EVENT_RELEASED, NULL);
+    }
+
     lv_obj_t *line = mk_box(s_shade);
     lv_obj_set_size(line, 376, 1);
-    lv_obj_align(line, LV_ALIGN_TOP_MID, 0, 116);
+    lv_obj_align(line, LV_ALIGN_TOP_MID, 0, 116 + dy);
     lv_obj_set_style_bg_color(line, lv_color_hex(0x3A3A3C), 0);
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
 
     l_shade_al = mk_label(s_shade, &font_cube_28, C_TEXT);
     lv_obj_set_style_text_align(l_shade_al, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_align(l_shade_al, LV_ALIGN_TOP_LEFT, 32, 144);
+    lv_obj_align(l_shade_al, LV_ALIGN_TOP_LEFT, 32, 144 + dy);
     s_shade_sw = lv_switch_create(s_shade);
     lv_obj_set_size(s_shade_sw, 76, 42);
-    lv_obj_align(s_shade_sw, LV_ALIGN_TOP_RIGHT, -32, 138);
+    lv_obj_align(s_shade_sw, LV_ALIGN_TOP_RIGHT, -32, 138 + dy);
     lv_obj_set_style_bg_color(s_shade_sw, lv_color_hex(0x3A3A3C), LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_shade_sw, lv_color_hex(0x30D158), LV_PART_INDICATOR | LV_STATE_CHECKED);
     lv_obj_set_ext_click_area(s_shade_sw, 16);
     lv_obj_add_event_cb(s_shade_sw, shade_switch_cb, LV_EVENT_VALUE_CHANGED, NULL);
     shade_fill_alarm();
 
-    // последние уведомления с iPhone (до трёх)
+    // последние уведомления с iPhone (до трёх; с громкостью музыки — до двух, чтобы влезло)
     ble_ntf_t rec[3];
-    int n = ble_ntf_recent(rec, 3);
+    int n = ble_ntf_recent(rec, dy ? 2 : 3);
     if (n > 0) {
-        lv_obj_set_height(s_shade, 226 + n * 62);
+        lv_obj_set_height(s_shade, 226 + dy + n * 62);
         lv_obj_t *l2 = mk_box(s_shade);
         lv_obj_set_size(l2, 376, 1);
-        lv_obj_align(l2, LV_ALIGN_TOP_MID, 0, 206);
+        lv_obj_align(l2, LV_ALIGN_TOP_MID, 0, 206 + dy);
         lv_obj_set_style_bg_color(l2, lv_color_hex(0x3A3A3C), 0);
         lv_obj_set_style_bg_opa(l2, LV_OPA_COVER, 0);
         for (int i = 0; i < n; i++) {
             const char *sym; lv_color_t col; char name[24];
             app_info(rec[i].app, &sym, &col, name, sizeof(name));
-            int y = 220 + i * 62;
+            int y = 220 + dy + i * 62;
             lv_obj_t *dot = mk_box(s_shade);
             lv_obj_set_size(dot, 12, 12);
             lv_obj_set_pos(dot, 32, y + 8);
@@ -1072,7 +1286,7 @@ static void tap_cb(lv_event_t *e)
     if (!ui_is_awake()) { ui_wake(); return; }        // первое касание погасшего экрана только будит его
     if (s_shade) { shade_close(); return; }
     if (s_cal) { cal_close(); return; }
-    if (s_qr_open) ui_toggle_qr();                    // QR открывается долгим нажатием, касание закрывает
+    if (s_qr_open) ui_toggle_qr();                    // QR открывается свайпом вверх, касание закрывает
 }
 
 static void press_cb(lv_event_t *e)
@@ -1083,8 +1297,6 @@ static void press_cb(lv_event_t *e)
 static void long_cb(lv_event_t *e)
 {
     s_gesture = true;                                    // отпускание после долгого нажатия — не касание
-    if (!ui_is_awake() || s_qr_open || s_cal || s_shade || alarm_ringing()) return;
-    ui_toggle_qr();                                      // долгое нажатие — QR-код страницы
 }
 
 static void gesture_cb(lv_event_t *e)
@@ -1092,8 +1304,13 @@ static void gesture_cb(lv_event_t *e)
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
     s_gesture = true;
     if (!ui_is_awake()) { ui_wake(); return; }
-    if (s_qr_open || alarm_ringing()) return;
-    if (s_nt) { nt_close(); return; }
+    if (alarm_ringing()) return;
+    if (s_qr_open) {                                                                     // QR: вниз — спрятать
+        if (dir == LV_DIR_BOTTOM) ui_toggle_qr();
+        return;
+    }
+    if (s_nt) { nt_close(); s_back = 0; return; }
+    if (s_fr) { fr_close(); s_back = 0; return; }
     if (s_pl) {                                                                          // плеер: вправо — к часам
         if (dir == LV_DIR_RIGHT) pl_close();
         return;
@@ -1116,6 +1333,8 @@ static void gesture_cb(lv_event_t *e)
         shade_open();                                                                    // вниз — шторка
     } else if (dir == LV_DIR_LEFT) {
         pl_open();                                                                       // влево — плеер
+    } else if (dir == LV_DIR_TOP) {
+        ui_toggle_qr();                                                                  // вверх — QR-код страницы
     }
 }
 
@@ -1171,6 +1390,7 @@ void ui_init(void)
     lv_obj_set_size(s_qr_layer, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s_qr_layer, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(s_qr_layer, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_qr_layer, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_qr_layer, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_qr_layer, tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
     l_qr_time = mk_label(s_qr_layer, &font_cube_28, lv_color_black());
@@ -1342,20 +1562,44 @@ void ui_update(void)
         if (strcmp(lv_label_get_text(l_bell), buf) != 0) lv_label_set_text(l_bell, buf);
     }
     bool ringing = alarm_ringing();
-    // уведомление с iPhone — на весь экран на 5 секунд, со звуком «пим» (ночью тихо)
+    // «Файл получен» — ~3 с, тихий звук (ночью без звука); пачка файлов — «N files»
+    {
+        int fn; bool phone;
+        portENTER_CRITICAL(&s_fr_mux);
+        fn = s_fr_pend.n;
+        s_fr_pend.n = 0;
+        phone = s_fr_pend.phone;
+        if (fn) memcpy(s_fr_name, s_fr_pend.name, sizeof(s_fr_name));
+        portEXIT_CRITICAL(&s_fr_mux);
+        if (fn && s_frcv && !ringing && !st.ota_running) {
+            bool first = !s_fr;
+            overlay_wake();
+            s_fr_count = first ? fn : s_fr_count + fn;
+            fr_show(phone);
+            s_fr_ms = now;
+            if (first && !is_night(&tm, time_ok) && !audio_busy()) {
+                ble_cfg_t cfg;
+                ble_cfg_get(&cfg);
+                audio_play(AUDIO_PING + (cfg.nsound < AUDIO_NTF_COUNT ? cfg.nsound : 0), false);
+            }
+        }
+        if (s_fr) lv_obj_move_foreground(s_fr);
+        if (s_fr && now - s_fr_ms > FR_SHOW_MS) { fr_close(); overlay_done(); }
+    }
+    // уведомление с iPhone — на весь экран на 5 секунд, со звуком (ночью тихо и тусклее)
     {
         ble_ntf_t n;
         if (ble_ntf_pop(&n) && !ringing && !st.ota_running) {
             ble_cfg_t cfg;
             ble_cfg_get(&cfg);
+            overlay_wake();
             nt_show(&n, cfg.nmode);
             s_nt_ms = now;
-            s_screen_off = false;
-            lv_display_trigger_activity(NULL);
-            if (cfg.nsnd && !is_night(&tm, time_ok) && !audio_busy()) audio_play(AUDIO_PING, false);
+            if (cfg.nsnd && !is_night(&tm, time_ok) && !audio_busy())
+                audio_play(AUDIO_PING + (cfg.nsound < AUDIO_NTF_COUNT ? cfg.nsound : 0), false);
         }
         if (s_nt) lv_obj_move_foreground(s_nt);
-        if (s_nt && now - s_nt_ms > NTF_SHOW_MS) nt_close();
+        if (s_nt && now - s_nt_ms > NTF_SHOW_MS) { nt_close(); overlay_done(); }
     }
     if (s_pl) {
         ble_cfg_t cfg;
@@ -1389,7 +1633,7 @@ void ui_update(void)
         lv_obj_add_flag(s_ota_layer, LV_OBJ_FLAG_HIDDEN);
     }
 
-    // QR: обновляем данные (сеть могла смениться) и закрываем сам через 90 с
+    // QR: обновляем данные (сеть могла смениться) и закрываем сам через 30 с
     if (s_qr_open) {
         fill_qr(&st);
         if (now - s_qr_opened_ms > QR_AUTOCLOSE_MS) ui_toggle_qr();
@@ -1400,23 +1644,48 @@ void ui_update(void)
     if (s_cal && idle_ms > CAL_AUTOCLOSE_MS) cal_close();
     if (s_shade && idle_ms > SHADE_AUTOCLOSE_MS) shade_close();
     if (s_pl && idle_ms > PLAYER_AUTOCLOSE_MS) pl_close();
-    if (s_shade) shade_fill_alarm();
+    if (s_shade) { shade_fill_alarm(); shade_fill_vol(); }
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются
     int normal = (s_night && is_night(&tm, time_ok)) ? br_night() : s_br_day;
+    if (s_ovr && idle_ms < now - s_ovr_ms) s_ovr = 0;     // после возврата в сон экран тронули
+    int lvl = 0;
+    if (s_off_s && idle_ms > (uint32_t)s_off_s * 1000) lvl = 2;
+    else if (s_dim_s && idle_ms > (uint32_t)s_dim_s * 1000) lvl = 1;
+    if (s_ovr > lvl) lvl = s_ovr;
+    if (s_qr_open || s_nt || s_fr) lvl = 0;
+    s_sleep = lvl;
     if (ringing) {
         set_brightness(100);
     } else if (s_screen_off) {
         set_brightness(0);
     } else if (s_qr_open) {
         set_brightness(100);                // QR лучше читается на полной яркости
-    } else if (s_off_s && idle_ms > (uint32_t)s_off_s * 1000) {
+    } else if (lvl == 2) {
         set_brightness(0);
-    } else if (s_dim_s && idle_ms > (uint32_t)s_dim_s * 1000) {
-        set_brightness(BRIGHT_DIM);
+    } else if (lvl == 1) {
+        int d = normal * s_dimp / 100;      // в простое — доля обычной яркости (25/50/75%)
+        set_brightness(d < BRIGHT_MIN ? BRIGHT_MIN : d);
     } else {
         set_brightness(normal);
     }
+}
+
+static void qr_anim_y(void *o, int32_t v) { lv_obj_set_y(o, v); }
+static void qr_hidden_cb(lv_anim_t *a) { lv_obj_add_flag(s_qr_layer, LV_OBJ_FLAG_HIDDEN); }
+
+static void qr_slide(bool open)             // QR выезжает снизу и уезжает вниз
+{
+    lv_anim_delete(s_qr_layer, qr_anim_y);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_qr_layer);
+    lv_anim_set_exec_cb(&a, qr_anim_y);
+    lv_anim_set_values(&a, open ? 480 : lv_obj_get_y(s_qr_layer), open ? 0 : 480);
+    lv_anim_set_duration(&a, open ? 300 : 240);
+    lv_anim_set_path_cb(&a, open ? lv_anim_path_ease_out : lv_anim_path_ease_in);
+    if (!open) lv_anim_set_completed_cb(&a, qr_hidden_cb);
+    lv_anim_start(&a);
 }
 
 void ui_toggle_qr(void)
@@ -1429,13 +1698,16 @@ void ui_toggle_qr(void)
         app_state_get(&st);
         fill_qr(&st);
         s_qr_opened_ms = app_millis();
+        lv_obj_set_y(s_qr_layer, 480);
         lv_obj_remove_flag(s_qr_layer, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_qr_layer);
+        qr_slide(true);
         s_screen_off = false;
+        s_sleep = 0; s_ovr = 0;
         lv_display_trigger_activity(NULL);
         set_brightness(100);
     } else {
-        lv_obj_add_flag(s_qr_layer, LV_OBJ_FLAG_HIDDEN);
+        qr_slide(false);
         set_brightness(bright_normal());
     }
 }
@@ -1443,17 +1715,19 @@ void ui_toggle_qr(void)
 void ui_wake(void)
 {
     s_screen_off = false;
+    s_sleep = 0; s_ovr = 0; s_back = 0;
     lv_display_trigger_activity(NULL);
     set_brightness(bright_normal());
 }
 
 bool ui_is_awake(void)
 {
-    return !s_screen_off && s_brightness > BRIGHT_DIM;
+    return !s_screen_off && s_sleep == 0;
 }
 
 void ui_toggle_screen(void)
 {
+    if (!s_screen_off && s_sleep == 2) { ui_wake(); return; }   // уже тёмный по таймеру — PWR будит
     s_screen_off = !s_screen_off;
     if (s_screen_off) {
         if (s_qr_open) ui_toggle_qr();

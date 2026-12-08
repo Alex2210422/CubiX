@@ -66,8 +66,7 @@ static void on_button(btn_id_t id, btn_event_t ev)
     switch (id) {
     case BTN_KEY:
         if (ev == BTN_SHORT) {
-            if (ui_is_awake()) ui_toggle_qr();
-            else ui_wake();
+            ui_wake();                       // короткое KEY только будит экран (QR — свайпом вверх)
         } else {
             // Долгое нажатие KEY: включить точку доступа, чтобы сменить сеть Wi-Fi
             UNLOCK();

@@ -6,11 +6,11 @@
 
 void ui_init(void);
 void ui_update(void);        // раз в полсекунды
-void ui_toggle_qr(void);     // показать/спрятать QR-код (долгое нажатие на экран или KEY)
+void ui_toggle_qr(void);     // показать/спрятать QR-код (свайп вверх по часам)
 void ui_toggle_screen(void); // погасить/зажечь экран
 void ui_wake(void);          // разбудить приглушённый экран
-bool ui_is_awake(void);
-bool ui_player_open(void);   // открыт экран плеера (KEY/BOOT — громкость)      // экран светится нормально (не погашен и не приглушён)
+bool ui_is_awake(void);      // экран светится нормально (не погашен и не приглушён)
+bool ui_player_open(void);   // открыт экран плеера (KEY/BOOT — громкость)
 
 // Настройки экрана (сохраняются в памяти). dim_s/off_s: через сколько секунд без касаний
 // приглушить/погасить экран, 0 = никогда. night: ночью (22:00–07:00) светить слабее.
@@ -19,3 +19,11 @@ bool ui_screen_set(int face, int dim_s, int off_s, bool night);
 // Яркость, % (5..100). Ночью (если включено приглушение) — треть дневной, night только для чтения
 void ui_bright_get(int *day, int *night);
 bool ui_bright_set(int day, int night);
+
+// В простое экран тускнеет до доли обычной яркости: 25, 50 или 75 %
+int  ui_dimp_get(void);
+bool ui_dimp_set(int pct);
+// «Файл получен» на экране кубика (вкл/выкл) и сам показ; phone — пришёл с телефона, иначе с компьютера
+bool ui_frcv_get(void);
+void ui_frcv_set(bool on);
+void ui_file_received(const char *name, bool phone);   // можно звать из любой задачи
