@@ -125,6 +125,7 @@ bool usb_mtp_connected(void)
 #include "mtp/tinyusb_mtp_object_store.h"
 #include "storage.h"
 #include "ui.h"
+#include "web_server.h"
 
 #define MTP_EP_EVT  0x81    // как в s_cfg_mtp
 #define MTP_EP_OUT  0x02
@@ -228,12 +229,34 @@ bool __wrap_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uin
 static char s_mtp_name[64];
 static bool s_mtp_name_ok;
 static uint16_t s_prev_code;
+static uint32_t s_mtp_parent = MTP_ROOT_PARENT;   // папка нового файла (параметр SendObjectInfo)
+static uint32_t s_mtp_size;                        // размер из описания файла
+
+// Файл с компьютера целиком записан: в блок «Just received» на веб-странице.
+static void mtp_recent(const char *name)
+{
+    char rel[200] = "";
+    if (!mtp_lifecycle_enter()) return;
+    mtp_lock();
+    tinyusb_mtp_storage_t *storage = mtp_storage_from_id_locked(MTP_STORAGE);
+    const char *dir = NULL;
+    if (storage && mtp_parent_handle_to_dir_locked(storage, mtp_normalize_parent_handle(s_mtp_parent), &dir) == 0 && dir) {
+        size_t bl = strlen(storage->base_path);
+        const char *r = strncmp(dir, storage->base_path, bl) == 0 ? dir + bl : dir;
+        while (*r == '/') r++;
+        snprintf(rel, sizeof(rel), "%s%s%s", r, *r ? "/" : "", name);
+    }
+    mtp_unlock();
+    mtp_lifecycle_exit();
+    if (rel[0]) web_recent_add(rel, s_mtp_size);
+}
 
 static void mtp_name_from_info(const uint8_t *d, uint32_t n)
 {
     // контейнер данных: заголовок 12 байт, ObjectFormat +16, имя (строка PTP: длина + UTF-16LE) +64
     s_mtp_name_ok = false;
     if (n < 67 || rd16(d + 16) == 0x3001) return;            // 0x3001 — папка
+    s_mtp_size = rd32(d + 20);                               // ObjectCompressedSize
     int cnt = d[64], o = 0;
     for (int i = 0; i < cnt && 65u + i * 2u + 1u < n; i++) {
         uint16_t c = rd16(d + 65 + i * 2);
@@ -267,7 +290,9 @@ bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, 
         if (s_prev_code == 0x100D && s_mtp_name_ok) {       // файл целиком записан
             s_mtp_name_ok = false;
             ui_file_received(s_mtp_name, false);
+            mtp_recent(s_mtp_name);
         }
+        if (c0 == 0x100C && xferred_bytes >= 20) s_mtp_parent = rd32(s_out_buf + 16);   // StorageID, Parent
         s_prev_code = c0;
         // Компьютер меняет файлы: веб-страница сама перечитает список.
         // Счётчик растёт на команде и ещё раз на следующей (к ней файл уже записан).

@@ -206,6 +206,11 @@ static void recent_add(const char *rel, uint32_t size)
     xSemaphoreGive(s_recent_lock);
 }
 
+void web_recent_add(const char *rel, uint32_t size)
+{
+    if (s_recent_lock && rel && rel_path_ok(rel)) recent_add(rel, size);
+}
+
 /* ------------------------------------------------------------------ страницы */
 
 static esp_err_t h_index(httpd_req_t *req)

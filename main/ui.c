@@ -75,7 +75,7 @@ static bool s_light = false;             // сейчас светлая тема
 #define NTF_SHOW_MS (5 * 1000)
 #define PLAYER_AUTOCLOSE_MS (120 * 1000)
 #define QR_AUTOCLOSE_MS (30 * 1000)
-#define FR_SHOW_MS (3 * 1000)              // «Файл получен»
+#define FR_SHOW_MS (3500)                  // «Файл получен»
 #define CAL_AUTOCLOSE_MS (15 * 1000)
 
 // ---------------------------------------------------------------- настройки экрана (NVS "screen")
@@ -373,7 +373,7 @@ static void face0_build(lv_obj_t *p)
     // день недели и число — под временем
     F0.wday = mk_label(p, &font_cube_34, C_GREY);
     lv_obj_align(F0.wday, LV_ALIGN_TOP_MID, 0, 312);
-    F0.utc = mk_label(p, &font_cube_20, C_GREY);
+    F0.utc = mk_label(p, &lv_font_montserrat_24, C_GREY);     // тот же Montserrat Medium, 24 px
     lv_obj_align(F0.utc, LV_ALIGN_TOP_MID, 0, 358);
     F0.env = mk_label(p, &font_cube_20, C_GREY);
     lv_label_set_text(F0.env, "— °C      — hPa");      // заполнится, когда подключим датчик BME280
@@ -430,8 +430,8 @@ static void face1_build(lv_obj_t *p)
     lv_obj_align(row, LV_ALIGN_CENTER, 0, -26);
     F1.date = mk_label(p, &font_cube_28, C_GREY);
     lv_obj_align(F1.date, LV_ALIGN_CENTER, 0, 68);
-    F1.utc = mk_label(p, &font_cube_28, C_GREY);
-    lv_obj_align(F1.utc, LV_ALIGN_CENTER, 0, 112);
+    F1.utc = mk_label(p, &font_cube_34, C_GREY);
+    lv_obj_align(F1.utc, LV_ALIGN_CENTER, 0, 116);
 }
 
 static void face1_update(const struct tm *tm, bool time_ok)
@@ -541,8 +541,8 @@ static void face2_build(lv_obj_t *p)
     lv_label_set_text(F2.colon, ":");
     lv_obj_set_width(F2.colon, 22);
     lv_obj_set_pos(F2.colon, x0 + 2 * 106, y + 150 / 2 - 22);
-    F2.utc = mk_label(p, &font_cube_28, C_GREY);
-    lv_obj_align(F2.utc, LV_ALIGN_TOP_MID, 0, 336);
+    F2.utc = mk_label(p, &font_cube_34, C_GREY);
+    lv_obj_align(F2.utc, LV_ALIGN_TOP_MID, 0, 334);
 }
 
 static void face2_update(const struct tm *tm, bool time_ok, bool animate)
