@@ -189,11 +189,33 @@ static uint16_t patch_device_info(uint8_t *b, uint16_t total)
     return total;
 }
 
+static uint8_t *s_out_buf;                          // буфер, в который придёт следующая команда
+static volatile uint32_t s_last_tid;               // номер последней команды компьютера
+
 bool __real_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr);
 bool __wrap_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr)
 {
-    if (s_mtp && ep_addr == MTP_EP_IN && buffer) total_bytes = patch_device_info(buffer, total_bytes);
+    if (s_mtp && ep_addr == MTP_EP_IN && buffer) {
+        uint16_t t = patch_device_info(buffer, total_bytes);
+        if (rd16(buffer + 6) == 0x1001 && rd16(buffer + 4) == 2)
+            ESP_LOGI(TAG, "MTP DeviceInfo: events %s", t != total_bytes ? "added" : "NOT added");
+        total_bytes = t;
+    }
+    if (s_mtp && ep_addr == MTP_EP_OUT) s_out_buf = buffer;
     return __real_usbd_edpt_xfer(rhport, ep_addr, buffer, total_bytes, is_isr);
+}
+
+// 4) Завершение передач: запоминаем номер команды (Android ставит его в события)
+// и пишем в лог, забрал ли компьютер уведомление.
+bool __real_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes);
+bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
+{
+    if (ep_addr == MTP_EP_EVT) {
+        ESP_LOGI(TAG, "MTP event delivered to PC: result %d, %lu bytes", result, (unsigned long)xferred_bytes);
+    } else if (ep_addr == MTP_EP_OUT && s_out_buf && xferred_bytes >= 12 && rd16(s_out_buf + 4) == 1) {
+        s_last_tid = rd32(s_out_buf + 8);
+    }
+    return __real_mtpd_xfer_cb(rhport, ep_addr, result, xferred_bytes);
 }
 
 // ---------------------------------------------------------------------------
@@ -215,11 +237,11 @@ static void send_event(uint16_t code, uint32_t handle)
             wr32(s_evt, sizeof(s_evt));
             wr16(s_evt + 4, 4);                     // тип контейнера: событие
             wr16(s_evt + 6, code);
-            wr32(s_evt + 8, 0);                     // transaction id
+            wr32(s_evt + 8, s_last_tid);            // номер последней команды, как у Android
             wr32(s_evt + 12, handle);
             bool ok = usbd_edpt_xfer(0, MTP_EP_EVT, s_evt, sizeof(s_evt), false);
             if (!ok) usbd_edpt_release(0, MTP_EP_EVT);
-            ESP_LOGI(TAG, "MTP event 0x%04x handle %lu -> %s", code, (unsigned long)handle, ok ? "sent" : "FAILED");
+            ESP_LOGI(TAG, "MTP event 0x%04x handle %lu tid %lu -> %s", code, (unsigned long)handle, (unsigned long)s_last_tid, ok ? "queued" : "FAILED");
             return;
         }
         vTaskDelay(pdMS_TO_TICKS(10));

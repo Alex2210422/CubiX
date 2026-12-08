@@ -31,6 +31,6 @@ target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-format-truncation)
 
 # Доработки драйвера MTP (см. конец usb_mtp.c): перехват вызовов TinyUSB и доступ к внутренностям esp_tinyusb
 target_link_libraries(${COMPONENT_LIB} INTERFACE
-    "-Wl,--wrap=mtpd_control_xfer_cb" "-Wl,--wrap=usbd_edpt_xfer")
+    "-Wl,--wrap=mtpd_control_xfer_cb" "-Wl,--wrap=usbd_edpt_xfer" "-Wl,--wrap=mtpd_xfer_cb")
 idf_component_get_property(tusb_dir espressif__esp_tinyusb COMPONENT_DIR)
 target_include_directories(${COMPONENT_LIB} PRIVATE "${tusb_dir}/include_private")
