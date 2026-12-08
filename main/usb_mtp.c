@@ -203,6 +203,12 @@ static uint8_t s_evt[16] __attribute__((aligned(4)));
 
 static void send_event(uint16_t code, uint32_t handle)
 {
+    if (tud_suspended()) {
+        // компьютер усыпил кубик — будим шину (remote wakeup), иначе событие не дойдёт
+        bool ok = tud_remote_wakeup();
+        for (int i = 0; i < 30 && tud_suspended(); i++) vTaskDelay(pdMS_TO_TICKS(10));
+        ESP_LOGI(TAG, "MTP: bus was suspended, wakeup %s", ok && !tud_suspended() ? "ok" : "failed");
+    }
     for (int i = 0; i < 50; i++) {                  // до 0,5 с ждём, пока уйдёт прошлое событие
         if (!tud_mtp_mounted()) return;
         if (usbd_edpt_claim(0, MTP_EP_EVT)) {
@@ -211,7 +217,9 @@ static void send_event(uint16_t code, uint32_t handle)
             wr16(s_evt + 6, code);
             wr32(s_evt + 8, 0);                     // transaction id
             wr32(s_evt + 12, handle);
-            if (!usbd_edpt_xfer(0, MTP_EP_EVT, s_evt, sizeof(s_evt), false)) usbd_edpt_release(0, MTP_EP_EVT);
+            bool ok = usbd_edpt_xfer(0, MTP_EP_EVT, s_evt, sizeof(s_evt), false);
+            if (!ok) usbd_edpt_release(0, MTP_EP_EVT);
+            ESP_LOGI(TAG, "MTP event 0x%04x handle %lu -> %s", code, (unsigned long)handle, ok ? "sent" : "FAILED");
             return;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
@@ -221,7 +229,10 @@ static void send_event(uint16_t code, uint32_t handle)
 
 static bool session_ready(void)
 {
-    return s_mtp && tud_mounted() && tud_mtp_mounted() && mtp_session_is_open();
+    if (!s_mtp) return false;
+    bool ok = tud_mounted() && tud_mtp_mounted() && mtp_session_is_open();
+    if (!ok) ESP_LOGI(TAG, "MTP notify skipped: mounted %d, session %d", tud_mounted(), tud_mtp_mounted() && mtp_session_is_open());
+    return ok;
 }
 
 void usb_mtp_file_added(const char *path)
@@ -254,6 +265,7 @@ void usb_mtp_file_added(const char *path)
     mtp_unlock();
     mtp_lifecycle_exit();
     if (handle != MTP_OBJECT_HANDLE_INVALID) send_event(0x4002, handle);   // ObjectAdded
+    else ESP_LOGI(TAG, "MTP notify: %s not known to the computer, no event", path);
 }
 
 void usb_mtp_file_removed(const char *path)
