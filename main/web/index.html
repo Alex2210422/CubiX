@@ -208,6 +208,23 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .al .snd { display: grid; grid-template-columns: 1fr 52px; gap: 8px; margin-top: 10px; }
 .al .snd .sq { height: 52px; color: var(--accent); font-size: 18px; }
 .al.off .days, .al.off input[type=time] { opacity: .45; }
+.faces.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pp { width: 120px; height: 120px; border-radius: 18px; background: #000; color: #fff; position: relative; overflow: hidden; box-shadow: inset 0 0 0 1.5px #3a3a3c; font-family: Inter, -apple-system, sans-serif; }
+.faces button.on .pp { box-shadow: 0 0 0 3px var(--accent); }
+.pp .ring { position: absolute; left: 22px; top: 10px; width: 76px; height: 76px; border-radius: 50%; background: conic-gradient(#ff375f 0 40%, #1c1c1e 40% 100%); }
+.pp .ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #000; }
+.pp .rtm { position: absolute; left: 0; right: 0; top: 30px; text-align: center; font-size: 17px; font-weight: 200; z-index: 1; }
+.pp .rn { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font-size: 8px; font-weight: 600; z-index: 1; }
+.pp .ctl { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 11px; }
+.pp .ctl b { width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; font-size: 9px; }
+.pp .sq { position: absolute; left: 12px; top: 22px; width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(#ff375f, #8e1d3b); border: 0; }
+.pp .ct { position: absolute; left: 52px; top: 24px; right: 8px; font-size: 10px; font-weight: 700; text-align: left; }
+.pp .ca { position: absolute; left: 52px; top: 40px; font-size: 8px; color: #a1a1a6; }
+.pp .bar { position: absolute; left: 12px; right: 12px; top: 68px; height: 3px; border-radius: 2px; background: #2c2c2e; }
+.pp .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 40%; background: #fff; border-radius: 2px; }
+.app { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.app .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.app span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alHead { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .alHead .chev { width: 20px; height: 20px; color: var(--muted); transform: rotate(180deg); transition: transform .15s; flex: none; }
 .alHead.open .chev { transform: rotate(-90deg); }
@@ -352,6 +369,24 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
           <div id="alarmList"></div>
           <div class="note" data-t="alarmNote"></div>
         </div>
+      </div>
+      <div class="panel">
+        <div class="alHead" style="cursor:default"><div style="flex:1;min-width:0"><h4 style="margin:0">Bluetooth</h4><div class="alSum" id="blSum"></div></div><button class="sw" id="blEn" aria-label="bluetooth"></button></div>
+        <div class="note" id="blHow"></div>
+        <button class="btn ghost wide hidden" id="blForget" data-t="blForget" style="margin-top:10px"></button>
+      </div>
+      <div class="panel" id="plPanel">
+        <h4 data-t="player"></h4>
+        <div class="faces two" id="plGrid"></div>
+        <div class="note" data-t="playerNote"></div>
+      </div>
+      <div class="panel" id="ntPanel">
+        <h4 data-t="ntf"></h4>
+        <div class="seg"><button class="btn" id="nm0" data-t="nm0"></button><button class="btn" id="nm1" data-t="nm1"></button></div>
+        <div class="kv" style="margin-top:12px;align-items:center"><span data-t="nsnd"></span><button class="sw" id="nSnd" aria-label="sound"></button></div>
+        <div class="kv" style="margin-top:4px"><span data-t="ntApps"></span></div>
+        <div id="ntApps"></div>
+        <div class="note" data-t="ntNote"></div>
       </div>
       <div class="panel">
         <h4 data-t="screen"></h4>
@@ -511,6 +546,7 @@ var T = {
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     nightDim: "Ночью (22:00–07:00) в 3 раза тусклее",
     screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. На кубике: долгое нажатие — QR-код этой страницы, свайп вправо — календарь, свайп вниз — яркость и будильник, кнопка PWR — погасить или включить экран.",
+    player: "Плеер", playerNote: "На кубике: свайп влево с часов. Кнопка KEY — громче, BOOT — тише (можно держать). Свайп вправо — обратно к часам.", pl0: "Кольцо", pl1: "Карточка", ntf: "Уведомления с iPhone", nm0: "Только значок", nm1: "Значок + текст", nsnd: "Звук «пим» (ночью тихо)", ntApps: "Показывать от приложений", ntNone: "Появятся здесь после первого уведомления", ntNote: "Уведомление на весь экран на 5 секунд, касание убирает. Последние три — в шторке (свайп вниз).", blOn: "Подключён к iPhone", blWait: "Ждёт iPhone", blOff: "Выключен", blHow: "Первое подключение: на iPhone «Настройки → Bluetooth» → выбери «{0}» в списке и разреши уведомления. Дальше кубик подключается сам.", blHowOff: "Включи, чтобы видеть уведомления и управлять музыкой с iPhone. Кубик перезапустится.", blForget: "Забыть iPhone", blForgot: "iPhone забыт. На iPhone тоже удали «CubiX» в настройках Bluetooth", blRestart: "Кубик перезапускается…", playing2: "Играет: {0}",
     alarm: "Будильник", alNone: "Все выключены", alarmNote: "Звонит с нарастающей громкостью до 2 минут. На кубике: касание экрана — выключить, кнопка KEY — отложить на 5 минут. Если не выбрать дни, будильник сработает один раз.",
     dayNames: "Пн,Вт,Ср,Чт,Пт,Сб,Вс", snd0: "Классика", snd1: "Зуммер", snd2: "Сирена", snd3: "Колокольчик", snd4: "Маримба", snd5: "Рассвет",
     sndLoud: "Громкие", sndSoft: "Спокойные", brDay: "Яркость", playing: "Играет на кубике…",
@@ -555,6 +591,7 @@ var T = {
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     nightDim: "3× dimmer at night (22:00–07:00)",
     screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. On CubiX: long press shows the QR code of this page, swipe right shows the calendar, swipe down shows brightness and alarm, the PWR button turns the screen off or on.",
+    player: "Player", playerNote: "On CubiX: swipe left on the clock. KEY is louder, BOOT is quieter (hold for more). Swipe right to go back to the clock.", pl0: "Ring", pl1: "Card", ntf: "iPhone notifications", nm0: "Icon only", nm1: "Icon + text", nsnd: "Ping sound (quiet at night)", ntApps: "Show from apps", ntNone: "Apps appear here after their first notification", ntNote: "A notification fills the screen for 5 seconds, tap to hide it. The last three are in the pull-down panel.", blOn: "Connected to iPhone", blWait: "Waiting for iPhone", blOff: "Off", blHow: "First time: on iPhone open Settings → Bluetooth, pick “{0}” in the list and allow notifications. After that CubiX connects by itself.", blHowOff: "Turn on to see notifications and control music from your iPhone. CubiX will restart.", blForget: "Forget iPhone", blForgot: "iPhone forgotten. Also remove “CubiX” in Bluetooth settings on the iPhone", blRestart: "CubiX is restarting…", playing2: "Playing: {0}",
     alarm: "Alarm", alNone: "All off", alarmNote: "Rings with rising volume for up to 2 minutes. On CubiX: tap the screen to stop, KEY to snooze for 5 minutes. With no days selected the alarm rings once.",
     dayNames: "Mo,Tu,We,Th,Fr,Sa,Su", snd0: "Classic", snd1: "Buzzer", snd2: "Siren", snd3: "Chime", snd4: "Marimba", snd5: "Dawn",
     sndLoud: "Loud", sndSoft: "Calm", brDay: "Brightness", playing: "Playing on CubiX…",
@@ -657,6 +694,9 @@ var api = {
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&night=" + (o.night ? 1 : 0) + "&br=" + o.br + "&nbr=" + o.nbr); },
   alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, x.snd].join(",")); }).join("")); },
   sound: function (n) { return api.post("/api/sound?n=" + n); },
+  ble: function (q) { return api.post("/api/ble?" + Object.keys(q).map(function (k) { return k + "=" + (q[k] === true ? 1 : q[k] === false ? 0 : q[k]); }).join("&")); },
+  bleMute: function (id, m) { return api.post("/api/ble/mute?id=" + enc(id) + "&m=" + (m ? 1 : 0)); },
+  bleForget: function () { return api.post("/api/ble/forget"); },
   night: function (on, min) { return api.post("/api/night?on=" + (on ? 1 : 0) + "&min=" + min); },
   usbMode: function (m) { return api.post("/api/usb?mode=" + m); },
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
@@ -702,9 +742,10 @@ if (demo) (function () {
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false },
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, alarm: dalarm, fsRev: 1 });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
   var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, night: true, br: 70, nbr: 25 };
+  var dble = { en: true, conn: true, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, list: [{ on: true, h: 7, m: 0, days: 31, snd: 0 }, { on: false, h: 8, m: 0, days: 96, snd: 3 }, { on: false, h: 6, m: 30, days: 31, snd: 5 }] };
   api.clipGet = function () { return wait(100, dclip); };
   api.clipSet = function (t) { dclip = t; return wait(150, { ok: true }); };
@@ -712,6 +753,9 @@ if (demo) (function () {
   api.screen = function (o) { dscreen = o; return wait(150, { ok: true }); };
   api.alarm = function (a) { dalarm = JSON.parse(JSON.stringify(a)); return wait(150, { ok: true }); };
   api.sound = function () { return wait(100, { ok: true }); };
+  api.ble = function (q) { Object.keys(q).forEach(function (k) { dble[k] = k === "nsnd" || k === "en" ? !!q[k] : q[k]; }); return wait(150, { ok: true }); };
+  api.bleMute = function (id, m) { dble.apps.forEach(function (a) { if (a.id === id) a.muted = m; }); return wait(100, { ok: true }); };
+  api.bleForget = function () { return wait(100, { ok: true }); };
   api.night = function (on, min) { dnight = { on: on, min: min }; return wait(150, { ok: true }); };
   api.list = function (p) {
     if (dusb.state === "pc") return wait(100).then(function () { throw new Error("503"); });
@@ -826,7 +870,72 @@ function renderCube() {
   $("ndOff").className = "btn" + (sc.night ? " ghost" : "");
   if (active !== $("brDay")) { $("brDay").value = sc.br || 70; $("brDayV").textContent = (sc.br || 70) + "%"; }
   renderAlarms();
+  renderBle();
 }
+var APPS = { "ph.telegra.Telegraph": ["Telegram", "#2AABEE"], "net.whatsapp.WhatsApp": ["WhatsApp", "#25D366"], "com.apple.MobileSMS": ["Messages", "#34C759"],
+  "com.facebook.Messenger": ["Messenger", "#0A84FF"], "com.viber": ["Viber", "#7360F2"], "com.apple.mobilephone": ["Phone", "#34C759"], "com.apple.facetime": ["FaceTime", "#34C759"],
+  "com.apple.mobilemail": ["Mail", "#0A84FF"], "com.google.Gmail": ["Gmail", "#EA4335"], "com.microsoft.Office.Outlook": ["Outlook", "#0078D4"],
+  "com.apple.mobilecal": ["Calendar", "#FF3B30"], "com.apple.reminders": ["Reminders", "#FF9500"], "com.burbn.instagram": ["Instagram", "#E1306C"],
+  "com.apple.Music": ["Music", "#FF375F"], "com.spotify.client": ["Spotify", "#1DB954"] };
+function appInfo(id) {
+  for (var k in APPS) if (id.indexOf(k) === 0) return APPS[k];
+  return [id.split(".").pop(), "#636366"];
+}
+function saveBle(q) {
+  if (st && st.ble) Object.keys(q).forEach(function (k) { st.ble[k] = q[k]; });
+  renderBle();
+  return api.ble(q).then(function (r) { if (r && r.reboot) toast(t("blRestart")); else toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+}
+function renderBle() {
+  var b = st && st.ble;
+  if (!b) return;
+  $("blEn").className = "sw" + (b.en ? " on" : "");
+  $("blSum").textContent = !b.en ? t("blOff") : b.conn ? t("blOn") + (b.title ? " · " + t("playing2", b.title) : "") : t("blWait");
+  $("blHow").textContent = !b.en ? t("blHowOff") : b.conn ? "" : t("blHow", b.name || "CubiX");
+  $("blHow").classList.toggle("hidden", b.en && b.conn);
+  $("blForget").classList.toggle("hidden", !b.en);
+  $("plPanel").classList.toggle("hidden", !b.en);
+  $("ntPanel").classList.toggle("hidden", !b.en);
+  var pg = $("plGrid");
+  var prev = ['<span class="ring"></span><span class="rtm">1:42</span><span class="rn">Track</span><span class="ctl">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>',
+              '<span class="sq"></span><span class="ct">Track</span><span class="ca">Artist</span><span class="bar"></span><span class="ctl" style="gap:22px;font-size:13px">&#9664;&#9664;<span>&#10073;&#10073;</span>&#9654;&#9654;</span>'];
+  if (pg.getAttribute("data-s") !== String(b.pstyle)) {
+    pg.setAttribute("data-s", b.pstyle);
+    pg.innerHTML = prev.map(function (p, i) {
+      return '<button data-p="' + i + '"' + (i === b.pstyle ? ' class="on"' : "") + '><span class="pp">' + p + "</span><span>" + esc(t("pl" + i)) + "</span></button>";
+    }).join("");
+    Array.prototype.forEach.call(pg.querySelectorAll("button"), function (x) {
+      x.onclick = function () { var v = +x.getAttribute("data-p"); if (v !== st.ble.pstyle) saveBle({ pstyle: v }); };
+    });
+  }
+  $("nm0").className = "btn" + (b.nmode === 0 ? "" : " ghost");
+  $("nm1").className = "btn" + (b.nmode === 1 ? "" : " ghost");
+  $("nSnd").className = "sw" + (b.nsnd ? " on" : "");
+  var box = $("ntApps");
+  var key = JSON.stringify(b.apps) + lang;
+  if (box.getAttribute("data-k") !== key) {
+    box.setAttribute("data-k", key);
+    box.innerHTML = !b.apps.length ? '<div class="note" style="margin:0 0 6px">' + esc(t("ntNone")) + "</div>" : b.apps.map(function (a, i) {
+      var inf = appInfo(a.id);
+      return '<div class="app"><span class="dot" style="background:' + inf[1] + '"></span><span>' + esc(inf[0]) + '</span><button class="sw' + (a.muted ? "" : " on") + '" data-i="' + i + '"></button></div>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll(".sw"), function (x) {
+      x.onclick = function () {
+        var a = st.ble.apps[+x.getAttribute("data-i")];
+        a.muted = !a.muted;
+        x.className = "sw" + (a.muted ? "" : " on");
+        api.bleMute(a.id, a.muted).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+      };
+    });
+  }
+}
+$("blEn").onclick = function () { if (st && st.ble) saveBle({ en: !st.ble.en }); };
+$("nm0").onclick = function () { saveBle({ nmode: 0 }); };
+$("nm1").onclick = function () { saveBle({ nmode: 1 }); };
+$("nSnd").onclick = function () { if (st && st.ble) saveBle({ nsnd: !st.ble.nsnd }); };
+$("blForget").onclick = function () {
+  sure(t("blForget") + "?", true).then(function () { return api.bleForget(); }).then(function () { toast(t("blForgot")); }).catch(function (e) { if (e) toast(t("error", e.message)); });
+};
 var alEdit = 0;   // пока меняют время или сигнал, список не перерисовываем
 function alarmModel() {
   var a = st && st.alarm;

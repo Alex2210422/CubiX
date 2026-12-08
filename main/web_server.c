@@ -24,6 +24,7 @@
 #include "storage.h"
 #include "alarm.h"
 #include "audio.h"
+#include "ble.h"
 #include "wifi_mgr.h"
 #include "clock.h"
 #include "health.h"
@@ -294,6 +295,32 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddNumberToObject(it, "days", al[i].days);
         cJSON_AddNumberToObject(it, "snd", al[i].snd);
         cJSON_AddItemToArray(aa, it);
+    }
+    {
+        ble_cfg_t bc;
+        ble_cfg_get(&bc);
+        ble_music_t m;
+        ble_music_get(&m);
+        cJSON *bo = cJSON_AddObjectToObject(r, "ble");
+        cJSON_AddBoolToObject(bo, "en", ble_enabled());
+        cJSON_AddBoolToObject(bo, "conn", m.connected);
+        cJSON_AddBoolToObject(bo, "ams", m.ams);
+        cJSON_AddStringToObject(bo, "name", ble_name());
+        cJSON_AddStringToObject(bo, "title", m.title);
+        cJSON_AddStringToObject(bo, "artist", m.artist);
+        cJSON_AddNumberToObject(bo, "nmode", bc.nmode);
+        cJSON_AddBoolToObject(bo, "nsnd", bc.nsnd);
+        cJSON_AddNumberToObject(bo, "pstyle", bc.pstyle);
+        static char ids[16][48];
+        bool muted[16];
+        int n = ble_apps_get(ids, muted, 16);
+        cJSON *apps = cJSON_AddArrayToObject(bo, "apps");
+        for (int i = 0; i < n; i++) {
+            cJSON *it = cJSON_CreateObject();
+            cJSON_AddStringToObject(it, "id", ids[i]);
+            cJSON_AddBoolToObject(it, "muted", muted[i]);
+            cJSON_AddItemToArray(apps, it);
+        }
     }
     cJSON_AddNumberToObject(r, "fsRev", storage_fs_rev());
     return send_json(req, r);
@@ -829,6 +856,43 @@ static esp_err_t h_alarm(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/ble?en=0|1&nmode=0|1&nsnd=0|1&pstyle=0|1 — Bluetooth, уведомления, вид плеера.
+// Включение/выключение Bluetooth — с перезагрузкой кубика.
+static esp_err_t h_ble(httpd_req_t *req)
+{
+    char v[8];
+    ble_cfg_t c;
+    ble_cfg_get(&c);
+    if (get_param(req, "nmode", v, sizeof(v))) c.nmode = atoi(v) ? 1 : 0;
+    if (get_param(req, "nsnd", v, sizeof(v))) c.nsnd = atoi(v) != 0;
+    if (get_param(req, "pstyle", v, sizeof(v))) c.pstyle = atoi(v) ? 1 : 0;
+    ble_cfg_set(&c);
+    if (get_param(req, "en", v, sizeof(v)) && (atoi(v) != 0) != ble_enabled()) {
+        ble_set_enabled(atoi(v) != 0);
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, "{\"ok\":true,\"reboot\":true}");
+        reboot_later(1000);
+        return ESP_OK;
+    }
+    return send_ok(req);
+}
+
+// POST /api/ble/mute?id=<приложение>&m=0|1 — не показывать уведомления этого приложения
+static esp_err_t h_ble_mute(httpd_req_t *req)
+{
+    char id[64], v[4];
+    if (!get_param(req, "id", id, sizeof(id))) return send_err(req, "400 Bad Request", "no id");
+    ble_app_mute(id, get_param(req, "m", v, sizeof(v)) && atoi(v) != 0);
+    return send_ok(req);
+}
+
+// POST /api/ble/forget — забыть iPhone (сопряжение заново)
+static esp_err_t h_ble_forget(httpd_req_t *req)
+{
+    ble_forget();
+    return send_ok(req);
+}
+
 // POST /api/sound?n=0..5 — проиграть сигнал на кубике (послушать); n=-1 — замолчать
 static esp_err_t h_sound(httpd_req_t *req)
 {
@@ -950,7 +1014,7 @@ esp_err_t web_server_start(void)
 {
     s_recent_lock = xSemaphoreCreateMutex();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 32;
+    cfg.max_uri_handlers = 40;
     cfg.stack_size = 10240;
     cfg.max_open_sockets = 10;
     cfg.lru_purge_enable = true;
@@ -979,6 +1043,9 @@ esp_err_t web_server_start(void)
         { .uri = "/api/screen",      .method = HTTP_POST, .handler = h_screen },
         { .uri = "/api/alarm",       .method = HTTP_POST, .handler = h_alarm },
         { .uri = "/api/sound",       .method = HTTP_POST, .handler = h_sound },
+        { .uri = "/api/ble",         .method = HTTP_POST, .handler = h_ble },
+        { .uri = "/api/ble/mute",    .method = HTTP_POST, .handler = h_ble_mute },
+        { .uri = "/api/ble/forget",  .method = HTTP_POST, .handler = h_ble_forget },
         { .uri = "/api/clip",        .method = HTTP_GET,  .handler = g_clip_get },
         { .uri = "/api/clip",        .method = HTTP_POST, .handler = g_clip_set },
         { .uri = "/api/time",        .method = HTTP_POST, .handler = h_time },
