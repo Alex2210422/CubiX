@@ -50,7 +50,7 @@ static SemaphoreHandle_t s_mx;
 #define UNLOCK() xSemaphoreGive(s_mx)
 
 static bool s_en = false;          // по умолчанию выключен (опыт: с ним не хватало памяти Wi-Fi)
-static ble_cfg_t s_cfg = { .nmode = 1, .nsnd = true, .pstyle = 0 };
+static ble_cfg_t s_cfg = { .nmode = 1, .nsnd = true, .pstyle = 0, .pauto = true };
 static uint8_t s_own_addr_type;
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 static bool s_enc;
@@ -92,6 +92,7 @@ static void cfg_save(void)
     nvs_set_u8(h, "nsnd", s_cfg.nsnd);
     nvs_set_u8(h, "pstyle", s_cfg.pstyle);
     nvs_set_u8(h, "nsound", s_cfg.nsound);
+    nvs_set_u8(h, "pauto", s_cfg.pauto);
     nvs_set_blob(h, "apps", s_apps, sizeof(app_ent_t) * s_apps_n);
     nvs_commit(h);
     nvs_close(h);
@@ -107,6 +108,7 @@ static void cfg_load(void)
     if (nvs_get_u8(h, "nsnd", &v) == ESP_OK) s_cfg.nsnd = v;
     if (nvs_get_u8(h, "pstyle", &v) == ESP_OK && v < 3) s_cfg.pstyle = v;
     if (nvs_get_u8(h, "nsound", &v) == ESP_OK && v < 5) s_cfg.nsound = v;
+    if (nvs_get_u8(h, "pauto", &v) == ESP_OK) s_cfg.pauto = v != 0;
     size_t len = sizeof(s_apps);
     if (nvs_get_blob(h, "apps", s_apps, &len) == ESP_OK) {
         s_apps_n = len / sizeof(app_ent_t);
@@ -130,6 +132,8 @@ void ble_cfg_set(const ble_cfg_t *c)
     if (c->nmode < 2) s_cfg.nmode = c->nmode;
     s_cfg.nsnd = c->nsnd;
     if (c->pstyle < 3) s_cfg.pstyle = c->pstyle;
+    if (c->nsound < 5) s_cfg.nsound = c->nsound;     // выбор звука уведомления теперь сохраняется
+    s_cfg.pauto = c->pauto;
     cfg_save();
     UNLOCK();
 }

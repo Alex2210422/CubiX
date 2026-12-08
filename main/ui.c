@@ -32,7 +32,6 @@ LV_FONT_DECLARE(font_clk_flip_s);   // Inter 700, 52 px — перекидные
 LV_FONT_DECLARE(font_clk_64);       // Inter 200, 64 px — время трека в плеере «Кольцо»
 LV_FONT_DECLARE(font_clk_saver);    // Inter 300, 92 px — часы, когда экран погас (цифры, «:», «-»)
 LV_FONT_DECLARE(font_sym_26);       // значки приложений в списке уведомлений
-LV_FONT_DECLARE(font_batt_38);      // батарея на часах (Montserrat 38 + значки батареи)
 LV_FONT_DECLARE(font_sym_18);       // значки приложений, маленькие: ряд пропущенных уведомлений
 LV_FONT_DECLARE(font_sym_56);       // значки (Font Awesome): приложения и кнопки плеера
 LV_FONT_DECLARE(font_sym_100);      // крупные значки приложений
@@ -84,6 +83,7 @@ static const uint32_t ACC_L[10] = { 0xFF3B30, 0xFF9500, 0xFFCC00, 0x34C759, 0x00
 #define SHADE_AUTOCLOSE_MS (8 * 1000)
 #define NTF_SHOW_MS (5 * 1000)
 #define PLAYER_AUTOCLOSE_MS (120 * 1000)
+#define PLAYER_AUTOCLOSE_AUTO_MS (60 * 1000)
 #define QR_AUTOCLOSE_MS (30 * 1000)
 #define FR_SHOW_MS (3500)                  // «Файл получен»
 #define CAL_AUTOCLOSE_MS (15 * 1000)
@@ -228,10 +228,10 @@ static lv_obj_t *l_wifi, *l_batt, *l_hint, *s_usb_btn, *l_usb_btn;
 static lv_obj_t *s_qr_layer, *s_qr, *l_qr_time, *l_qr_ip, *l_qr_caption;
 static lv_obj_t *s_ota_layer, *l_ota, *s_ota_bar;
 static lv_obj_t *s_cal;                  // календарь (создаётся только пока открыт)
-static lv_obj_t *s_shade, *s_shade_sw, *l_shade_snd;  // шторка: яркость, громкость музыки, «Sound off»
-static lv_obj_t *s_shade_vol;            // шторка: громкость музыки iPhone (только с AMS)
+static lv_obj_t *s_shade, *s_shade_sw, *l_shade_snd;  // шторка: яркость и «Sound off»
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
+static lv_obj_t *s_batt, *l_bolt;        // кольцо батареи сверху по центру и молния в разрыве кольца
 static lv_obj_t *l_newf;                 // значок новых файлов на часах
 static lv_obj_t *s_wsig, *s_wsig_arc[3];  // уровень Wi-Fi: 3 дуги и точка
 static int s_wlvl = -1;
@@ -243,6 +243,7 @@ static char s_nt_app[48];                // приложение уведомл�
 static lv_obj_t *s_nt;                   // уведомление на весь экран
 static uint32_t s_nt_ms;
 static lv_obj_t *s_pl;                   // экран плеера
+static bool s_pl_auto;                   // плеер открылся сам (пошла музыка) — сам и закроется через минуту паузы
 static int s_pl_style = -1;
 static struct {
     lv_obj_t *body, *msg, *app, *clock, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind, *volsl;
@@ -391,7 +392,7 @@ static void face0_build(lv_obj_t *p)
 
     F0.month = mk_label(p, &font_cube_28, C_IOS_RED);
     lv_obj_set_style_text_letter_space(F0.month, 3, 0);
-    lv_obj_align(F0.month, LV_ALIGN_TOP_MID, 0, 116);
+    lv_obj_align(F0.month, LV_ALIGN_TOP_MID, 0, 130);
     // цифры (высота 98 px от верха строки) — точно по центру экрана, на уровне рисок «3» и «9»
     lv_obj_t *row = mk_digits(p, &F0.dg, &font_clk_thin, 82, 36, 104, C_TEXT, C_TEXT);
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 240 - 49);
@@ -556,7 +557,7 @@ static void face2_build(lv_obj_t *p)
 {
     memset(&F2, 0, sizeof(F2));
     F2.date = mk_label(p, &font_cube_28, C_GREY);
-    lv_obj_align(F2.date, LV_ALIGN_TOP_MID, 0, 106);
+    lv_obj_align(F2.date, LV_ALIGN_TOP_MID, 0, 130);
     // 4 карточки 96×150 + двоеточие 22 + зазоры 10 = 446 px, по центру экрана
     int x0 = (480 - 446) / 2, y = 240 - 75;
     for (int i = 0; i < 4; i++) {
@@ -1185,6 +1186,7 @@ static void pl_close(void)
     if (!s_pl) return;
     lv_obj_delete(s_pl);
     s_pl = NULL;
+    s_pl_auto = false;
     memset(&P, 0, sizeof(P));
 }
 
@@ -1222,7 +1224,9 @@ static void pl_volsl(lv_obj_t *b, int x, int y, int h)
 
 static void pl_open(void)
 {
+    bool au = s_pl_auto;                  // перерисовка (тема, вид) — плеер остаётся «сам открытым»
     pl_close();
+    s_pl_auto = au;
     ble_cfg_t cfg;
     ble_cfg_get(&cfg);
     s_pl_style = cfg.pstyle;
@@ -1442,27 +1446,11 @@ static void shade_close(void)
 {
     if (!s_shade) return;
     lv_obj_delete(s_shade);
-    s_shade = NULL; s_shade_sw = NULL; l_shade_snd = NULL; s_shade_vol = NULL;
+    s_shade = NULL; s_shade_sw = NULL; l_shade_snd = NULL;
 }
 
 // Громкость iPhone: точно выставить нельзя, поэтому на отпускание шлём нужное число шагов «громче/тише»
 static int vol_steps(float v) { return v < 0 ? 8 : (int)(v * 16 + 0.5f); }
-
-static void shade_vol_cb(lv_event_t *e)
-{
-    ble_music_t m;
-    ble_music_get(&m);
-    if (!m.connected || !m.ams) return;
-    ble_music_vol_steps(lv_slider_get_value(s_shade_vol) - vol_steps(m.volume));
-}
-
-static void shade_fill_vol(void)              // iPhone сам поменял громкость — двигаем ползунок
-{
-    if (!s_shade_vol || lv_obj_has_state(s_shade_vol, LV_STATE_PRESSED)) return;
-    ble_music_t m;
-    ble_music_get(&m);
-    if (m.volume >= 0) lv_slider_set_value(s_shade_vol, vol_steps(m.volume), LV_ANIM_OFF);
-}
 
 static lv_obj_t *shade_slider(int y, int min, int max, int val)
 {
@@ -1526,19 +1514,7 @@ static void shade_open(void)
     lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_RELEASED, NULL);
 
-    // громкость музыки — только когда iPhone подключён и отдал сервис музыки
-    ble_music_t mu;
-    ble_music_get(&mu);
-    int dy = 0;
-    if (mu.connected && mu.ams) {
-        dy = 84;
-        lv_obj_set_height(s_shade, 210 + dy);
-        lv_obj_t *vt = mk_label(s_shade, &font_cube_20, C_GREY);
-        lv_label_set_text(vt, LV_SYMBOL_AUDIO "  Music volume");
-        lv_obj_align(vt, LV_ALIGN_TOP_LEFT, 32, 110);
-        s_shade_vol = shade_slider(154, 0, 16, vol_steps(mu.volume));
-        lv_obj_add_event_cb(s_shade_vol, shade_vol_cb, LV_EVENT_RELEASED, NULL);
-    }
+    const int dy = 0;
 
     lv_obj_t *line = mk_box(s_shade);
     lv_obj_set_size(line, 376, 1);
@@ -1840,9 +1816,67 @@ static void gesture_cb(lv_event_t *e)
         shade_open();                                                                    // вниз — шторка
     } else if (dir == LV_DIR_LEFT) {
         pl_open();                                                                       // влево — плеер
+        s_pl_auto = false;
     } else if (dir == LV_DIR_TOP) {
         nl_open();                                                                       // вверх — уведомления
     }
+}
+
+// Батарея — кольцо как на Apple Watch: серое, заполнено по заряду, число внутри.
+// Заряжается — серая молния в разрыве сверху; меньше 15 % без зарядки — кольцо красное.
+#define BATT_D   54
+#define BATT_GAP 22                     // половина разрыва под молнию, градусы
+static void batt_build(lv_obj_t *p)
+{
+    s_batt = lv_arc_create(p);
+    lv_obj_remove_style_all(s_batt);
+    lv_obj_set_size(s_batt, BATT_D, BATT_D);
+    lv_obj_align(s_batt, LV_ALIGN_TOP_MID, 0, 38);
+    lv_obj_remove_flag(s_batt, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(s_batt, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_arc_set_rotation(s_batt, 270);                   // 0° — сверху
+    lv_arc_set_bg_angles(s_batt, 0, 360);
+    lv_arc_set_range(s_batt, 0, 100);
+    lv_arc_set_value(s_batt, 0);
+    lv_obj_set_style_arc_width(s_batt, 5, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(s_batt, 5, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(s_batt, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(s_batt, true, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(s_batt, C_LINE, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(s_batt, C_MUTED, LV_PART_INDICATOR);
+    l_batt = mk_label(s_batt, &font_cube_20, C_MUTED);
+    lv_obj_set_style_text_letter_space(l_batt, -1, 0);   // «100» помещается внутри
+    lv_obj_center(l_batt);
+    l_bolt = mk_label(s_batt, &lv_font_montserrat_14, C_MUTED);
+    lv_label_set_text(l_bolt, LV_SYMBOL_CHARGE);
+    lv_obj_align(l_bolt, LV_ALIGN_TOP_MID, 0, -6);       // на линии кольца, в разрыве
+    lv_obj_add_flag(l_bolt, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_batt, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void batt_update(const app_state_t *st)
+{
+    if (!st->pmu_ok) { lv_obj_add_flag(s_batt, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(s_batt, LV_OBJ_FLAG_HIDDEN);
+    char buf[8];
+    bool chg = st->batt_present && st->charging;
+    int pct = st->batt_percent < 0 ? 0 : st->batt_percent > 100 ? 100 : st->batt_percent;
+    int g = chg ? BATT_GAP : 0;
+    if (lv_arc_get_bg_angle_start(s_batt) != g) lv_arc_set_bg_angles(s_batt, g, 360 - g);
+    if (chg) lv_obj_remove_flag(l_bolt, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(l_bolt, LV_OBJ_FLAG_HIDDEN);
+    if (!st->batt_present) {                             // без батареи — только USB внутри пустого кольца
+        lv_arc_set_value(s_batt, 0);
+        snprintf(buf, sizeof(buf), "%s", LV_SYMBOL_USB);
+    } else {
+        lv_arc_set_value(s_batt, pct);
+        snprintf(buf, sizeof(buf), "%d", pct);
+    }
+    if (strcmp(lv_label_get_text(l_batt), buf) != 0) lv_label_set_text(l_batt, buf);
+    bool low = st->batt_present && !chg && pct < 15;
+    lv_obj_set_style_arc_color(s_batt, low ? C_RED : C_MUTED, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(s_batt, C_LINE, LV_PART_MAIN);
+    lv_obj_set_style_text_color(l_bolt, C_MUTED, 0);
 }
 
 void ui_init(void)
@@ -1861,21 +1895,20 @@ void ui_init(void)
     s_main = mk_box(s_scr);
     lv_obj_set_size(s_main, 480, 480);
 
-    // Верхняя строка: Wi-Fi слева, батарея справа (внутри рамки из рисок)
+    // Верхняя строка: Wi-Fi слева, кольцо батареи по центру («12 часов»), будильник справа
     l_wifi = mk_label(s_main, &font_cube_20, C_MUTED);
     lv_obj_align(l_wifi, LV_ALIGN_TOP_LEFT, 42, 40);
     lv_obj_set_width(l_wifi, 180);
     lv_label_set_long_mode(l_wifi, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(l_wifi, LV_TEXT_ALIGN_LEFT, 0);
-    l_batt = mk_label(s_main, &font_batt_38, C_MUTED);       // батарея — крупно (в 2 раза больше)
-    lv_obj_align(l_batt, LV_ALIGN_TOP_RIGHT, -40, 30);
-    l_bell = mk_label(s_main, &font_cube_20, C_MUTED);       // ближайший будильник
-    lv_obj_align(l_bell, LV_ALIGN_TOP_MID, 0, 40);
-    l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от батареи
+    batt_build(s_main);
+    l_bell = mk_label(s_main, &font_cube_20, C_MUTED);       // ближайший будильник и «без звука» — справа
+    lv_obj_align(l_bell, LV_ALIGN_TOP_RIGHT, -40, 40);
+    l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от будильника
     wsig_build(s_main);                                        // уровень Wi-Fi вместо значка, когда подключены
-    s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под верхней строкой
+    s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под кольцом
     lv_obj_set_size(s_miss_row, 440, 32);
-    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 80);
+    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 96);
     lv_obj_set_flex_flow(s_miss_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s_miss_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_miss_row, 6, 0);
@@ -1944,15 +1977,6 @@ void ui_init(void)
     lv_timer_create(blink_timer_cb, 100, NULL);
     set_brightness(bright_normal());
     ui_update();
-}
-
-static const char *batt_symbol(int pct)
-{
-    if (pct >= 90) return LV_SYMBOL_BATTERY_FULL;
-    if (pct >= 65) return LV_SYMBOL_BATTERY_3;
-    if (pct >= 40) return LV_SYMBOL_BATTERY_2;
-    if (pct >= 15) return LV_SYMBOL_BATTERY_1;
-    return LV_SYMBOL_BATTERY_EMPTY;
 }
 
 static void fill_qr(const app_state_t *st)
@@ -2073,18 +2097,7 @@ void ui_update(void)
     wsig_set(st.mode != NET_CONNECTED ? 0 : st.rssi >= -60 ? 3 : st.rssi >= -70 ? 2 : 1);
     if (s_miss_dirty) missed_draw();
 
-    // Батарея
-    if (!st.pmu_ok) {
-        lv_label_set_text(l_batt, "");
-    } else if (!st.batt_present) {
-        lv_label_set_text(l_batt, LV_SYMBOL_USB);
-    } else {
-        // крупно: значок + процент; заряжается — зелёным (как на iPhone), мало — красным
-        snprintf(buf, sizeof(buf), "%s %d%%", batt_symbol(st.batt_percent), st.batt_percent < 0 ? 0 : st.batt_percent);
-        lv_label_set_text(l_batt, buf);
-        lv_obj_set_style_text_color(l_batt, st.charging ? lv_color_hex(0x30D158)
-                                    : st.batt_percent < 15 ? C_RED : C_MUTED, 0);
-    }
+    batt_update(&st);                                  // кольцо батареи
 
     // Часы
     struct tm tm;
@@ -2147,6 +2160,17 @@ void ui_update(void)
     if (s_face_built == 0) face0_env_visible(false, !usb_btn);
 
     // Новые файлы: значок с числом слева от батареи (пропадает, когда открыли список файлов на странице)
+    // Будильник: значок с ближайшим временем, экран звонка; перед ним — перечёркнутый динамик, если «Sound off»
+    {
+        char t[8];
+        const char *mu = audio_muted() ? LV_SYMBOL_MUTE : "";
+        const char *sp = audio_muted() ? "     " : "";
+        if (alarm_snoozed()) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " snooze", mu, sp);
+        else if (alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " %s", mu, sp, t);
+        else snprintf(buf, sizeof(buf), "%s", mu);
+        if (strcmp(lv_label_get_text(l_bell), buf) != 0) lv_label_set_text(l_bell, buf);
+    }
+    // Новые файлы — слева от будильника (или в правом углу, если будильника нет)
     {
         int nf;
         portENTER_CRITICAL(&s_fr_mux);
@@ -2158,21 +2182,12 @@ void ui_update(void)
         static char last_b[40];
         bool chg = strcmp(lv_label_get_text(l_newf), buf) != 0;
         if (chg) lv_label_set_text(l_newf, buf);
-        if (nf && (chg || strcmp(last_b, lv_label_get_text(l_batt)) != 0)) {   // батарея сменила ширину
-            strlcpy(last_b, lv_label_get_text(l_batt), sizeof(last_b));
-            lv_obj_align_to(l_newf, l_batt, LV_ALIGN_OUT_LEFT_MID, -16, 0);
+        if (nf && (chg || strcmp(last_b, lv_label_get_text(l_bell)) != 0)) {   // будильник сменил ширину
+            strlcpy(last_b, lv_label_get_text(l_bell), sizeof(last_b));
+            lv_obj_update_layout(l_bell);
+            if (last_b[0]) lv_obj_align_to(l_newf, l_bell, LV_ALIGN_OUT_LEFT_MID, -16, 0);
+            else lv_obj_align(l_newf, LV_ALIGN_TOP_RIGHT, -40, 40);
         }
-    }
-
-    // Будильник: значок с ближайшим временем, экран звонка; перед ним — перечёркнутый динамик, если «Sound off»
-    {
-        char t[8];
-        const char *mu = audio_muted() ? LV_SYMBOL_MUTE : "";
-        const char *sp = audio_muted() ? "     " : "";
-        if (alarm_snoozed()) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " snooze", mu, sp);
-        else if (alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " %s", mu, sp, t);
-        else snprintf(buf, sizeof(buf), "%s", mu);
-        if (strcmp(lv_label_get_text(l_bell), buf) != 0) lv_label_set_text(l_bell, buf);
     }
     bool ringing = alarm_ringing();
     // «Файл получен» — ~3 с, тихий звук (ночью без звука); пачка файлов — «N files»
@@ -2257,9 +2272,35 @@ void ui_update(void)
     uint32_t idle_ms = lv_display_get_inactive_time(NULL);
     if (s_cal && idle_ms > CAL_AUTOCLOSE_MS) cal_close();
     if (s_shade && idle_ms > SHADE_AUTOCLOSE_MS) shade_close();
-    if (s_pl && idle_ms > PLAYER_AUTOCLOSE_MS) pl_close();
+    // Плеер сам открывается, когда на iPhone пошла музыка (если ничего другого не открыто),
+    // пока играет — не закрывается; после паузы: сам открытый — через минуту, открытый рукой — через 2 мин без касаний
+    {
+        static bool was_play, pend;
+        static uint32_t stop_ms;                                   // когда музыка встала (0 — ещё не играла)
+        ble_music_t mu;
+        ble_music_get(&mu);
+        bool playing = mu.connected && mu.ams && mu.state == 1;
+        if (playing && !was_play && (stop_ms == 0 || now - stop_ms > 3000)) pend = true;   // короткие паузы между треками не в счёт
+        if (!playing && was_play) stop_ms = now ? now : 1;
+        was_play = playing;
+        if (!playing || s_pl) pend = false;
+        if (pend) {
+            ble_cfg_t cfg;
+            ble_cfg_get(&cfg);
+            if (!cfg.pauto) pend = false;
+            else if (!s_cal && !s_shade && !s_nl && !s_qr_open && !s_nt && !s_fr && !ringing && !st.ota_running) {
+                pl_open();
+                s_pl_auto = true;
+                pend = false;
+            }
+        }
+        if (s_pl && !playing) {
+            bool paused_long = stop_ms == 0 || now - stop_ms > PLAYER_AUTOCLOSE_AUTO_MS;
+            if (s_pl_auto ? (paused_long && idle_ms > PLAYER_AUTOCLOSE_AUTO_MS) : idle_ms > PLAYER_AUTOCLOSE_MS) pl_close();
+        }
+    }
     if (s_nl && idle_ms > NL_AUTOCLOSE_MS) nl_close();
-    if (s_shade) { shade_fill_sound(); shade_fill_vol(); }
+    if (s_shade) shade_fill_sound();
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются
     int normal = s_br_day;

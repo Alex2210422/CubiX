@@ -347,6 +347,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddBoolToObject(bo, "nsnd", bc.nsnd);
         cJSON_AddNumberToObject(bo, "pstyle", bc.pstyle);
         cJSON_AddNumberToObject(bo, "nsound", bc.nsound);
+        cJSON_AddBoolToObject(bo, "pauto", bc.pauto);
         cJSON_AddNumberToObject(bo, "nvol", audio_ntf_volume());
         static char ids[16][48];
         bool muted[16];
@@ -945,7 +946,7 @@ static esp_err_t h_alarm(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/ble?en=0|1&nmode=0|1&nsnd=0|1&pstyle=0|1|2&nsound=0..4 — Bluetooth, уведомления, вид плеера.
+// POST /api/ble?en=0|1&nmode=0|1&nsnd=0|1&pstyle=0|1|2&nsound=0..4&pauto=0|1 — Bluetooth, уведомления, вид плеера.
 // Включение/выключение Bluetooth — с перезагрузкой кубика.
 static esp_err_t h_ble(httpd_req_t *req)
 {
@@ -954,6 +955,7 @@ static esp_err_t h_ble(httpd_req_t *req)
     ble_cfg_get(&c);
     if (get_param(req, "nmode", v, sizeof(v))) c.nmode = atoi(v) ? 1 : 0;
     if (get_param(req, "nsnd", v, sizeof(v))) c.nsnd = atoi(v) != 0;
+    if (get_param(req, "pauto", v, sizeof(v))) c.pauto = atoi(v) != 0;
     if (get_param(req, "pstyle", v, sizeof(v))) { int ps = atoi(v); c.pstyle = ps >= 0 && ps <= 2 ? ps : 0; }
     if (get_param(req, "nsound", v, sizeof(v)) && atoi(v) >= 0 && atoi(v) < AUDIO_NTF_COUNT) c.nsound = atoi(v);
     if (get_param(req, "nvol", v, sizeof(v))) audio_set_ntf_volume(atoi(v));
