@@ -105,7 +105,7 @@ static void cfg_load(void)
     if (nvs_get_u8(h, "on", &v) == ESP_OK) s_en = v;
     if (nvs_get_u8(h, "nmode", &v) == ESP_OK && v < 2) s_cfg.nmode = v;
     if (nvs_get_u8(h, "nsnd", &v) == ESP_OK) s_cfg.nsnd = v;
-    if (nvs_get_u8(h, "pstyle", &v) == ESP_OK && v < 2) s_cfg.pstyle = v;
+    if (nvs_get_u8(h, "pstyle", &v) == ESP_OK && v < 3) s_cfg.pstyle = v;
     if (nvs_get_u8(h, "nsound", &v) == ESP_OK && v < 5) s_cfg.nsound = v;
     size_t len = sizeof(s_apps);
     if (nvs_get_blob(h, "apps", s_apps, &len) == ESP_OK) {
@@ -129,7 +129,7 @@ void ble_cfg_set(const ble_cfg_t *c)
     LOCK();
     if (c->nmode < 2) s_cfg.nmode = c->nmode;
     s_cfg.nsnd = c->nsnd;
-    if (c->pstyle < 2) s_cfg.pstyle = c->pstyle;
+    if (c->pstyle < 3) s_cfg.pstyle = c->pstyle;
     cfg_save();
     UNLOCK();
 }

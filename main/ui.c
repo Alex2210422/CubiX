@@ -30,6 +30,7 @@ LV_FONT_DECLARE(font_clk_flip);     // Inter 700, 112 px — перекидны�
 LV_FONT_DECLARE(font_clk_flip_s);   // Inter 700, 52 px — перекидные секунды и двоеточие
 LV_FONT_DECLARE(font_clk_64);       // Inter 200, 64 px — время трека в плеере «Кольцо»
 LV_FONT_DECLARE(font_clk_saver);    // Inter 300, 92 px — часы, когда экран погас (цифры, «:», «-»)
+LV_FONT_DECLARE(font_sym_18);       // значки приложений, маленькие: ряд пропущенных уведомлений
 LV_FONT_DECLARE(font_sym_56);       // значки (Font Awesome): приложения и кнопки плеера
 LV_FONT_DECLARE(font_sym_100);      // крупные значки приложений
 LV_FONT_DECLARE(font_cube_44);
@@ -215,12 +216,19 @@ static lv_obj_t *s_shade_vol;            // шторка: громкость м�
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
 static lv_obj_t *l_newf;                 // значок новых файлов на часах
+static lv_obj_t *s_wsig, *s_wsig_arc[3];  // уровень Wi-Fi: 3 дуги и точка
+static int s_wlvl = -1;
+static lv_obj_t *s_miss_row;             // пропущенные уведомления: значки приложений с числом
+static struct { char app[48]; int n; } s_miss[4];
+static int s_miss_cnt, s_miss_other;
+static bool s_miss_dirty = true;
+static char s_nt_app[48];                // приложение уведомления, которое сейчас на экране
 static lv_obj_t *s_nt;                   // уведомление на весь экран
 static uint32_t s_nt_ms;
 static lv_obj_t *s_pl;                   // экран плеера
 static int s_pl_style = -1;
 static struct {
-    lv_obj_t *body, *msg, *app, *clock, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind;
+    lv_obj_t *body, *msg, *app, *clock, *date, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind;
 } P;
 static bool s_qr_open = false;
 static uint32_t s_qr_opened_ms = 0;
@@ -743,6 +751,124 @@ static void app_info(const char *id, const char **sym, lv_color_t *col, char *na
     snprintf(name, nlen, "%s", dot ? dot + 1 : id);
 }
 
+// ---------------------------------------------------------------- пропущенные уведомления
+// Каждое уведомление считается, пока не откроешь список (свайп вверх). Касание по уведомлению
+// на весь экран — значит, увидел: его не считаем.
+static void missed_add(const char *app)
+{
+    for (int i = 0; i < s_miss_cnt; i++) {
+        if (!strcmp(s_miss[i].app, app)) { s_miss[i].n++; s_miss_dirty = true; return; }
+    }
+    if (s_miss_cnt < 4) {
+        strlcpy(s_miss[s_miss_cnt].app, app, sizeof(s_miss[0].app));
+        s_miss[s_miss_cnt++].n = 1;
+    } else {
+        s_miss_other++;
+    }
+    s_miss_dirty = true;
+}
+
+static void missed_sub(const char *app)
+{
+    for (int i = 0; i < s_miss_cnt; i++) {
+        if (strcmp(s_miss[i].app, app)) continue;
+        if (--s_miss[i].n <= 0) {
+            memmove(&s_miss[i], &s_miss[i + 1], sizeof(s_miss[0]) * (s_miss_cnt - i - 1));
+            s_miss_cnt--;
+        }
+        s_miss_dirty = true;
+        return;
+    }
+}
+
+static void missed_clear(void)
+{
+    if (!s_miss_cnt && !s_miss_other) return;
+    s_miss_cnt = 0;
+    s_miss_other = 0;
+    s_miss_dirty = true;
+}
+
+static void app_info(const char *id, const char **sym, lv_color_t *col, char *name, int nlen);
+
+// Ряд под верхней строкой: кружок цвета приложения с белым значком и число
+static void missed_draw(void)
+{
+    s_miss_dirty = false;
+    if (!s_miss_row) return;
+    lv_obj_clean(s_miss_row);
+    for (int i = 0; i < s_miss_cnt; i++) {
+        const char *sym; lv_color_t col; char name[24];
+        app_info(s_miss[i].app, &sym, &col, name, sizeof(name));
+        lv_obj_t *c = mk_box(s_miss_row);
+        lv_obj_set_size(c, 30, 30);
+        lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(c, col, 0);
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_t *ic = mk_label(c, &font_sym_18, lv_color_white());
+        lv_label_set_text(ic, sym);
+        lv_obj_center(ic);
+        lv_obj_t *n = mk_label(s_miss_row, &font_cube_20, C_MUTED);
+        lv_label_set_text_fmt(n, "%d", s_miss[i].n);
+        lv_obj_set_style_pad_right(n, 10, 0);
+    }
+    if (s_miss_other) {
+        lv_obj_t *n = mk_label(s_miss_row, &font_cube_20, C_MUTED);
+        lv_label_set_text_fmt(n, "+%d", s_miss_other);
+    }
+    if (s_miss_cnt || s_miss_other) lv_obj_remove_flag(s_miss_row, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_miss_row, LV_OBJ_FLAG_HIDDEN);
+}
+
+// ---------------------------------------------------------------- уровень Wi-Fi: значок из 3 дуг
+static lv_obj_t *wsig_arc(lv_obj_t *p, int r)
+{
+    lv_obj_t *a = lv_arc_create(p);
+    lv_obj_set_size(a, 2 * r, 2 * r);
+    lv_obj_set_pos(a, 18 - r, 22 - r);                  // общий центр (18, 22) — внизу значка
+    lv_arc_set_bg_angles(a, 225, 315);                  // верхняя четверть, «веер» вверх
+    lv_arc_set_range(a, 0, 1);
+    lv_arc_set_value(a, 0);
+    lv_obj_remove_style(a, NULL, LV_PART_KNOB);
+    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_opa(a, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(a, 0, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(a, 3, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(a, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_INDICATOR);
+    return a;
+}
+
+static void wsig_build(lv_obj_t *p)
+{
+    s_wsig = mk_box(p);
+    lv_obj_set_size(s_wsig, 36, 24);
+    lv_obj_align(s_wsig, LV_ALIGN_TOP_LEFT, 40, 40);
+    lv_obj_t *dot = mk_box(s_wsig);
+    lv_obj_set_size(dot, 5, 5);
+    lv_obj_set_pos(dot, 16, 18);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(dot, C_MUTED, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    s_wsig_arc[0] = wsig_arc(s_wsig, 8);
+    s_wsig_arc[1] = wsig_arc(s_wsig, 13);
+    s_wsig_arc[2] = wsig_arc(s_wsig, 18);
+    lv_obj_add_flag(s_wsig, LV_OBJ_FLAG_HIDDEN);
+    s_wlvl = -1;
+}
+
+// 3 — отлично/хорошо (от -60 dBm), 2 — средне (от -70), 1 — слабо; 0 — значок не нужен
+static void wsig_set(int lvl)
+{
+    if (!s_wsig || lvl == s_wlvl) return;
+    s_wlvl = lvl;
+    if (!lvl) { lv_obj_add_flag(s_wsig, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(s_wsig, LV_OBJ_FLAG_HIDDEN);
+    for (int i = 0; i < 3; i++)
+        lv_obj_set_style_arc_color(s_wsig_arc[i], i < lvl ? C_MUTED : C_LINE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(lv_obj_get_child(s_wsig, 0), C_MUTED, 0);
+}
+
 // ---------------------------------------------------------------- уведомление на весь экран
 static void nt_close(void)
 {
@@ -751,7 +877,8 @@ static void nt_close(void)
     s_nt = NULL;
 }
 
-static void nt_tap_cb(lv_event_t *e) { nt_close(); s_back = 0; }
+static void missed_sub(const char *app);
+static void nt_tap_cb(lv_event_t *e) { missed_sub(s_nt_app); nt_close(); s_back = 0; }
 
 // ---------------------------------------------------------------- экран до/после уведомления
 // Уведомление или «Файл получен» будят экран (и ночью, только тусклее). Если до этого экран спал
@@ -778,6 +905,7 @@ static void overlay_done(void)               // окно закрылось са
 static void nt_show(const ble_ntf_t *n, int mode)
 {
     nt_close();
+    strlcpy(s_nt_app, n->app, sizeof(s_nt_app));
     const char *sym; lv_color_t col; char name[24];
     app_info(n->app, &sym, &col, name, sizeof(name));
     s_nt = lv_obj_create(s_scr);
@@ -1054,6 +1182,40 @@ static void pl_open(void)
         pl_btn(b, 112, 414, 120, 110, SYM_PREV, 4, false);
         P.play = pl_btn(b, 240, 414, 120, 110, SYM_PAUSE, 2, true);
         pl_btn(b, 368, 414, 120, 110, SYM_NEXT, 3, false);
+    } else if (s_pl_style == 2) {                        // «Часы»: крупное время сверху, плеер на карточке
+        // часы и дата — прямо на экране плеера: видны, даже когда музыка не играет
+        P.clock = mk_label(s_pl, &font_clk_saver, C_TEXT);
+        lv_obj_align(P.clock, LV_ALIGN_TOP_MID, 0, 34);
+        P.date = mk_label(s_pl, &font_cube_20, C_GREY);
+        lv_obj_align(P.date, LV_ALIGN_TOP_MID, 0, 150);
+        lv_obj_align(P.msg, LV_ALIGN_CENTER, 0, 90);
+        lv_obj_t *card = mk_box(b);
+        lv_obj_set_size(card, 428, 252);
+        lv_obj_set_pos(card, 26, 202);
+        lv_obj_set_style_radius(card, 24, 0);
+        lv_obj_set_style_bg_color(card, C_CARD, 0);
+        lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+        P.title = mk_label(b, &font_cube_28, C_TEXT);
+        lv_obj_set_width(P.title, 380);
+        lv_label_set_long_mode(P.title, LV_LABEL_LONG_DOT);
+        lv_obj_align(P.title, LV_ALIGN_TOP_MID, 0, 224);
+        P.artist = mk_label(b, &font_cube_20, C_GREY);
+        lv_obj_set_width(P.artist, 360);
+        lv_label_set_long_mode(P.artist, LV_LABEL_LONG_DOT);
+        lv_obj_align(P.artist, LV_ALIGN_TOP_MID, 0, 264);
+        P.bar = lv_bar_create(b);
+        lv_obj_set_size(P.bar, 352, 6);
+        lv_obj_set_pos(P.bar, 64, 304);
+        lv_bar_set_range(P.bar, 0, 1000);
+        lv_obj_set_style_bg_color(P.bar, C_FLAP, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(P.bar, C_IOS_RED, LV_PART_INDICATOR);
+        P.time = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_set_pos(P.time, 64, 318);
+        P.left = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_align(P.left, LV_ALIGN_TOP_RIGHT, -64, 318);
+        pl_btn(b, 132, 398, 120, 96, SYM_PREV, 4, false);
+        P.play = pl_btn(b, 240, 398, 110, 96, SYM_PAUSE, 2, true);
+        pl_btn(b, 348, 398, 120, 96, SYM_NEXT, 3, false);
     } else {                                             // «Карточка»
         P.clock = mk_label(b, &font_cube_20, C_MUTED);
         lv_obj_set_pos(P.clock, 44, 30);
@@ -1133,9 +1295,15 @@ static void pl_update(const struct tm *tm, bool time_ok)
         lv_obj_remove_flag(P.body, LV_OBJ_FLAG_HIDDEN);
     }
     if (time_ok) { snprintf(buf, sizeof(buf), "%02d:%02d", tm->tm_hour, tm->tm_min); lv_label_set_text(P.clock, buf); }
-    if (s_pl_style == 0) snprintf(buf, sizeof(buf), LV_SYMBOL_AUDIO " %s", m.player[0] ? m.player : "Music");
-    else snprintf(buf, sizeof(buf), "%s", m.player);
-    lv_label_set_text(P.app, buf);
+    if (P.date && time_ok) {
+        snprintf(buf, sizeof(buf), "%s, %d %.3s", WDAY[tm->tm_wday], tm->tm_mday, MONTH[tm->tm_mon]);
+        lv_label_set_text(P.date, buf);
+    }
+    if (P.app) {
+        if (s_pl_style == 0) snprintf(buf, sizeof(buf), LV_SYMBOL_AUDIO " %s", m.player[0] ? m.player : "Music");
+        else snprintf(buf, sizeof(buf), "%s", m.player);
+        lv_label_set_text(P.app, buf);
+    }
     if (strcmp(lv_label_get_text(P.title), m.title) != 0) lv_label_set_text(P.title, m.title);
     if (strcmp(lv_label_get_text(P.artist), m.artist) != 0) lv_label_set_text(P.artist, m.artist);
     float el = m.elapsed + (m.state == 1 ? (app_millis() - m.stamp_ms) / 1000.0f * (m.rate > 0 ? m.rate : 1) : 0);
@@ -1409,6 +1577,7 @@ static void nl_fill(void)
 static void nl_open(void)
 {
     if (s_nl) return;
+    missed_clear();                                     // список открыт — всё увидел
     s_nl = lv_obj_create(s_scr);
     lv_obj_remove_style_all(s_nl);
     lv_obj_set_size(s_nl, 480, 480);
@@ -1579,6 +1748,14 @@ void ui_init(void)
     l_bell = mk_label(s_main, &font_cube_20, C_MUTED);       // ближайший будильник
     lv_obj_align(l_bell, LV_ALIGN_TOP_MID, 0, 40);
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от батареи
+    wsig_build(s_main);                                        // уровень Wi-Fi вместо значка, когда подключены
+    s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под верхней строкой
+    lv_obj_set_size(s_miss_row, 440, 32);
+    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 72);
+    lv_obj_set_flex_flow(s_miss_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_miss_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_miss_row, 6, 0);
+    lv_obj_add_flag(s_miss_row, LV_OBJ_FLAG_HIDDEN);
 
     l_hint = mk_label(s_main, &font_cube_20, C_MUTED);
     lv_obj_set_width(l_hint, 380);
@@ -1718,6 +1895,8 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
 static void theme_apply(bool light)
 {
     s_light = light;
+    s_miss_dirty = true;                                // ряд пропущенных и значок Wi-Fi — в новых цветах
+    s_wlvl = -1;
     lv_obj_set_style_bg_color(s_scr, C_BG, 0);
     lv_obj_set_style_text_color(l_wifi, C_MUTED, 0);
     lv_obj_set_style_text_color(l_batt, C_MUTED, 0);
@@ -1744,7 +1923,7 @@ void ui_update(void)
     // Wi-Fi: при подключении только значок (имя сети — на экране с QR)
     switch (st.mode) {
     case NET_CONNECTED:
-        lv_label_set_text(l_wifi, LV_SYMBOL_WIFI);
+        lv_label_set_text(l_wifi, "");
         lv_obj_set_style_text_color(l_wifi, C_MUTED, 0);
         break;
     case NET_CONNECTING:
@@ -1760,6 +1939,8 @@ void ui_update(void)
         lv_label_set_text(l_wifi, LV_SYMBOL_WIFI " …");
         break;
     }
+    wsig_set(st.mode != NET_CONNECTED ? 0 : st.rssi >= -60 ? 3 : st.rssi >= -70 ? 2 : 1);
+    if (s_miss_dirty) missed_draw();
 
     // Батарея
     if (!st.pmu_ok) {
@@ -1887,6 +2068,7 @@ void ui_update(void)
         if (ble_ntf_pop(&n) && !ringing && !st.ota_running) {
             ble_cfg_t cfg;
             ble_cfg_get(&cfg);
+            missed_add(n.app);
             overlay_wake();
             nt_show(&n, cfg.nmode);
             s_nt_ms = now;

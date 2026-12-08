@@ -51,7 +51,7 @@ void ble_ntf_remove(int idx);                   // убрать одно (idx к
 typedef struct {
     uint8_t nmode;               // 0 — только значок, 1 — значок + текст
     bool nsnd;                   // звук «пим»
-    uint8_t pstyle;              // 0 — «Кольцо», 1 — «Карточка»
+    uint8_t pstyle;              // 0 — «Кольцо», 1 — «Карточка», 2 — «Часы»
     uint8_t nsound;              // звук уведомления: 0 Ping, 1 Drop, 2 Chime, 3 Pop, 4 Bell
 } ble_cfg_t;
 void ble_cfg_get(ble_cfg_t *c);
