@@ -39,7 +39,7 @@ static const char *usb_state_name(usb_state_t s);
 extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[]   asm("_binary_index_html_end");
 
-#define IO_BUF_SIZE   (16 * 1024)
+#define IO_BUF_SIZE   (8 * 1024)     // внутренняя память (быстро для SD), её мало — 8 КБ хватает
 #define PATH_MAX_LEN  512
 #define RECENT_MAX    12
 #define RECENT_KEEP_DEF 30    // «Just received» по умолчанию 30 с (0 = выключено)

@@ -141,6 +141,7 @@ void app_main(void)
     ram_step("ui");
 
     ble_start();         // Bluetooth раньше USB и Wi-Fi: контроллеру нужна внутренняя память
+    ram_step("bluetooth");
 
     // Питание (AXP2101 на той же шине I2C, что и тач)
     bsp_i2c_init();
