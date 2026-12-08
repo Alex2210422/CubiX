@@ -213,8 +213,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .al.off .days, .al.off input[type=time] { opacity: .45; }
 .faces.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .faces:not(.two) .pp { zoom: .77; }
-.pp .ck { position: absolute; left: 0; right: 0; top: 7px; text-align: center; font-size: 28px; font-weight: 300; letter-spacing: -1px; line-height: 1; }
-.pp .cd { position: absolute; left: 0; right: 0; top: 39px; text-align: center; font-size: 8px; color: #a1a1a6; }
+.pp .ck { position: absolute; left: 0; right: 0; top: 11px; text-align: center; font-size: 33px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
 .pp .cc { position: absolute; left: 7px; right: 7px; top: 54px; bottom: 7px; border-radius: 9px; background: #1c1c1e; }
 .pp .cn { position: absolute; left: 0; right: 0; top: 60px; text-align: center; font-size: 9px; font-weight: 700; }
 .pp .cb { position: absolute; left: 18px; right: 18px; top: 76px; height: 2px; border-radius: 1px; background: #3a3a3c; }
@@ -957,7 +956,7 @@ function renderBle() {
   var pg = $("plGrid");
   var prev = ['<span class="ring"></span><span class="rtm">1:42</span><span class="rn">Track</span><span class="ctl">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>',
               '<span class="sq"></span><span class="ct">Track</span><span class="ca">Artist</span><span class="bar"></span><span class="ctl" style="gap:22px;font-size:13px">&#9664;&#9664;<span>&#10073;&#10073;</span>&#9654;&#9654;</span>',
-              '<span class="ck">10:42</span><span class="cd">Tue, 8 Dec</span><span class="cc"></span><span class="cn">Track</span><span class="cb"></span><span class="ctl" style="bottom:12px">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>'];
+              '<span class="ck">10:42</span><span class="cc"></span><span class="cn">Track</span><span class="cb"></span><span class="ctl" style="bottom:12px">&#9664;&#9664;<b>&#10073;&#10073;</b>&#9654;&#9654;</span>'];
   if (pg.getAttribute("data-s") !== String(b.pstyle)) {
     pg.setAttribute("data-s", b.pstyle);
     pg.innerHTML = prev.map(function (p, i) {

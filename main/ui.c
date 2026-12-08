@@ -211,7 +211,7 @@ static lv_obj_t *l_wifi, *l_batt, *l_hint, *s_usb_btn, *l_usb_btn;
 static lv_obj_t *s_qr_layer, *s_qr, *l_qr_time, *l_qr_ip, *l_qr_caption;
 static lv_obj_t *s_ota_layer, *l_ota, *s_ota_bar;
 static lv_obj_t *s_cal;                  // календарь (создаётся только пока открыт)
-static lv_obj_t *s_shade, *s_shade_sw, *l_shade_al;   // шторка: яркость и будильник
+static lv_obj_t *s_shade, *s_shade_sw, *l_shade_snd;  // шторка: яркость, громкость музыки, «Sound off»
 static lv_obj_t *s_shade_vol;            // шторка: громкость музыки iPhone (только с AMS)
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
@@ -228,7 +228,7 @@ static uint32_t s_nt_ms;
 static lv_obj_t *s_pl;                   // экран плеера
 static int s_pl_style = -1;
 static struct {
-    lv_obj_t *body, *msg, *app, *clock, *date, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind;
+    lv_obj_t *body, *msg, *app, *clock, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind;
 } P;
 static bool s_qr_open = false;
 static uint32_t s_qr_opened_ms = 0;
@@ -637,6 +637,37 @@ static int iso_week(int y, int m, int d)     // номер недели по ISO
 }
 
 static void tap_cb(lv_event_t *e);
+static void cal_open(int year, int month);
+
+static void cal_step(int d)                  // d = +1 следующий месяц, -1 предыдущий
+{
+    if (!s_cal) return;
+    int m = s_cal_month + d, y = s_cal_year;
+    if (m > 11) { m = 0; y++; }
+    if (m < 0) { m = 11; y--; }
+    cal_open(y, m);
+}
+
+static void cal_step_async(void *arg) { cal_step((int)(intptr_t)arg); }
+
+static void cal_arrow_cb(lv_event_t *e)      // стрелки ‹ › у названия месяца
+{
+    // календарь пересоздаётся — не удаляем объект внутри его же события
+    lv_async_call(cal_step_async, lv_event_get_user_data(e));
+}
+
+static void cal_arrow(int x, const char *sym, int d)
+{
+    lv_obj_t *b = mk_box(s_cal);
+    lv_obj_set_size(b, 72, 68);
+    lv_obj_set_pos(b, x, 17);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_opa(b, LV_OPA_50, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(b, cal_arrow_cb, LV_EVENT_CLICKED, (void *)(intptr_t)d);
+    lv_obj_t *l = mk_label(b, &font_cube_28, C_GREY);
+    lv_label_set_text(l, sym);
+    lv_obj_center(l);
+}
 
 static void cal_open(int year, int month)
 {
@@ -660,6 +691,8 @@ static void cal_open(int year, int month)
     snprintf(buf, sizeof(buf), "%s %d", MONTH_UP[month], year);
     lv_label_set_text(t, buf);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 34);
+    cal_arrow(8, LV_SYMBOL_LEFT, -1);
+    cal_arrow(480 - 8 - 72, LV_SYMBOL_RIGHT, +1);
 
     static const char *HDR[] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
     // слева узкая колонка с номерами недель
@@ -1183,11 +1216,9 @@ static void pl_open(void)
         P.play = pl_btn(b, 240, 414, 120, 110, SYM_PAUSE, 2, true);
         pl_btn(b, 368, 414, 120, 110, SYM_NEXT, 3, false);
     } else if (s_pl_style == 2) {                        // «Часы»: крупное время сверху, плеер на карточке
-        // часы и дата — прямо на экране плеера: видны, даже когда музыка не играет
-        P.clock = mk_label(s_pl, &font_clk_saver, C_TEXT);
-        lv_obj_align(P.clock, LV_ALIGN_TOP_MID, 0, 34);
-        P.date = mk_label(s_pl, &font_cube_20, C_GREY);
-        lv_obj_align(P.date, LV_ALIGN_TOP_MID, 0, 150);
+        // часы — прямо на экране плеера: видны, даже когда музыка не играет
+        P.clock = mk_label(s_pl, &font_clk_thin, C_TEXT);           // Inter 200, 132 px, как у циферблата iOS
+        lv_obj_align(P.clock, LV_ALIGN_TOP_MID, 0, 52);
         lv_obj_align(P.msg, LV_ALIGN_CENTER, 0, 90);
         lv_obj_t *card = mk_box(b);
         lv_obj_set_size(card, 428, 252);
@@ -1195,24 +1226,28 @@ static void pl_open(void)
         lv_obj_set_style_radius(card, 24, 0);
         lv_obj_set_style_bg_color(card, C_CARD, 0);
         lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-        P.title = mk_label(b, &font_cube_28, C_TEXT);
-        lv_obj_set_width(P.title, 380);
-        lv_label_set_long_mode(P.title, LV_LABEL_LONG_DOT);
-        lv_obj_align(P.title, LV_ALIGN_TOP_MID, 0, 224);
-        P.artist = mk_label(b, &font_cube_20, C_GREY);
-        lv_obj_set_width(P.artist, 360);
+        P.title = mk_label(b, &font_cube_28, C_TEXT);               // одна строка, длинное — бегущей строкой
+        lv_obj_set_width(P.title, 372);
+        lv_label_set_long_mode(P.title, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_obj_align(P.title, LV_ALIGN_TOP_MID, 0, 222);
+        P.artist = mk_label(b, &font_cube_20, C_GREY);              // одна строка с «…»
+        lv_obj_set_size(P.artist, 360, lv_font_get_line_height(&font_cube_20));
         lv_label_set_long_mode(P.artist, LV_LABEL_LONG_DOT);
         lv_obj_align(P.artist, LV_ALIGN_TOP_MID, 0, 264);
         P.bar = lv_bar_create(b);
         lv_obj_set_size(P.bar, 352, 6);
         lv_obj_set_pos(P.bar, 64, 304);
         lv_bar_set_range(P.bar, 0, 1000);
-        lv_obj_set_style_bg_color(P.bar, C_FLAP, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(P.bar, TH(0x4A4A4E, 0xC7C7CC), LV_PART_MAIN);   // дорожка заметнее на карточке
         lv_obj_set_style_bg_color(P.bar, C_IOS_RED, LV_PART_INDICATOR);
+        // прошло / осталось — одинаковые рамки на одной линии
         P.time = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_set_size(P.time, 150, lv_font_get_line_height(&font_cube_20));
         lv_obj_set_pos(P.time, 64, 318);
         P.left = mk_label(b, &font_cube_20, C_MUTED);
-        lv_obj_align(P.left, LV_ALIGN_TOP_RIGHT, -64, 318);
+        lv_obj_set_size(P.left, 150, lv_font_get_line_height(&font_cube_20));
+        lv_obj_set_style_text_align(P.left, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_set_pos(P.left, 416 - 150, 318);
         pl_btn(b, 132, 398, 120, 96, SYM_PREV, 4, false);
         P.play = pl_btn(b, 240, 398, 110, 96, SYM_PAUSE, 2, true);
         pl_btn(b, 348, 398, 120, 96, SYM_NEXT, 3, false);
@@ -1295,10 +1330,6 @@ static void pl_update(const struct tm *tm, bool time_ok)
         lv_obj_remove_flag(P.body, LV_OBJ_FLAG_HIDDEN);
     }
     if (time_ok) { snprintf(buf, sizeof(buf), "%02d:%02d", tm->tm_hour, tm->tm_min); lv_label_set_text(P.clock, buf); }
-    if (P.date && time_ok) {
-        snprintf(buf, sizeof(buf), "%s, %d %.3s", WDAY[tm->tm_wday], tm->tm_mday, MONTH[tm->tm_mon]);
-        lv_label_set_text(P.date, buf);
-    }
     if (P.app) {
         if (s_pl_style == 0) snprintf(buf, sizeof(buf), LV_SYMBOL_AUDIO " %s", m.player[0] ? m.player : "Music");
         else snprintf(buf, sizeof(buf), "%s", m.player);
@@ -1342,7 +1373,7 @@ static void shade_close(void)
 {
     if (!s_shade) return;
     lv_obj_delete(s_shade);
-    s_shade = NULL; s_shade_sw = NULL; l_shade_al = NULL; s_shade_vol = NULL;
+    s_shade = NULL; s_shade_sw = NULL; l_shade_snd = NULL; s_shade_vol = NULL;
 }
 
 // Громкость iPhone: точно выставить нельзя, поэтому на отпускание шлём нужное число шагов «громче/тише»
@@ -1389,22 +1420,19 @@ static void shade_slider_cb(lv_event_t *e)
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) settings_save();
 }
 
-static void shade_fill_alarm(void)
+static void shade_fill_sound(void)          // переключатель включён = звук есть; выключил — кубик молчит совсем
 {
-    if (!l_shade_al) return;
-    char t[8], buf[48];
-    bool on = alarm_master();
-    if (on && alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL "  Alarm  %s", t);
-    else snprintf(buf, sizeof(buf), LV_SYMBOL_BELL "  Alarm  %s", on ? "not set" : "off");
-    lv_label_set_text(l_shade_al, buf);
+    if (!l_shade_snd) return;
+    bool on = !audio_muted();
+    lv_label_set_text(l_shade_snd, on ? LV_SYMBOL_VOLUME_MAX "  Sound on" : LV_SYMBOL_MUTE "  Sound off");
     if (on) lv_obj_add_state(s_shade_sw, LV_STATE_CHECKED);
     else lv_obj_remove_state(s_shade_sw, LV_STATE_CHECKED);
 }
 
 static void shade_switch_cb(lv_event_t *e)
 {
-    alarm_set_master(lv_obj_has_state(s_shade_sw, LV_STATE_CHECKED));
-    shade_fill_alarm();
+    audio_set_muted(!lv_obj_has_state(s_shade_sw, LV_STATE_CHECKED));
+    shade_fill_sound();
 }
 
 static void shade_open(void)
@@ -1449,9 +1477,9 @@ static void shade_open(void)
     lv_obj_set_style_bg_color(line, C_LINE, 0);
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
 
-    l_shade_al = mk_label(s_shade, &font_cube_28, C_TEXT);
-    lv_obj_set_style_text_align(l_shade_al, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_align(l_shade_al, LV_ALIGN_TOP_LEFT, 32, 144 + dy);
+    l_shade_snd = mk_label(s_shade, &font_cube_28, C_TEXT);
+    lv_obj_set_style_text_align(l_shade_snd, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_align(l_shade_snd, LV_ALIGN_TOP_LEFT, 32, 144 + dy);
     s_shade_sw = lv_switch_create(s_shade);
     lv_obj_set_size(s_shade_sw, 76, 42);
     lv_obj_align(s_shade_sw, LV_ALIGN_TOP_RIGHT, -32, 138 + dy);
@@ -1459,7 +1487,7 @@ static void shade_open(void)
     lv_obj_set_style_bg_color(s_shade_sw, lv_color_hex(0x30D158), LV_PART_INDICATOR | LV_STATE_CHECKED);
     lv_obj_set_ext_click_area(s_shade_sw, 16);
     lv_obj_add_event_cb(s_shade_sw, shade_switch_cb, LV_EVENT_VALUE_CHANGED, NULL);
-    shade_fill_alarm();
+    shade_fill_sound();
 }
 
 // ---------------------------------------------------------------- список уведомлений (свайп вверх)
@@ -2029,12 +2057,14 @@ void ui_update(void)
         }
     }
 
-    // Будильник: значок с ближайшим временем, экран звонка
+    // Будильник: значок с ближайшим временем, экран звонка; перед ним — перечёркнутый динамик, если «Sound off»
     {
         char t[8];
-        if (alarm_snoozed()) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " snooze");
-        else if (alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), LV_SYMBOL_BELL " %s", t);
-        else buf[0] = 0;
+        const char *mu = audio_muted() ? LV_SYMBOL_MUTE : "";
+        const char *sp = audio_muted() ? "     " : "";
+        if (alarm_snoozed()) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " snooze", mu, sp);
+        else if (alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " %s", mu, sp, t);
+        else snprintf(buf, sizeof(buf), "%s", mu);
         if (strcmp(lv_label_get_text(l_bell), buf) != 0) lv_label_set_text(l_bell, buf);
     }
     bool ringing = alarm_ringing();
@@ -2053,7 +2083,7 @@ void ui_update(void)
             s_fr_count = first ? fn : s_fr_count + fn;
             fr_show(phone);
             s_fr_ms = now;
-            if (first && !is_night(&tm, time_ok) && !audio_busy()) {
+            if (first && !is_night(&tm, time_ok) && !audio_busy() && !audio_muted()) {
                 ble_cfg_t cfg;
                 ble_cfg_get(&cfg);
                 audio_play(AUDIO_PING + (cfg.nsound < AUDIO_NTF_COUNT ? cfg.nsound : 0), false);
@@ -2072,7 +2102,7 @@ void ui_update(void)
             overlay_wake();
             nt_show(&n, cfg.nmode);
             s_nt_ms = now;
-            if (cfg.nsnd && !is_night(&tm, time_ok) && !audio_busy())
+            if (cfg.nsnd && !is_night(&tm, time_ok) && !audio_busy() && !audio_muted())
                 audio_play(AUDIO_PING + (cfg.nsound < AUDIO_NTF_COUNT ? cfg.nsound : 0), false);
         }
         if (s_nt) lv_obj_move_foreground(s_nt);
@@ -2122,7 +2152,7 @@ void ui_update(void)
     if (s_shade && idle_ms > SHADE_AUTOCLOSE_MS) shade_close();
     if (s_pl && idle_ms > PLAYER_AUTOCLOSE_MS) pl_close();
     if (s_nl && idle_ms > NL_AUTOCLOSE_MS) nl_close();
-    if (s_shade) { shade_fill_alarm(); shade_fill_vol(); }
+    if (s_shade) { shade_fill_sound(); shade_fill_vol(); }
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются
     int normal = s_br_day;

@@ -110,8 +110,8 @@ static void ring(int snd, int idx)
     s_ringing = true;
     s_ring_idx = idx;
     s_ring_ms = app_millis();
-    audio_play(snd, true);
-    ESP_LOGI(TAG, "Alarm %d ringing", idx + 1);
+    if (!audio_muted()) audio_play(snd, true);         // «Sound off» — звонок только экраном
+    ESP_LOGI(TAG, "Alarm %d ringing%s", idx + 1, audio_muted() ? " (sound off)" : "");
 }
 
 void alarm_poll(const struct tm *tm, bool time_ok)

@@ -16,3 +16,7 @@ bool audio_busy(void);
 // Громкость звуков уведомлений и «Файл получен», 10..100 % (хранится в NVS)
 int  audio_ntf_volume(void);
 bool audio_set_ntf_volume(int pct);
+// «Sound off»: кубик молчит совсем — уведомления, «файл получен», будильник (он только мигает экраном).
+// Кнопка ▶ на веб-странице играет всё равно — это проба звука по просьбе.
+bool audio_muted(void);
+void audio_set_muted(bool on);

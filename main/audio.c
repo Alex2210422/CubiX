@@ -105,6 +105,35 @@ static int nvol(void)
 
 int audio_ntf_volume(void) { return nvol(); }
 
+static volatile int s_mute = -1;           // «Sound off» из шторки (NVS "audio"/"mute"), -1 — не прочитано
+
+bool audio_muted(void)
+{
+    if (s_mute < 0) {
+        int v = 0;
+        nvs_handle_t h;
+        if (nvs_open("audio", NVS_READONLY, &h) == ESP_OK) {
+            uint8_t u;
+            if (nvs_get_u8(h, "mute", &u) == ESP_OK) v = u ? 1 : 0;
+            nvs_close(h);
+        }
+        s_mute = v;
+    }
+    return s_mute == 1;
+}
+
+void audio_set_muted(bool on)
+{
+    s_mute = on ? 1 : 0;
+    if (on) audio_stop();                  // сразу глушим, что играет (и будильник тоже)
+    nvs_handle_t h;
+    if (nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "mute", on ? 1 : 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
 bool audio_set_ntf_volume(int pct)
 {
     if (pct < 10 || pct > 100) return false;
