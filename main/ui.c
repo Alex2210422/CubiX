@@ -2025,8 +2025,9 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         lv_obj_add_flag(s_ss, LV_OBJ_FLAG_CLICKABLE);        // касание будит (и не нажимает то, что под ним)
         lv_obj_add_event_cb(s_ss, saver_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
         l_ss = mk_label(s_ss, &font_clk_saver, lv_color_hex(0x8E8E93));
-        lv_obj_move_foreground(s_ss);
     }
+    // тусклые часы всегда сверху: плеер мог открыться сам (пошла музыка) или пересоздаться при смене темы
+    if (lv_obj_get_index(s_ss) != (int32_t)lv_obj_get_child_count(s_scr) - 1) lv_obj_move_foreground(s_ss);
     static const uint32_t SS_COL[3] = { 0x8E8E93, 0xC7C7CC, 0xF2F2F7 };      // Low / Medium / High
     lv_obj_set_style_text_color(l_ss, lv_color_hex(SS_COL[s_ssbr]), 0);
     int key = time_ok ? tm->tm_hour * 60 + tm->tm_min : -2;

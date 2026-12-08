@@ -56,6 +56,11 @@ static void on_button(btn_id_t id, btn_event_t ev)
     }
     // Экран плеера: нажать KEY — следующий трек, BOOT — предыдущий; держать KEY — громче, BOOT — тише (пока держишь)
     if ((id == BTN_KEY || id == BTN_BOOT) && ui_player_open()) {
+        // экран погашен (плеер мог открыться сам, когда пошла музыка): нажатие только будит экран
+        if (!ui_is_lit()) {
+            if (ev == BTN_SHORT || ev == BTN_RELEASE) { if (LOCK()) { ui_wake(); UNLOCK(); } }
+            return;
+        }
         if (ev == BTN_SHORT) ble_music_cmd(id == BTN_KEY ? 3 : 4);
         else if (ev == BTN_REPEAT) ble_music_cmd(id == BTN_KEY ? 5 : 6);   // каждые 0,25 с удержания
         if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }

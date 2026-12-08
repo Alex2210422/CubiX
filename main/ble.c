@@ -365,7 +365,7 @@ static void ancs_data(const uint8_t *d, int len)
     // [0][UID 4][ID len(2) данные] × 3 — ждём, пока придут все три атрибута (могут идти кусками)
     if (s_ds_len < 5) return;
     int p = 5;
-    char vals[3][160];
+    char vals[3][160] = { { 0 } };              // если iPhone не прислал какое-то поле — пустая строка
     for (int i = 0; i < 3; i++) {
         if (p + 3 > s_ds_len) return;
         int al = s_ds_buf[p + 1] | s_ds_buf[p + 2] << 8;

@@ -123,11 +123,18 @@ static bool get_param(httpd_req_t *req, const char *key, char *out, size_t size)
     return ok;
 }
 
-// Проверка относительного пути: без "..", без "\\", без управляющих символов
+// Проверка относительного пути: без частей «..» и «.», без "\\", без управляющих символов.
+// Имя вроде «report..v2.pdf» — можно (раньше любые две точки подряд запрещали, и такой файл нельзя было открыть).
 static bool rel_path_ok(const char *rel)
 {
-    if (strstr(rel, "..") || strchr(rel, '\\')) return false;
+    if (strchr(rel, '\\')) return false;
     for (const unsigned char *p = (const unsigned char *)rel; *p; p++) if (*p < 0x20) return false;
+    for (const char *s = rel; *s;) {
+        while (*s == '/') s++;
+        size_t n = strcspn(s, "/");
+        if ((n == 1 && s[0] == '.') || (n == 2 && s[0] == '.' && s[1] == '.')) return false;
+        s += n;
+    }
     return true;
 }
 
@@ -730,18 +737,22 @@ static esp_err_t h_ota(httpd_req_t *req)
     bool begun = false;
     const char *err = NULL;
     size_t left = req->content_len, done = 0;
-    int timeouts = 0;
+    int timeouts = 0, have = 0;                 // have — сколько начала файла уже собрано до проверки
     ota_progress(true, 0);
 
     while (left > 0) {
-        int n = httpd_req_recv(req, buf, left < IO_BUF_SIZE ? left : IO_BUF_SIZE);
+        int n = httpd_req_recv(req, buf + have, (left < IO_BUF_SIZE ? left : IO_BUF_SIZE) - have);
         if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 5) continue;
         if (n <= 0) { err = "receive failed"; break; }
         timeouts = 0;
         if (!begun) {
-            // Проверяем, что это прошивка именно для кубика
+            // Проверяем, что это прошивка именно для кубика (начало файла может прийти несколькими кусками)
             const size_t need = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t);
-            if ((size_t)n < need) { err = "first chunk too small"; break; }
+            have += n;
+            if ((size_t)have < need && (size_t)have < left) continue;
+            n = have;
+            have = 0;
+            if ((size_t)n < need) { err = "file too small"; break; }
             const esp_image_header_t *ih = (const esp_image_header_t *)buf;
             const esp_app_desc_t *nd = (const esp_app_desc_t *)(buf + sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t));
             if (ih->magic != ESP_IMAGE_HEADER_MAGIC || ih->chip_id != ESP_CHIP_ID_ESP32S3) { err = "not an ESP32-S3 firmware"; break; }
@@ -1055,10 +1066,12 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     char *buf = malloc(req->content_len + 1);
     if (!buf) return httpd_resp_send_500(req);
     size_t got = 0;
+    int timeouts = 0;
     while (got < req->content_len) {
         int r = httpd_req_recv(req, buf + got, req->content_len - got);
-        if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (r == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 5) continue;   // телефон пропал — не ждём вечно
         if (r <= 0) { free(buf); return ESP_FAIL; }
+        timeouts = 0;
         got += r;
     }
     FILE *f = fopen(tmp, "wb");
