@@ -50,6 +50,8 @@ static const uint8_t s_cfg_mtp[] = {
 };
 
 static bool s_mtp = false;
+static bool s_wsync = false;               // галочка: файл с Wi-Fi, пока USB спит, → переподключиться
+static volatile uint32_t s_resync_ms;      // когда переподключиться (0 — не нужно)
 
 // ГЛАВНОЕ ИСПРАВЛЕНИЕ: в esp_tinyusb 3.0.1 обработчики команд MTP (tud_mtp_command_received_cb и др.)
 // лежат в отдельном файле библиотеки, на который никто не ссылается. Компоновщик его не подключал,
@@ -77,6 +79,12 @@ esp_err_t usb_flash_start(tinyusb_event_cb_t event_cb)
 esp_err_t usb_mtp_start(tinyusb_event_cb_t event_cb, const char *root, bool sd)
 {
     if (!root) return ESP_ERR_INVALID_STATE;
+    nvs_handle_t h;
+    if (nvs_open("usb", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t v = 0;
+        if (nvs_get_u8(h, "wsync", &v) == ESP_OK) s_wsync = v != 0;
+        nvs_close(h);
+    }
     const esp_app_desc_t *app = esp_app_get_description();
     const tinyusb_mtp_driver_config_t dcfg = {
         .manufacturer = "CubiX",
@@ -116,6 +124,9 @@ bool usb_mtp_connected(void)
 // ключом компоновщика --wrap (см. CMakeLists.txt).
 #include "class/mtp/mtp_device.h"
 #include "device/usbd_pvt.h"
+#include "device/dcd.h"
+#include "esp_timer.h"
+#include "nvs.h"
 #include <sys/stat.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -231,6 +242,8 @@ static bool s_mtp_name_ok;
 static uint16_t s_prev_code;
 static uint32_t s_mtp_parent = MTP_ROOT_PARENT;   // папка нового файла (параметр SendObjectInfo)
 static uint32_t s_mtp_size;                        // размер из описания файла
+static volatile uint32_t s_cmd_ms;                 // когда компьютер прислал последнюю команду
+static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
 // Файл с компьютера целиком записан: в блок «Just received» на веб-странице.
 static void mtp_recent(const char *name)
@@ -286,6 +299,7 @@ bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, 
     } else if (ep_addr == MTP_EP_OUT && s_out_buf && xferred_bytes >= 12 && xferred_bytes <= 32 &&
                rd32(s_out_buf) == xferred_bytes && rd16(s_out_buf + 4) == 1) {
         s_last_tid = rd32(s_out_buf + 8);
+        s_cmd_ms = now_ms();                                // компьютер прислал команду
         uint16_t c0 = rd16(s_out_buf + 6);
         if (s_prev_code == 0x100D && s_mtp_name_ok) {       // файл целиком записан
             s_mtp_name_ok = false;
@@ -347,7 +361,15 @@ static bool session_ready(void)
 
 void usb_mtp_file_added(const char *path)
 {
-    if (!path || !session_ready()) return;
+    if (!path) return;
+    if (s_mtp && s_wsync && tud_mounted() && tud_suspended()) {
+        // компьютер усыпил USB и будить себя не даёт: по галочке переподключаемся,
+        // тогда Windows заново прочитает кубик и увидит файл (2 с ждём следующих файлов пачки)
+        s_resync_ms = now_ms() + 2000;
+        if (!s_resync_ms) s_resync_ms = 1;
+        return;
+    }
+    if (!session_ready()) return;
     struct stat st;
     if (stat(path, &st) != 0) return;
     char dir[256];
@@ -399,4 +421,87 @@ void usb_mtp_file_changed(const char *path)
 {
     usb_mtp_file_removed(path);
     usb_mtp_file_added(path);
+}
+
+// ---------------------------------------------------------------------------
+// Сон USB. Windows усыпляет порт, когда к кубику долго не обращаются. Раньше после этого
+// кубик не просыпался и помогало только перетыкание кабеля. Здесь:
+// 1) раз в 0,5 с смотрим регистры USB: если компьютер снова шлёт кадры, а стек TinyUSB
+//    этого не заметил, тихо будим стек (без переподключения, без звука в Windows);
+// 2) если после тихого пробуждения за 5 с от компьютера не пришло ни одной команды —
+//    отключаемся и подключаемся заново, как при перетыкании кабеля (только в этом случае);
+// 3) по галочке «файлы с Wi-Fi сразу на компьютере» — то же переподключение после файла с Wi-Fi.
+#define DWC2_REG(o) (*(volatile uint32_t *)(0x60080000u + (o)))   // USB OTG ESP32-S3
+#define R_GINTSTS 0x014u
+#define R_DSTS    0x808u
+#define R_PCGCCTL 0xE00u
+
+static uint32_t s_sleep_ms, s_sleep_fn, s_quiet_ms;
+static bool s_cmd_after_wake;
+
+static void usb_reconnect(const char *why)
+{
+    ESP_LOGW(TAG, "USB: reconnecting to the computer (%s)", why);
+    s_quiet_ms = 0;
+    s_resync_ms = 0;
+    s_sleep_ms = 0;
+    tud_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(400));
+    tud_connect();
+}
+
+void usb_mtp_poll(void)
+{
+    if (!s_mtp || !tud_mounted()) { s_sleep_ms = 0; s_quiet_ms = 0; s_resync_ms = 0; return; }
+    uint32_t now = now_ms();
+    uint32_t dsts = DWC2_REG(R_DSTS), gint = DWC2_REG(R_GINTSTS), pcg = DWC2_REG(R_PCGCCTL);
+    uint32_t fn = (dsts >> 8) & 0x3FFF;               // номер кадра: растёт, пока компьютер шлёт кадры
+    if (!tud_suspended()) {
+        if (s_sleep_ms) {
+            ESP_LOGI(TAG, "USB: awake again after %lu s of sleep", (unsigned long)((now - s_sleep_ms) / 1000));
+            s_sleep_ms = 0;
+            s_cmd_after_wake = false;
+        }
+        s_resync_ms = 0;                               // шина работает: события дойдут сами
+        if (!s_cmd_after_wake && (int32_t)(s_cmd_ms - now + 5000) > 0) {
+            s_cmd_after_wake = true;                   // команда пришла не раньше 5 с назад
+            if (s_quiet_ms) ESP_LOGI(TAG, "USB: quiet wake-up worked, the computer sends commands again");
+            s_quiet_ms = 0;
+        }
+        if (s_quiet_ms && now - s_quiet_ms > 5000) usb_reconnect("quiet wake-up did not help");
+        return;
+    }
+    if (!s_sleep_ms) {                                 // только что уснули
+        s_sleep_ms = now ? now : 1;
+        s_sleep_fn = fn;
+        s_cmd_after_wake = false;
+        DWC2_REG(R_GINTSTS) = 1u << 3;                 // сбросить флаг кадра (SOF): по нему увидим, что шина ожила
+        ESP_LOGI(TAG, "USB: the computer put the cube to sleep (dsts %08lx, clock %08lx)", (unsigned long)dsts, (unsigned long)pcg);
+        return;
+    }
+    if (s_quiet_ms && now - s_quiet_ms > 5000) { usb_reconnect("quiet wake-up did not help"); return; }
+    bool bus = !(dsts & 1u) || fn != s_sleep_fn || (gint & (1u << 3)) || (gint & (1u << 31));
+    if (bus && !s_quiet_ms) {
+        ESP_LOGW(TAG, "USB: the computer is talking again, but the cube missed the wake-up "
+                      "(dsts %08lx, gintsts %08lx, clock %08lx): waking quietly",
+                 (unsigned long)dsts, (unsigned long)gint, (unsigned long)pcg);
+        if (pcg & 3u) DWC2_REG(R_PCGCCTL) = pcg & ~3u;  // если тактирование PHY остановлено — включить
+        s_quiet_ms = now ? now : 1;
+        dcd_event_bus_signal(0, DCD_EVENT_RESUME, false);
+        return;
+    }
+    if (s_resync_ms && (int32_t)(now - s_resync_ms) >= 0) usb_reconnect("new file from Wi-Fi, the computer is asleep");
+}
+
+bool usb_wsync_get(void) { return s_wsync; }
+
+void usb_wsync_set(bool on)
+{
+    s_wsync = on;
+    nvs_handle_t h;
+    if (nvs_open("usb", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "wsync", on);
+        nvs_commit(h);
+        nvs_close(h);
+    }
 }

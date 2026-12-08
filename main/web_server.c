@@ -273,6 +273,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddBoolToObject(u, "flash", um == USB_MODE_FLASH);
     cJSON_AddStringToObject(u, "mode", um == USB_MODE_FLASH ? "flash" : um == USB_MODE_MTP ? "mtp" : "charge");
     cJSON_AddStringToObject(u, "state", usb_state_name(storage_usb_state()));
+    cJSON_AddBoolToObject(u, "wsync", usb_wsync_get());
 
     cJSON *rec = cJSON_AddArrayToObject(r, "recent");
     uint32_t now = app_millis();
@@ -837,6 +838,15 @@ static esp_err_t h_usb_mode(httpd_req_t *req)
     return ESP_OK;
 }
 
+// POST /api/usb/wsync?on=0|1 — файлы с Wi-Fi сразу на компьютере (переподключение, если USB спит)
+static esp_err_t h_usb_wsync(httpd_req_t *req)
+{
+    char v[4];
+    if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
+    usb_wsync_set(v[0] == '1');
+    return send_ok(req);
+}
+
 // POST /api/usb/refresh — «Обновить»: забрать память у компьютера или вернуть её
 static esp_err_t h_usb_refresh(httpd_req_t *req)
 {
@@ -1120,6 +1130,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/time",        .method = HTTP_POST, .handler = h_time },
         { .uri = "/api/usb",         .method = HTTP_POST, .handler = h_usb_mode },
         { .uri = "/api/usb/refresh", .method = HTTP_POST, .handler = h_usb_refresh },
+        { .uri = "/api/usb/wsync",   .method = HTTP_POST, .handler = h_usb_wsync },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },
         { .uri = "/api/journal",     .method = HTTP_GET,  .handler = g_journal },

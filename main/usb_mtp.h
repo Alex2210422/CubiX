@@ -16,3 +16,8 @@ bool usb_mtp_connected(void);          // компьютер открыл куб
 void usb_mtp_file_added(const char *path);
 void usb_mtp_file_removed(const char *path);
 void usb_mtp_file_changed(const char *path);   // перезаписан (удалён и добавлен заново)
+// Раз в 0,5 с из главного цикла: следит за сном USB (тихое пробуждение, переподключение).
+void usb_mtp_poll(void);
+// Галочка «файлы с Wi-Fi сразу на компьютере»: переподключаться, если USB спит (NVS usb/wsync).
+bool usb_wsync_get(void);
+void usb_wsync_set(bool on);

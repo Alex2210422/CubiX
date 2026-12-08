@@ -195,6 +195,9 @@ static void play(int idx, bool loop)
 
 static void audio_task(void *arg)
 {
+    // кодек открываем перед каждым звуком; драйвер I2S при этом пишет безвредную ошибку
+    // «channel has not been enabled yet» — прячем её, чтобы не засоряла журнал
+    esp_log_level_set("i2s_common", ESP_LOG_NONE);
     while (true) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         while (s_req_sound >= 0) {

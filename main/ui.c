@@ -29,6 +29,7 @@ LV_FONT_DECLARE(font_clk_light);    // Inter 300, 168 px — «Минимум»
 LV_FONT_DECLARE(font_clk_flip);     // Inter 700, 112 px — перекидные цифры
 LV_FONT_DECLARE(font_clk_flip_s);   // Inter 700, 52 px — перекидные секунды и двоеточие
 LV_FONT_DECLARE(font_clk_64);       // Inter 200, 64 px — время трека в плеере «Кольцо»
+LV_FONT_DECLARE(font_clk_saver);    // Inter 300, 92 px — часы, когда экран погас (цифры, «:», «-»)
 LV_FONT_DECLARE(font_sym_56);       // значки (Font Awesome): приложения и кнопки плеера
 LV_FONT_DECLARE(font_sym_100);      // крупные значки приложений
 LV_FONT_DECLARE(font_cube_44);
@@ -1698,7 +1699,7 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         lv_obj_remove_flag(s_ss, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(s_ss, LV_OBJ_FLAG_CLICKABLE);        // касание будит (и не нажимает то, что под ним)
         lv_obj_add_event_cb(s_ss, saver_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
-        l_ss = mk_label(s_ss, &font_cube_44, lv_color_hex(0x8E8E93));
+        l_ss = mk_label(s_ss, &font_clk_saver, lv_color_hex(0x8E8E93));
         lv_obj_move_foreground(s_ss);
     }
     int key = time_ok ? tm->tm_hour * 60 + tm->tm_min : -2;

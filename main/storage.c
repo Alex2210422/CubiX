@@ -307,6 +307,7 @@ usb_state_t storage_usb_toggle(void)
 
 void storage_poll(void)
 {
+    usb_mtp_poll();                 // режим «Телефон»: сон USB, тихое пробуждение
     if (!s_msc || !s_flash_mode) return;
     app_state_t st;
     app_state_get(&st);
