@@ -1,5 +1,6 @@
 #include "usb_mtp.h"
 #include "esp_log.h"
+#include "nvs.h"
 #include "esp_app_desc.h"
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
