@@ -24,6 +24,24 @@ static void rounder_event_cb(lv_event_t *e)
     a->y2 = ((a->y2 >> 1) << 1) + 1;
 }
 
+// LVGL берёт память для объектов экрана из внешней PSRAM (её 8 МБ), а не из маленькой внутренней.
+// Внутренняя нужна Wi-Fi, USB, SD-карте и Bluetooth. (CONFIG_LV_USE_CUSTOM_MALLOC=y)
+void lv_mem_init(void) {}
+void lv_mem_deinit(void) {}
+lv_mem_pool_t lv_mem_add_pool(void *mem, size_t bytes) { (void)mem; (void)bytes; return NULL; }
+void lv_mem_remove_pool(lv_mem_pool_t pool) { (void)pool; }
+void *lv_malloc_core(size_t size)
+{
+    return heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+void *lv_realloc_core(void *p, size_t new_size)
+{
+    return heap_caps_realloc_prefer(p, new_size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+void lv_free_core(void *p) { heap_caps_free(p); }
+void lv_mem_monitor_core(lv_mem_monitor_t *mon_p) { (void)mon_p; }
+lv_result_t lv_mem_test_core(void) { return LV_RESULT_OK; }
+
 static lv_display_t *register_display(esp_lcd_panel_handle_t panel, int buf_h)
 {
     esp_lv_adapter_display_config_t disp_cfg = {

@@ -2,6 +2,7 @@
 // После шифрования (сопряжения) находим на iPhone сервисы Apple:
 //   ANCS — уведомления: Notification Source (что пришло) → запрос текста → Data Source (текст);
 //   AMS  — музыка: подписка на название/исполнителя/состояние/громкость + команды (пауза, next…).
+#include "esp_bt.h"
 #include "esp_system.h"
 #include "esp_wifi.h"
 #include "esp_timer.h"
@@ -569,7 +570,12 @@ static bool ble_boot_guard(void)
 
 void ble_start(void)
 {
-    if (!s_en) { ESP_LOGI(TAG, "Bluetooth off in settings"); return; }
+    if (!s_en) {
+        // Bluetooth выключен — отдаём его зарезервированную память остальным (до перезагрузки)
+        esp_bt_mem_release(ESP_BT_MODE_BTDM);
+        ESP_LOGI(TAG, "Bluetooth off in settings, memory released");
+        return;
+    }
     if (!ble_boot_guard()) return;
 
     ESP_LOGI(TAG, "Before Bluetooth: free internal %u B, largest %u B",
