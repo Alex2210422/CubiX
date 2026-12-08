@@ -1058,6 +1058,13 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     if (!ok) { remove(tmp); return send_err(req, "500 Internal Server Error", "write"); }
     usb_mtp_file_changed(path);
     storage_fs_changed();
+    {
+        char ua[160] = "";
+        esp_err_t ue = httpd_req_get_hdr_value_str(req, "User-Agent", ua, sizeof(ua));
+        bool phone = (ue == ESP_OK || ue == ESP_ERR_HTTPD_RESULT_TRUNC) &&
+                     (strstr(ua, "iPhone") || strstr(ua, "iPad") || strstr(ua, "Android") || strstr(ua, "Mobile"));
+        ui_text_received(phone);                // на кубике — галочка «Text received»
+    }
     return send_ok(req);
 }
 

@@ -1041,6 +1041,16 @@ void ui_file_received(const char *name, bool phone)       // из задач в�
     portEXIT_CRITICAL(&s_fr_mux);
 }
 
+void ui_text_received(bool phone)                          // «Send text» на странице — та же галочка
+{
+    if (!s_frcv) return;
+    portENTER_CRITICAL(&s_fr_mux);
+    s_fr_pend.n++;
+    s_fr_pend.phone = phone;
+    strlcpy(s_fr_pend.name, "Text received", sizeof(s_fr_pend.name));
+    portEXIT_CRITICAL(&s_fr_mux);
+}
+
 static void fr_close(void)
 {
     if (!s_fr) return;
@@ -1074,7 +1084,7 @@ static void fr_check_anim(void *o, int32_t v)          // v 0..1000: снача�
 static void fr_text(bool phone)
 {
     char buf[80];
-    if (s_fr_count > 1) snprintf(buf, sizeof(buf), "%d files", s_fr_count);
+    if (s_fr_count > 1 && strcmp(s_fr_name, "Text received") != 0) snprintf(buf, sizeof(buf), "%d files", s_fr_count);
     else snprintf(buf, sizeof(buf), "%s", s_fr_name);
     lv_label_set_text(l_fr_name, buf);
     lv_label_set_text(l_fr_icon, phone ? "\xEF\x8F\x8D" : "\xEF\x84\x89");   // F3CD телефон, F109 ноутбук

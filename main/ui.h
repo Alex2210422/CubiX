@@ -28,6 +28,7 @@ bool ui_dimp_set(int pct);
 bool ui_frcv_get(void);
 void ui_frcv_set(bool on);
 void ui_file_received(const char *name, bool phone);   // можно звать из любой задачи
+void ui_text_received(bool phone);                    // «Send text» — та же галочка, без счётчика новых файлов
 // Тема экрана: 0 тёмная, 1 светлая, 2 авто (светлая с 07 до 22)
 int  ui_theme_get(void);
 bool ui_theme_set(int t);
