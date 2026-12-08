@@ -65,10 +65,10 @@ static bool s_light = false;             // сейчас светлая тема
 #define C_RED     lv_color_hex(0xF85149)
 // цвет темы (акцент) — выбирается в веб-меню «Кубик»: 10 цветов iOS, тёмный / светлый вариант
 static volatile int s_acc = 0;
-static const uint32_t ACC_D[10] = { 0xFF453A, 0xFF9F0A, 0xFFD60A, 0x30D158, 0x63E6E2, 0x40C8E0, 0x0A84FF, 0x5E5CE6, 0xBF5AF2, 0xFF375F };
-static const uint32_t ACC_L[10] = { 0xFF3B30, 0xFF9500, 0xFFCC00, 0x34C759, 0x00C7BE, 0x30B0C7, 0x007AFF, 0x5856D6, 0xAF52DE, 0xFF2D55 };
+static const uint32_t ACC_D[10] = { 0xFF453A, 0xFF9F0A, 0xFFD60A, 0x30D158, 0x63E6E2, 0x40C8E0, 0x0A84FF, 0x5E5CE6, 0xBF5AF2, 0xF2F2F7 };
+static const uint32_t ACC_L[10] = { 0xFF3B30, 0xFF9500, 0xFFCC00, 0x34C759, 0x00C7BE, 0x30B0C7, 0x007AFF, 0x5856D6, 0xAF52DE, 0x1C1C1E };
 #define C_IOS_RED TH(ACC_D[s_acc], ACC_L[s_acc])
-#define C_ON_ACC  (s_acc == 2 || s_acc == 4 ? lv_color_black() : lv_color_white())   // текст на кружке цвета темы
+#define C_ON_ACC  (s_acc == 2 || s_acc == 4 || (s_acc == 9 && !s_light) ? lv_color_black() : lv_color_white())   // текст на кружке цвета темы
 #define C_CARD    TH(0x1C1C1E, 0xEDEDF2)
 #define C_FLAP    TH(0x2C2C2E, 0xE0E0E6)
 #define C_LINE    TH(0x3A3A3C, 0xD1D1D6)     // полоски, дорожки ползунков, мелкие риски
@@ -242,7 +242,7 @@ static uint32_t s_nt_ms;
 static lv_obj_t *s_pl;                   // экран плеера
 static int s_pl_style = -1;
 static struct {
-    lv_obj_t *body, *msg, *app, *clock, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind;
+    lv_obj_t *body, *msg, *app, *clock, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind, *volsl;
 } P;
 static bool s_qr_open = false;
 static uint32_t s_qr_opened_ms = 0;
@@ -1184,6 +1184,18 @@ static void pl_close(void)
     memset(&P, 0, sizeof(P));
 }
 
+static int vol_steps(float v);
+static uint32_t s_volsl_ms;               // когда отпустили ползунок громкости плеера
+
+static void pl_vol_cb(lv_event_t *e)      // «Кольцо»: отпустили ползунок — iPhone делает столько шагов громкости
+{
+    ble_music_t m;
+    ble_music_get(&m);
+    s_volsl_ms = app_millis();
+    if (!m.connected || !m.ams) return;
+    ble_music_vol_steps(lv_slider_get_value(P.volsl) - vol_steps(m.volume));
+}
+
 static void pl_open(void)
 {
     pl_close();
@@ -1239,6 +1251,22 @@ static void pl_open(void)
         pl_btn(b, 112, 414, 120, 110, SYM_PREV, 4, false);
         P.play = pl_btn(b, 240, 414, 120, 110, SYM_PAUSE, 2, true);
         pl_btn(b, 368, 414, 120, 110, SYM_NEXT, 3, false);
+        // постоянный ползунок громкости справа от кольца: тонкая полоска, но широкая зона касания
+        P.volsl = lv_slider_create(b);
+        lv_obj_set_size(P.volsl, 10, 220);
+        lv_obj_set_pos(P.volsl, 436, 110);
+        lv_slider_set_range(P.volsl, 0, 16);
+        lv_slider_set_value(P.volsl, 8, LV_ANIM_OFF);
+        lv_obj_set_style_radius(P.volsl, 5, LV_PART_MAIN);
+        lv_obj_set_style_radius(P.volsl, 5, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(P.volsl, C_LINE, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(P.volsl, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(P.volsl, C_STRONG, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_opa(P.volsl, LV_OPA_TRANSP, LV_PART_KNOB);
+        lv_obj_set_style_pad_all(P.volsl, 0, LV_PART_KNOB);
+        lv_obj_set_ext_click_area(P.volsl, 25);
+        lv_obj_remove_flag(P.volsl, LV_OBJ_FLAG_GESTURE_BUBBLE);    // вверх/вниз по нему — не шторка и не список
+        lv_obj_add_event_cb(P.volsl, pl_vol_cb, LV_EVENT_RELEASED, NULL);
     } else if (s_pl_style == 2) {                        // «Часы»: крупное время сверху, плеер на карточке
         // часы — прямо на экране плеера: видны, даже когда музыка не играет
         P.clock = mk_label(s_pl, &font_clk_thin, C_TEXT);           // Inter 200, 132 px, как у циферблата iOS
@@ -1315,6 +1343,7 @@ static void pl_open(void)
         P.play = pl_btn(b, 240, 392, 130, 120, SYM_PAUSE, 2, false);
         pl_btn(b, 368, 392, 130, 120, SYM_NEXT, 3, false);
     }
+    if (P.volsl) return;                 // в «Кольце» громкость — постоянным ползунком
     // полоска громкости справа (видна 2 с после нажатия KEY/BOOT)
     P.vol = mk_box(s_pl);
     lv_obj_set_size(P.vol, 8, 240);
@@ -1379,6 +1408,11 @@ static void pl_update(const struct tm *tm, bool time_ok)
         lv_bar_set_value(P.bar, prog, LV_ANIM_OFF);
     }
     lv_label_set_text(P.play, m.state == 1 ? SYM_PAUSE : SYM_PLAY);
+    if (P.volsl) {                       // «Кольцо»: ползунок следует за громкостью iPhone (кроме момента, когда его тянут)
+        if (m.volume >= 0 && !lv_obj_has_state(P.volsl, LV_STATE_PRESSED) && app_millis() - s_volsl_ms > 1500)
+            lv_slider_set_value(P.volsl, vol_steps(m.volume), LV_ANIM_OFF);
+        return;
+    }
     bool vol = m.volume >= 0 && app_millis() - m.volume_ms < 2000;
     if (vol) {
         int h = (int)(m.volume * 240);
@@ -1942,10 +1976,12 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
     lv_label_set_text(l_ss, buf);
     lv_obj_update_layout(l_ss);
     int w = lv_obj_get_width(l_ss), h = lv_obj_get_height(l_ss);
-    // крупные цифры (148 px): по ширине места мало — отступ от края меньше, по высоте ездят как раньше
-    int mx = (480 - w) / 2 < 40 ? (480 - w) / 2 : 40;
-    if (mx < 0) mx = 0;
-    lv_obj_set_pos(l_ss, lv_rand(mx, 480 - mx - w), lv_rand(40, 480 - 40 - h));
+    // всегда по центру, раз в минуту переезжают по вертикали: верх → середина → низ → середина → …
+    static int step = 0;
+    static const int ROW[4] = { 0, 1, 2, 1 };
+    int r = ROW[step++ % 4];
+    int y = r == 0 ? 40 : r == 1 ? (480 - h) / 2 : 480 - 40 - h;
+    lv_obj_set_pos(l_ss, (480 - w) / 2, y);
 }
 
 // Смена темы: фон, верхняя строка, OTA, циферблат заново; шторка/календарь/список закрываются, плеер пересоздаётся

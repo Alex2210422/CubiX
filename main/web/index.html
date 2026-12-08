@@ -198,6 +198,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .fp .c.s { width: 10px; height: 14px; font-size: 9px; color: #8e8e93; }
 .accs { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .accs button { aspect-ratio: 1; border-radius: 50%; padding: 0; }
+.accs button[data-a="9"] { box-shadow: inset 0 0 0 1px var(--line); }
 .accs button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 .fp .bl { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
@@ -905,7 +906,7 @@ function renderFaces() {
     b.onclick = function () { var f = +b.getAttribute("data-f"); if (!st || !st.screen || st.screen.face !== f) saveScreen({ face: f }); };
   });
 }
-var ACC = ["#FF453A", "#FF9F0A", "#FFD60A", "#30D158", "#63E6E2", "#40C8E0", "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F"];
+var ACC = ["#FF453A", "#FF9F0A", "#FFD60A", "#30D158", "#63E6E2", "#40C8E0", "#0A84FF", "#5E5CE6", "#BF5AF2", "#F2F2F7"];
 function renderAcc() {
   var a = (st && st.screen && st.screen.acc) || 0, r = $("accRow");
   document.documentElement.style.setProperty("--acc", ACC[a] || ACC[0]);
