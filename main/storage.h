@@ -3,6 +3,7 @@
 // Пока память у компьютера, кубик и веб-страница к файлам не обращаются — так файлы не портятся.
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
 #include "esp_err.h"
 
 typedef enum {
@@ -24,6 +25,9 @@ esp_err_t storage_init(void);
 const char *storage_root(void);
 // Обновить свободное/всего место в app_state
 void storage_update_usage(void);
+// Счётчик изменений файлов (веб и MTP): страница перечитывает список, когда он меняется
+void storage_fs_changed(void);
+uint32_t storage_fs_rev(void);
 
 // Доступ к файлам для веб-сервера: acquire() == false — память у компьютера
 bool storage_acquire(void);

@@ -123,6 +123,7 @@ bool usb_mtp_connected(void)
 #include "mtp/tinyusb_mtp_internal.h"
 #include "mtp/tinyusb_mtp_context.h"
 #include "mtp/tinyusb_mtp_object_store.h"
+#include "storage.h"
 
 #define MTP_EP_EVT  0x81    // как в s_cfg_mtp
 #define MTP_EP_OUT  0x02
@@ -230,6 +231,14 @@ bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, 
         ESP_LOGD(TAG, "MTP event delivered to PC: result %d, %lu bytes", result, (unsigned long)xferred_bytes);
     } else if (ep_addr == MTP_EP_OUT && s_out_buf && xferred_bytes >= 12 && rd16(s_out_buf + 4) == 1) {
         s_last_tid = rd32(s_out_buf + 8);
+        // Компьютер меняет файлы: веб-страница сама перечитает список.
+        // Счётчик растёт на команде и ещё раз на следующей (к ней файл уже записан).
+        static bool s_dirty;
+        uint16_t code = rd16(s_out_buf + 6);
+        bool mod = code == 0x100B || code == 0x100C || code == 0x100D || code == 0x1019 ||
+                   code == 0x101A || code == 0x9804 || code == 0x9806;
+        if (mod || s_dirty) storage_fs_changed();
+        s_dirty = mod;
     }
     return __real_mtpd_xfer_cb(rhport, ep_addr, result, xferred_bytes);
 }

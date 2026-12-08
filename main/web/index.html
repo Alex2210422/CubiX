@@ -182,9 +182,9 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .sheet button { width: 100%; text-align: left; padding: 14px 12px; font-size: 17px; border-radius: 12px; display: flex; align-items: center; gap: 14px; }
 .sheet button.danger { color: var(--red); }
 .faces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px 2px 6px; }
-.sheet .faces button { flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; font-size: 14px; font-weight: 600; text-align: center; }
+.faces button { width: 100%; display: flex; flex-direction: column; border-radius: 12px; color: inherit; align-items: center; gap: 8px; padding: 8px 4px; font-size: 14px; font-weight: 600; text-align: center; }
 .fp { width: 92px; height: 92px; border-radius: 16px; background: #000; color: #fff; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; box-shadow: inset 0 0 0 1.5px #3a3a3c; font-family: Inter, -apple-system, sans-serif; }
-.sheet .faces button.on .fp { box-shadow: 0 0 0 3px var(--accent); }
+.faces button.on .fp { box-shadow: 0 0 0 3px var(--accent); }
 .fp .tk { position: absolute; inset: 5px; border: 2px dotted #636366; border-radius: 6px; }
 .fp .m { color: #ff453a; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
 .fp .t { font-size: 24px; font-weight: 200; line-height: 1; }
@@ -312,6 +312,30 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
     <input type="file" id="hereIn" multiple class="hidden">
   </section>
 
+  <!-- МЕНЮ «КУБИК» (по нажатию на логотип) -->
+  <section id="cube" class="hidden">
+    <header>
+      <button class="back" data-home aria-label="back"><svg class="i"><use href="#i-back"/></svg></button>
+      <h1 data-t="cubeMenu"></h1>
+    </header>
+    <div class="set">
+      <div class="panel">
+        <h4 data-t="face"></h4>
+        <div class="faces" id="faceGrid"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="screen"></h4>
+        <div class="stack">
+          <select class="field" id="dimSel"></select>
+          <select class="field" id="offSel"></select>
+        </div>
+        <div class="kv" style="margin-top:10px"><span data-t="nightDim"></span></div>
+        <div class="seg" style="margin-top:6px"><button class="btn" id="ndOn" data-t="on"></button><button class="btn" id="ndOff" data-t="off"></button></div>
+        <div class="note" data-t="screenNote"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- НАСТРОЙКИ -->
   <section id="settings" class="hidden">
     <header>
@@ -350,17 +374,6 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
           <button class="btn ghost wide" id="timeBtn"><svg class="i"><use href="#i-refresh"/></svg><span data-t="phoneTime"></span></button>
           <div class="note" style="margin:0" data-t="timeNote"></div>
         </div>
-      </div>
-      <div class="panel">
-        <h4 data-t="screen"></h4>
-        <div class="stack">
-          <select class="field" id="faceSel"></select>
-          <select class="field" id="dimSel"></select>
-          <select class="field" id="offSel"></select>
-        </div>
-        <div class="kv" style="margin-top:10px"><span data-t="nightDim"></span></div>
-        <div class="seg" style="margin-top:6px"><button class="btn" id="ndOn" data-t="on"></button><button class="btn" id="ndOff" data-t="off"></button></div>
-        <div class="note" data-t="screenNote"></div>
       </div>
       <div class="panel">
         <h4>USB</h4>
@@ -463,7 +476,7 @@ var T = {
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
     clip: "Буфер обмена", clipSend: "Отправить", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
-    screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры",
+    cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры",
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     nightDim: "Ночью (22:00–07:00) светить слабее",
     screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. На кубике: долгое нажатие на экран меняет циферблат, свайп вправо — календарь, кнопка PWR — погасить или включить экран.",
@@ -504,7 +517,7 @@ var T = {
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
     clip: "Clipboard", clipSend: "Send", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
-    screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits",
+    cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits",
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     nightDim: "Dimmer at night (22:00–07:00)",
     screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. On CubiX: long press on the screen changes the clock face, swipe right shows the calendar, the PWR button turns the screen off or on.",
@@ -650,7 +663,7 @@ if (demo) (function () {
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false },
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, fsRev: 1 });
   };
   var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, night: true };
   api.clipGet = function () { return wait(100, dclip); };
@@ -732,9 +745,8 @@ function dialog(text, withInput, value, danger) {
 window.addEventListener("unhandledrejection", function (e) { if (e.reason === 0) e.preventDefault(); });
 function ask(text, value) { return dialog(text, true, value); }
 function sure(text, danger) { return dialog(text, false, "", danger).then(function (ok) { if (!ok) throw 0; }); }
-// Быстрое меню по нажатию на логотип: выбор циферблата на кубике
-function quickMenu() {
-  var s = $("sheet"), bg = $("sheetBg");
+// Меню «Кубик»: циферблаты с превью (выбор сразу применяется на кубике)
+function renderFaces() {
   var face = st && st.screen ? st.screen.face : 0;
   var d = st && st.timeOk ? new Date((st.time + st.tz * 60) * 1000) : new Date();
   var utc = st && st.timeOk;
@@ -747,16 +759,31 @@ function quickMenu() {
     '<span class="t l">' + H + ":" + M + '</span><span class="d">' + wd + "</span>",
     '<span class="cs">' + cards(H) + '<span style="color:#48484a;font-weight:700">:</span>' + cards(M) + '</span><span class="cs">' + cards("00", " s") + "</span>"
   ];
-  s.innerHTML = '<div class="title">' + esc(t("face")) + '</div><div class="faces">' + prev.map(function (p, i) {
+  var g = $("faceGrid");
+  g.innerHTML = prev.map(function (p, i) {
     return '<button data-f="' + i + '"' + (i === face ? ' class="on"' : "") + '><span class="fp">' + p + "</span><span>" + esc(t("face" + i)) + "</span></button>";
-  }).join("") + '</div><button class="cancel" id="qmClose">' + esc(t("cancel")) + "</button>";
-  Array.prototype.forEach.call(s.querySelectorAll(".faces button"), function (b) {
-    b.onclick = function () { bg.classList.remove("show"); saveScreen({ face: +b.getAttribute("data-f") }); };
+  }).join("");
+  Array.prototype.forEach.call(g.querySelectorAll("button"), function (b) {
+    b.onclick = function () { var f = +b.getAttribute("data-f"); if (!st || !st.screen || st.screen.face !== f) saveScreen({ face: f }); };
   });
-  $("qmClose").onclick = function () { bg.classList.remove("show"); };
-  bg.classList.add("show");
 }
-$("logoBtn").onclick = quickMenu;
+function renderCube() {
+  renderFaces();
+  var sc = (st && st.screen) || { face: 0, dim: 180, off: 0, night: true };
+  var active = document.activeElement;
+  function dur(v) { return v === 0 ? t("never") : v < 60 ? t("sec", v) : v < 3600 ? t("min1", v / 60) : t("hour1"); }
+  if (active !== $("dimSel")) {
+    $("dimSel").innerHTML = [30, 60, 180, 300, 600, 0].map(function (v) { return '<option value="' + v + '">' + t("dimAfter") + ": " + dur(v) + "</option>"; }).join("");
+    $("dimSel").value = String(sc.dim);
+  }
+  if (active !== $("offSel")) {
+    $("offSel").innerHTML = [0, 300, 600, 1800, 3600].map(function (v) { return '<option value="' + v + '">' + t("offAfter") + ": " + dur(v) + "</option>"; }).join("");
+    $("offSel").value = String(sc.off);
+  }
+  $("ndOn").className = "btn" + (sc.night ? "" : " ghost");
+  $("ndOff").className = "btn" + (sc.night ? " ghost" : "");
+}
+$("logoBtn").onclick = function () { show("cube"); };
 $("sheetBg").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
 $("viewX").onclick = $("viewer").onclick = function () { $("viewer").classList.remove("show"); $("viewImg").src = ""; };
 
@@ -774,11 +801,12 @@ function openFile(p, name) {
 /* ---------- экраны ---------- */
 var screen = "home";
 function show(name, noPush) {
-  ["home", "send", "browse", "settings"].forEach(function (s) { $(s).classList.toggle("hidden", s !== name); });
+  ["home", "send", "browse", "settings", "cube"].forEach(function (s) { $(s).classList.toggle("hidden", s !== name); });
   screen = name;
   if (name !== "browse") endSelect();
   if (name === "browse") loadDir();
   if (name === "settings") renderSettings();
+  if (name === "cube") renderCube();
   if (name === "home") loadClip();
   if (!noPush) try { history.pushState({ s: name, p: cwd }, ""); } catch (e) {}
   updateDock();
@@ -804,6 +832,7 @@ function applyLang() {
   renderStatus(); renderUploads();
   if (screen === "browse") renderList();
   if (screen === "settings") renderSettings();
+  if (screen === "cube") renderCube();
 }
 function setLang(l) { lang = l; store("cc_lang", l); applyLang(); }
 $("langEn").onclick = function () { setLang("en"); };
@@ -812,7 +841,14 @@ $("langRu").onclick = function () { setLang("ru"); };
 /* ---------- состояние кубика ---------- */
 var st = null, offline = false;
 function poll() {
-  api.status().then(function (s) { st = s; offline = false; renderStatus(); if (screen === "settings") renderSettings(); })
+  api.status().then(function (s) {
+    var rev = st ? st.fsRev : undefined;
+    st = s; offline = false; renderStatus();
+    if (screen === "settings") renderSettings();
+    if (screen === "cube") renderCube();
+    // файлы изменились (через Wi-Fi или компьютер) — тихо перечитать список
+    if (screen === "browse" && !selecting && s.fsRev != null && rev != null && s.fsRev !== rev) loadDir(true);
+  })
     .catch(function () { if (!offline) { offline = true; toast(t("offline")); } });
 }
 function renderUsb() {
@@ -924,7 +960,11 @@ var sortMode = store("cc_sort") || "new";
 $("sort").value = sortMode;
 $("sort").onchange = function () { sortMode = this.value; store("cc_sort", sortMode); renderList(); };
 $("search").oninput = renderList;
-function loadDir() {
+function loadDir(quiet) {
+  if (quiet) {   // фоновое обновление: без блокировки кнопки и без сообщений об ошибках
+    var at = cwd;
+    return api.list(cwd).then(function (r) { if (at === cwd && screen === "browse" && !selecting) { items = r.items || []; renderList(); } }).catch(function () {});
+  }
   $("refreshBtn").disabled = true;
   api.list(cwd).then(function (r) { items = r.items || []; renderList(); })
     .catch(function (e) { if (e.message === "503" || e.message === "usb") { items = []; renderList(); return toast(t("usbBusy")); } if (cwd) { cwd = ""; return loadDir(); } items = []; renderList(); toast(t("offline")); })
@@ -1070,23 +1110,6 @@ function renderSettings() {
   } else $("sTime").textContent = t("notSet");
   if (document.activeElement !== $("tzSel")) $("tzSel").value = String(st.tz);
   $("sReset").textContent = st.lastReset || "—";
-  var sc = st.screen || { face: 0, dim: 180, off: 0, night: true };
-  var active = document.activeElement;
-  if (active !== $("faceSel")) {
-    $("faceSel").innerHTML = [0, 1, 2].map(function (v) { return '<option value="' + v + '">' + t("face") + ": " + t("face" + v) + "</option>"; }).join("");
-    $("faceSel").value = String(sc.face);
-  }
-  function dur(v) { return v === 0 ? t("never") : v < 60 ? t("sec", v) : v < 3600 ? t("min1", v / 60) : t("hour1"); }
-  if (active !== $("dimSel")) {
-    $("dimSel").innerHTML = [30, 60, 180, 300, 600, 0].map(function (v) { return '<option value="' + v + '">' + t("dimAfter") + ": " + dur(v) + "</option>"; }).join("");
-    $("dimSel").value = String(sc.dim);
-  }
-  if (active !== $("offSel")) {
-    $("offSel").innerHTML = [0, 300, 600, 1800, 3600].map(function (v) { return '<option value="' + v + '">' + t("offAfter") + ": " + dur(v) + "</option>"; }).join("");
-    $("offSel").value = String(sc.off);
-  }
-  $("ndOn").className = "btn" + (sc.night ? "" : " ghost");
-  $("ndOff").className = "btn" + (sc.night ? " ghost" : "");
   var nr = st.night || { on: true, min: 240 };
   $("nrOn").className = "btn" + (nr.on ? "" : " ghost");
   $("nrOff").className = "btn" + (nr.on ? " ghost" : "");
@@ -1135,10 +1158,9 @@ $("recentSel").onchange = function () {
 function saveScreen(patch) {
   var sc = Object.assign({ face: 0, dim: 180, off: 0, night: true }, st && st.screen, patch);
   if (st) st.screen = sc;
-  renderSettings();
+  renderCube();
   api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
 }
-$("faceSel").onchange = function () { saveScreen({ face: +this.value }); };
 $("dimSel").onchange = function () { saveScreen({ dim: +this.value }); };
 $("offSel").onchange = function () { saveScreen({ off: +this.value }); };
 $("ndOn").onclick = function () { saveScreen({ night: true }); };

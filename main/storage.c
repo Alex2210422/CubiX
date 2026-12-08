@@ -35,6 +35,7 @@ static bool s_flash_mode = false;
 static bool s_mtp_mode = false;
 static tinyusb_msc_storage_handle_t s_msc = NULL;
 static volatile bool s_host = false;           // компьютер подключён (USB настроен хостом)
+static volatile uint32_t s_fs_rev = 1;       // счётчик изменений файлов
 static bool s_on_usb = false;                  // память сейчас у компьютера
 static bool s_want_usb = true;                 // отдавать память компьютеру (false после «Обновить»)
 
@@ -70,6 +71,7 @@ static void set_owner(bool usb)
         return;
     }
     s_on_usb = usb;
+    s_fs_rev++;                                  // список файлов на странице перечитать
     ESP_LOGI(TAG, "%s", usb ? "Storage given to computer" : "Storage with CubiX");
 }
 
@@ -246,6 +248,9 @@ void storage_release(void)
     if (s_busy > 0) s_busy--;
     xSemaphoreGive(s_lock);
 }
+
+void storage_fs_changed(void) { s_fs_rev++; }
+uint32_t storage_fs_rev(void) { return s_fs_rev; }
 
 void storage_update_usage(void)
 {
