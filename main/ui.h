@@ -9,6 +9,7 @@ void ui_update(void);        // раз в полсекунды
 void ui_toggle_qr(void);     // показать/спрятать QR-код (короткое нажатие KEY)
 void ui_toggle_screen(void); // погасить/зажечь экран
 void ui_wake(void);          // разбудить приглушённый экран
+bool ui_is_lit(void);
 bool ui_is_awake(void);      // экран светится нормально (не погашен и не приглушён)
 bool ui_player_open(void);   // открыт экран плеера (KEY/BOOT — громкость)
 
@@ -37,5 +38,11 @@ bool ui_utc_get(void);
 void ui_utc_set(bool on);
 bool ui_saver_get(void);
 void ui_saver_set(bool on);
+// яркость «спящих» часов: 0 Low, 1 Medium, 2 High
+int  ui_saver_br_get(void);
+bool ui_saver_br_set(int v);
+// цвет темы (акцент): 0 красный … 9 розовый
+int  ui_accent_get(void);
+bool ui_accent_set(int v);
 void ui_sched_get(bool *on, int *from_min, int *to_min);
 bool ui_sched_set(bool on, int from_min, int to_min);

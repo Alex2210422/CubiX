@@ -63,7 +63,12 @@ static bool s_light = false;             // сейчас светлая тема
 #define C_ACCENT  lv_color_hex(0x4F8CFF)
 #define C_WARN    lv_color_hex(0xF0B429)
 #define C_RED     lv_color_hex(0xF85149)
-#define C_IOS_RED lv_color_hex(0xFF453A)
+// цвет темы (акцент) — выбирается в веб-меню «Кубик»: 10 цветов iOS, тёмный / светлый вариант
+static volatile int s_acc = 0;
+static const uint32_t ACC_D[10] = { 0xFF453A, 0xFF9F0A, 0xFFD60A, 0x30D158, 0x63E6E2, 0x40C8E0, 0x0A84FF, 0x5E5CE6, 0xBF5AF2, 0xFF375F };
+static const uint32_t ACC_L[10] = { 0xFF3B30, 0xFF9500, 0xFFCC00, 0x34C759, 0x00C7BE, 0x30B0C7, 0x007AFF, 0x5856D6, 0xAF52DE, 0xFF2D55 };
+#define C_IOS_RED TH(ACC_D[s_acc], ACC_L[s_acc])
+#define C_ON_ACC  (s_acc == 2 || s_acc == 4 ? lv_color_black() : lv_color_white())   // текст на кружке цвета темы
 #define C_CARD    TH(0x1C1C1E, 0xEDEDF2)
 #define C_FLAP    TH(0x2C2C2E, 0xE0E0E6)
 #define C_LINE    TH(0x3A3A3C, 0xD1D1D6)     // полоски, дорожки ползунков, мелкие риски
@@ -86,7 +91,8 @@ static volatile int s_dim_s = 180;       // приглушить через, с 
 static volatile int s_off_s = 0;         // погасить через, с (0 = никогда)
 static volatile int s_theme = 0;         // 0 тёмная, 1 светлая, 2 авто (светлая 07–22)
 static volatile bool s_utc = false;      // строка «UTC 13:13» под датой на всех циферблатах
-static volatile bool s_saver = true;     // погас по таймеру — маленькие тусклые часы, раз в минуту на новом месте
+static volatile bool s_saver = true;     // погас по таймеру — тусклые часы, раз в минуту на новом месте
+static volatile int s_ssbr = 1;          // яркость этих часов: 0 Low, 1 Medium, 2 High
 static volatile bool s_sch = false;      // гасить экран по расписанию
 static volatile int s_sch_from = 23 * 60, s_sch_to = 7 * 60;   // минуты от полуночи
 static volatile int s_br_day = 70;       // % яркости днём
@@ -108,6 +114,8 @@ static void settings_load(void)
     }
     if (nvs_get_u8(h, "utc", &u8) == ESP_OK) s_utc = u8 != 0;
     if (nvs_get_u8(h, "saver", &u8) == ESP_OK) s_saver = u8 != 0;
+    if (nvs_get_u8(h, "ssbr", &u8) == ESP_OK && u8 < 3) s_ssbr = u8;
+    if (nvs_get_u8(h, "acc", &u8) == ESP_OK && u8 < 10) s_acc = u8;
     if (nvs_get_u8(h, "sch", &u8) == ESP_OK) s_sch = u8 != 0;
     if (nvs_get_u16(h, "schf", &u16) == ESP_OK && u16 < 1440) s_sch_from = u16;
     if (nvs_get_u16(h, "scht", &u16) == ESP_OK && u16 < 1440) s_sch_to = u16;
@@ -130,6 +138,8 @@ static void settings_save(void)
     nvs_set_u8(h, "theme", (uint8_t)s_theme);
     nvs_set_u8(h, "utc", s_utc ? 1 : 0);
     nvs_set_u8(h, "saver", s_saver ? 1 : 0);
+    nvs_set_u8(h, "ssbr", (uint8_t)s_ssbr);
+    nvs_set_u8(h, "acc", (uint8_t)s_acc);
     nvs_set_u8(h, "sch", s_sch ? 1 : 0);
     nvs_set_u16(h, "schf", (uint16_t)s_sch_from);
     nvs_set_u16(h, "scht", (uint16_t)s_sch_to);
@@ -190,6 +200,10 @@ bool ui_utc_get(void) { return s_utc; }
 void ui_utc_set(bool on) { s_utc = on; settings_save(); }
 bool ui_saver_get(void) { return s_saver; }
 void ui_saver_set(bool on) { s_saver = on; settings_save(); }
+int ui_saver_br_get(void) { return s_ssbr; }
+bool ui_saver_br_set(int v) { if (v < 0 || v > 2) return false; s_ssbr = v; settings_save(); return true; }
+int ui_accent_get(void) { return s_acc; }
+bool ui_accent_set(int v) { if (v < 0 || v > 9) return false; s_acc = v; settings_save(); return true; }
 void ui_sched_get(bool *on, int *from_min, int *to_min) { *on = s_sch; *from_min = s_sch_from; *to_min = s_sch_to; }
 bool ui_sched_set(bool on, int from_min, int to_min)
 {
@@ -724,7 +738,7 @@ static void cal_open(int year, int month)
             lv_obj_set_style_bg_color(dot, C_IOS_RED, 0);
             lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
         }
-        lv_obj_t *l = mk_label(s_cal, &font_cube_28, today ? lv_color_white() : col >= 5 ? lv_color_hex(0x8E8E93) : C_TEXT);
+        lv_obj_t *l = mk_label(s_cal, &font_cube_28, today ? C_ON_ACC : col >= 5 ? lv_color_hex(0x8E8E93) : C_TEXT);
         snprintf(buf, sizeof(buf), "%d", d);
         lv_label_set_text(l, buf);
         lv_obj_set_width(l, cw);
@@ -1183,7 +1197,7 @@ static void pl_open(void)
     lv_obj_set_size(P.body, 480, 480);
     lv_obj_t *b = P.body;
     if (s_pl_style == 0) {                               // «Кольцо»
-        P.app = mk_label(b, &font_cube_20, C_PINK);
+        P.app = mk_label(b, &font_cube_20, C_IOS_RED);
         lv_obj_set_pos(P.app, 44, 30);
         P.clock = mk_label(b, &font_cube_20, C_MUTED);
         lv_obj_align(P.clock, LV_ALIGN_TOP_RIGHT, -44, 30);
@@ -1199,7 +1213,7 @@ static void pl_open(void)
         lv_obj_set_style_arc_width(P.arc, 6, LV_PART_MAIN);
         lv_obj_set_style_arc_width(P.arc, 6, LV_PART_INDICATOR);
         lv_obj_set_style_arc_color(P.arc, C_CARD, LV_PART_MAIN);
-        lv_obj_set_style_arc_color(P.arc, C_PINK, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(P.arc, C_IOS_RED, LV_PART_INDICATOR);
         P.time = mk_label(b, &font_clk_64, C_TEXT);
         lv_obj_align(P.time, LV_ALIGN_TOP_MID, 0, 116);
         P.total = mk_label(b, &font_cube_20, C_DIM2);
@@ -1260,8 +1274,8 @@ static void pl_open(void)
         lv_obj_set_size(sq, 116, 116);
         lv_obj_set_pos(sq, 44, 84);
         lv_obj_set_style_radius(sq, 26, 0);
-        lv_obj_set_style_bg_color(sq, C_PINK, 0);
-        lv_obj_set_style_bg_grad_color(sq, lv_color_hex(0x8E1D3B), 0);
+        lv_obj_set_style_bg_color(sq, C_IOS_RED, 0);
+        lv_obj_set_style_bg_grad_color(sq, lv_color_darken(C_IOS_RED, LV_OPA_50), 0);
         lv_obj_set_style_bg_grad_dir(sq, LV_GRAD_DIR_VER, 0);
         lv_obj_set_style_bg_opa(sq, LV_OPA_COVER, 0);
         lv_obj_t *ic = mk_label(sq, &font_sym_56, lv_color_white());
@@ -1907,6 +1921,8 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         l_ss = mk_label(s_ss, &font_clk_saver, lv_color_hex(0x8E8E93));
         lv_obj_move_foreground(s_ss);
     }
+    static const uint32_t SS_COL[3] = { 0x8E8E93, 0xC7C7CC, 0xF2F2F7 };      // Low / Medium / High
+    lv_obj_set_style_text_color(l_ss, lv_color_hex(SS_COL[s_ssbr]), 0);
     int key = time_ok ? tm->tm_hour * 60 + tm->tm_min : -2;
     if (key == s_ss_min) return;
     s_ss_min = key;
@@ -1916,7 +1932,10 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
     lv_label_set_text(l_ss, buf);
     lv_obj_update_layout(l_ss);
     int w = lv_obj_get_width(l_ss), h = lv_obj_get_height(l_ss);
-    lv_obj_set_pos(l_ss, lv_rand(40, 480 - 40 - w), lv_rand(40, 480 - 40 - h));
+    // крупные цифры (148 px): по ширине места мало — отступ от края меньше, по высоте ездят как раньше
+    int mx = (480 - w) / 2 < 40 ? (480 - w) / 2 : 40;
+    if (mx < 0) mx = 0;
+    lv_obj_set_pos(l_ss, lv_rand(mx, 480 - mx - w), lv_rand(40, 480 - 40 - h));
 }
 
 // Смена темы: фон, верхняя строка, OTA, циферблат заново; шторка/календарь/список закрываются, плеер пересоздаётся
@@ -1989,6 +2008,9 @@ void ui_update(void)
     {
         bool want = s_theme == 1 || (s_theme == 2 && time_ok && !is_night(&tm, time_ok));   // авто: светлая днём
         if (want != s_light) theme_apply(want);
+        static int acc_shown = -1;                      // сменили цвет темы в веб-меню — перерисовать
+        if (acc_shown < 0) acc_shown = s_acc;
+        else if (acc_shown != s_acc) { acc_shown = s_acc; theme_apply(s_light); }
     }
     bool awake = ui_is_awake();
     if (s_face_built == 0) face0_update(&tm, time_ok);
@@ -2177,7 +2199,7 @@ void ui_update(void)
     } else if (s_screen_off) {
         set_brightness(0);
     } else if (saver) {
-        int d = normal / 4;                 // маленькие часы — тускло
+        int d = s_ssbr == 0 ? normal / 4 : s_ssbr == 1 ? normal / 2 : normal;   // Low / Medium / High
         set_brightness(d < BRIGHT_MIN + 1 ? BRIGHT_MIN + 1 : d);
     } else if (lvl == 2) {
         set_brightness(0);
@@ -2242,6 +2264,11 @@ void ui_wake(void)
 bool ui_is_awake(void)
 {
     return !s_screen_off && s_sleep == 0;
+}
+
+bool ui_is_lit(void)                     // экран виден: светится или приглушён (не погашен)
+{
+    return !s_screen_off && s_sleep < 2;
 }
 
 void ui_toggle_screen(void)

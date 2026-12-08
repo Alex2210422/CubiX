@@ -54,16 +54,16 @@ static void on_button(btn_id_t id, btn_event_t ev)
         else alarm_dismiss();
         return;
     }
-    // Экран плеера: KEY — громче, BOOT — тише; подержать KEY — следующий трек, BOOT — предыдущий
+    // Экран плеера: нажать KEY — следующий трек, BOOT — предыдущий; держать KEY — громче, BOOT — тише (пока держишь)
     if ((id == BTN_KEY || id == BTN_BOOT) && ui_player_open()) {
-        static uint32_t last_rep[BTN_COUNT];
-        if (ev == BTN_SHORT) ble_music_cmd(id == BTN_KEY ? 5 : 6);
-        else if (ev == BTN_REPEAT) {
-            uint32_t now = app_millis();
-            bool first = now - last_rep[id] > 400;          // первый повтор этого нажатия (~0,6 с)
-            last_rep[id] = now;
-            if (first) ble_music_cmd(id == BTN_KEY ? 3 : 4);
-        }
+        if (ev == BTN_SHORT) ble_music_cmd(id == BTN_KEY ? 3 : 4);
+        else if (ev == BTN_REPEAT) ble_music_cmd(id == BTN_KEY ? 5 : 6);   // каждые 0,25 с удержания
+        if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }
+        return;
+    }
+    // Экран плеера светится: PWR — пауза / дальше (экран погаснет сам по таймеру)
+    if (id == BTN_PWR && ev == BTN_SHORT && ui_player_open() && ui_is_lit()) {
+        ble_music_cmd(2);
         if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }
         return;
     }
