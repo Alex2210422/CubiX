@@ -67,7 +67,7 @@ lv_display_t *display_start(void)
     esp_lv_adapter_config_t acfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
     if (esp_lv_adapter_init(&acfg) != ESP_OK) return NULL;
 
-    const int BUF_H = 16;   // 480 x 16 x 2 байта = 15 КБ на буфер, два буфера (память нужна Wi-Fi и USB)
+    const int BUF_H = 12;   // 480 x 12 x 2 байта = 11,5 КБ на буфер, два буфера (память нужна Wi-Fi и USB)
     const bsp_display_config_t dcfg = { .max_transfer_sz = BSP_LCD_H_RES * BUF_H * 2 };
     esp_lcd_panel_handle_t panel = NULL;
     if (bsp_display_new(&dcfg, &panel, &s_io) != ESP_OK || !panel) return NULL;

@@ -201,6 +201,13 @@ bool ble_music_cmd(int cmd)
 static void copy_val(char *dst, int size, const uint8_t *v, int len)
 {
     if (len > size - 1) len = size - 1;
+    // iPhone обрезает длинные строки по байтам — не оставляем половинку русской буквы в конце
+    int i = len;
+    while (i > 0 && (v[i - 1] & 0xC0) == 0x80) i--;                 // хвост из байтов-продолжений
+    if (i > 0 && v[i - 1] >= 0xC0) {                                // начало многобайтного символа
+        int need = v[i - 1] >= 0xF0 ? 4 : v[i - 1] >= 0xE0 ? 3 : 2;
+        if (len - (i - 1) < need) len = i - 1;                      // символ не целиком — отрезаем
+    }
     memcpy(dst, v, len);
     dst[len] = 0;
 }

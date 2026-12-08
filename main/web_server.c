@@ -40,6 +40,13 @@ extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[]   asm("_binary_index_html_end");
 
 #define IO_BUF_SIZE   (8 * 1024)     // внутренняя память (быстро для SD), её мало — 8 КБ хватает
+
+// Буфер для файлов: лучше во внутренней памяти (SD-карта пишет напрямую), если там нет куска 8 КБ —
+// во внешней (медленнее, но загрузка не сорвётся)
+static void *io_buf_alloc(void)
+{
+    return heap_caps_malloc_prefer(IO_BUF_SIZE, 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+}
 #define PATH_MAX_LEN  512
 #define RECENT_MAX    12
 #define RECENT_KEEP_DEF 30    // «Just received» по умолчанию 30 с (0 = выключено)
@@ -429,7 +436,7 @@ static esp_err_t h_file(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Content-Length", len);   // браузер покажет прогресс скачивания
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
 
-    char *buf = heap_caps_malloc(IO_BUF_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    char *buf = io_buf_alloc();
     esp_err_t ret = ESP_OK;
     if (!buf) {
         ret = ESP_ERR_NO_MEM;
@@ -475,7 +482,7 @@ static esp_err_t h_upload(httpd_req_t *req)
 
     FILE *f = fopen(tmp, "wb");
     if (!f) return send_err(req, "500 Internal Server Error", "create failed");
-    char *buf = heap_caps_malloc(IO_BUF_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    char *buf = io_buf_alloc();
     if (!buf) { fclose(f); unlink(tmp); return send_err(req, "500 Internal Server Error", "no memory"); }
 
     size_t left = req->content_len;
@@ -666,7 +673,7 @@ static esp_err_t h_ota(httpd_req_t *req)
     if (!part) return send_err(req, "500 Internal Server Error", "no ota partition");
     if (req->content_len < 1024 || req->content_len > part->size) return send_err(req, "400 Bad Request", "bad size");
 
-    char *buf = heap_caps_malloc(IO_BUF_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    char *buf = io_buf_alloc();
     if (!buf) return send_err(req, "500 Internal Server Error", "no memory");
 
     esp_ota_handle_t h = 0;
