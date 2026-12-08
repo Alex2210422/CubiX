@@ -161,6 +161,10 @@ void health_poll(bool screen_awake)
 {
     static uint32_t n = 0;
     n++;
+    if (n <= 60 && n % 2 == 0)                // первые 30 с: сколько внутренней памяти (для отладки)
+        ESP_LOGW(TAG, "RAM %us: free %u B, largest %u B", (unsigned)(n / 2),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     if (n % 60 != 15) return;                 // всё ниже — раз в 30 с
     flush_warnings();
 

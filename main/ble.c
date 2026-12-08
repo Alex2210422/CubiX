@@ -2,6 +2,7 @@
 // После шифрования (сопряжения) находим на iPhone сервисы Apple:
 //   ANCS — уведомления: Notification Source (что пришло) → запрос текста → Data Source (текст);
 //   AMS  — музыка: подписка на название/исполнителя/состояние/громкость + команды (пауза, next…).
+#include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "ble.h"
 #include <stdio.h>
@@ -519,9 +520,40 @@ void ble_init(void)
     uuid_parse(&U_EU,   "2F7CABCE-808D-411F-9A0C-BB92BA96C102");
 }
 
+// Защита: если кубик дважды подряд перезапустился в первую минуту после включения Bluetooth,
+// Bluetooth выключается сам, чтобы кубик снова работал (включить обратно можно на странице).
+static void ble_boot_ok(void *arg)
+{
+    nvs_handle_t h;
+    if (nvs_open("ble", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, "boots", 0);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static bool ble_boot_guard(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("ble", NVS_READWRITE, &h) != ESP_OK) return true;
+    uint8_t boots = 0;
+    nvs_get_u8(h, "boots", &boots);
+    bool ok = boots < 2;
+    if (!ok) { s_en = false; nvs_set_u8(h, "en", 0); boots = 0; }
+    else boots++;
+    nvs_set_u8(h, "boots", boots);
+    nvs_commit(h);
+    nvs_close(h);
+    if (!ok) { ESP_LOGW(TAG, "Bluetooth turned off: cube restarted twice right after start"); return false; }
+    const esp_timer_create_args_t ta = { .callback = ble_boot_ok, .name = "ble_ok" };
+    esp_timer_handle_t t;
+    if (esp_timer_create(&ta, &t) == ESP_OK) esp_timer_start_once(t, 90 * 1000000ULL);
+    return true;
+}
+
 void ble_start(void)
 {
     if (!s_en) { ESP_LOGI(TAG, "Bluetooth off in settings"); return; }
+    if (!ble_boot_guard()) return;
 
     ESP_LOGI(TAG, "Before Bluetooth: free internal %u B, largest %u B",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
