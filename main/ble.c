@@ -2,6 +2,8 @@
 // После шифрования (сопряжения) находим на iPhone сервисы Apple:
 //   ANCS — уведомления: Notification Source (что пришло) → запрос текста → Data Source (текст);
 //   AMS  — музыка: подписка на название/исполнителя/состояние/громкость + команды (пауза, next…).
+#include "esp_system.h"
+#include "esp_wifi.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "ble.h"
@@ -46,7 +48,7 @@ static SemaphoreHandle_t s_mx;
 #define LOCK()   xSemaphoreTake(s_mx, portMAX_DELAY)
 #define UNLOCK() xSemaphoreGive(s_mx)
 
-static bool s_en = true;
+static bool s_en = false;          // по умолчанию выключен (опыт: с ним не хватало памяти Wi-Fi)
 static ble_cfg_t s_cfg = { .nmode = 1, .nsnd = true, .pstyle = 0 };
 static uint8_t s_own_addr_type;
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
@@ -82,7 +84,7 @@ static void cfg_save(void)
 {
     nvs_handle_t h;
     if (nvs_open("ble", NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_set_u8(h, "en", s_en);
+    nvs_set_u8(h, "on", s_en);
     nvs_set_u8(h, "nmode", s_cfg.nmode);
     nvs_set_u8(h, "nsnd", s_cfg.nsnd);
     nvs_set_u8(h, "pstyle", s_cfg.pstyle);
@@ -96,7 +98,7 @@ static void cfg_load(void)
     nvs_handle_t h;
     if (nvs_open("ble", NVS_READONLY, &h) != ESP_OK) return;
     uint8_t v;
-    if (nvs_get_u8(h, "en", &v) == ESP_OK) s_en = v;
+    if (nvs_get_u8(h, "on", &v) == ESP_OK) s_en = v;
     if (nvs_get_u8(h, "nmode", &v) == ESP_OK && v < 2) s_cfg.nmode = v;
     if (nvs_get_u8(h, "nsnd", &v) == ESP_OK) s_cfg.nsnd = v;
     if (nvs_get_u8(h, "pstyle", &v) == ESP_OK && v < 2) s_cfg.pstyle = v;
@@ -531,6 +533,19 @@ static void ble_boot_ok(void *arg)
     nvs_close(h);
 }
 
+// Вторая защита: если с Bluetooth Wi-Fi за минуту так и не подключился к сети — выключаем Bluetooth и перезапускаемся
+static void ble_wifi_check(void *arg)
+{
+    wifi_config_t wc = {0};
+    wifi_ap_record_t ap;
+    if (esp_wifi_get_config(WIFI_IF_STA, &wc) != ESP_OK || !wc.sta.ssid[0]) return;   // сеть не настроена
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) return;                                // подключён — всё хорошо
+    ESP_LOGW(TAG, "Wi-Fi not connected with Bluetooth on: turning Bluetooth off and restarting");
+    nvs_handle_t h;
+    if (nvs_open("ble", NVS_READWRITE, &h) == ESP_OK) { nvs_set_u8(h, "on", 0); nvs_commit(h); nvs_close(h); }
+    esp_restart();
+}
+
 static bool ble_boot_guard(void)
 {
     nvs_handle_t h;
@@ -538,7 +553,7 @@ static bool ble_boot_guard(void)
     uint8_t boots = 0;
     nvs_get_u8(h, "boots", &boots);
     bool ok = boots < 2;
-    if (!ok) { s_en = false; nvs_set_u8(h, "en", 0); boots = 0; }
+    if (!ok) { s_en = false; nvs_set_u8(h, "on", 0); boots = 0; }
     else boots++;
     nvs_set_u8(h, "boots", boots);
     nvs_commit(h);
@@ -547,6 +562,8 @@ static bool ble_boot_guard(void)
     const esp_timer_create_args_t ta = { .callback = ble_boot_ok, .name = "ble_ok" };
     esp_timer_handle_t t;
     if (esp_timer_create(&ta, &t) == ESP_OK) esp_timer_start_once(t, 90 * 1000000ULL);
+    const esp_timer_create_args_t tw = { .callback = ble_wifi_check, .name = "ble_wifi" };
+    if (esp_timer_create(&tw, &t) == ESP_OK) esp_timer_start_once(t, 60 * 1000000ULL);
     return true;
 }
 
