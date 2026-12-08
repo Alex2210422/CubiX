@@ -11,6 +11,7 @@
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "nvs.h"
 #include "app_state.h"
 #include "clock.h"
@@ -30,6 +31,8 @@ LV_FONT_DECLARE(font_clk_flip);     // Inter 700, 112 px — перекидны�
 LV_FONT_DECLARE(font_clk_flip_s);   // Inter 700, 52 px — перекидные секунды и двоеточие
 LV_FONT_DECLARE(font_clk_64);       // Inter 200, 64 px — время трека в плеере «Кольцо»
 LV_FONT_DECLARE(font_clk_saver);    // Inter 300, 92 px — часы, когда экран погас (цифры, «:», «-»)
+LV_FONT_DECLARE(font_sym_26);       // значки приложений в списке уведомлений
+LV_FONT_DECLARE(font_batt_38);      // батарея на часах (Montserrat 38 + значки батареи)
 LV_FONT_DECLARE(font_sym_18);       // значки приложений, маленькие: ряд пропущенных уведомлений
 LV_FONT_DECLARE(font_sym_56);       // значки (Font Awesome): приложения и кнопки плеера
 LV_FONT_DECLARE(font_sym_100);      // крупные значки приложений
@@ -672,9 +675,10 @@ static void cal_arrow_cb(lv_event_t *e)      // стрелки ‹ › у наз
 
 static void cal_arrow(int x, const char *sym, int d)
 {
-    lv_obj_t *b = mk_box(s_cal);
-    lv_obj_set_size(b, 72, 68);
-    lv_obj_set_pos(b, x, 17);
+    lv_obj_t *b = mk_box(s_cal);                 // стрелка та же, а зона касания большая (невидимая)
+    lv_obj_set_size(b, 100, 100);
+    lv_obj_set_pos(b, x, 2);
+    lv_obj_set_ext_click_area(b, 10);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_opa(b, LV_OPA_50, LV_STATE_PRESSED);
     lv_obj_add_event_cb(b, cal_arrow_cb, LV_EVENT_CLICKED, (void *)(intptr_t)d);
@@ -705,8 +709,8 @@ static void cal_open(int year, int month)
     snprintf(buf, sizeof(buf), "%s %d", MONTH_UP[month], year);
     lv_label_set_text(t, buf);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 34);
-    cal_arrow(8, LV_SYMBOL_LEFT, -1);
-    cal_arrow(480 - 8 - 72, LV_SYMBOL_RIGHT, +1);
+    cal_arrow(0, LV_SYMBOL_LEFT, -1);
+    cal_arrow(480 - 100, LV_SYMBOL_RIGHT, +1);
 
     static const char *HDR[] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
     // слева узкая колонка с номерами недель
@@ -1556,10 +1560,10 @@ static void shade_open(void)
 }
 
 // ---------------------------------------------------------------- список уведомлений (свайп вверх)
-// Выезжает снизу: последние уведомления с iPhone (до 4 на экране), касание по уведомлению убирает его,
-// «Clear» — все. Закрывается свайпом вниз, касанием по пустому месту или сам через 20 с.
-#define NL_AUTOCLOSE_MS (20 * 1000)
-#define NL_SHOW 4
+// Выезжает снизу: последние 10 уведомлений с iPhone крупными плитками (листаются пальцем), касание по
+// плитке убирает её, «Clear» — все. Закрывается касанием по заголовку/пустому месту или сам через 30 с.
+#define NL_AUTOCLOSE_MS (30 * 1000)
+#define NL_SHOW BLE_NTF_KEEP
 static lv_obj_t *s_nl, *s_nl_box;
 static void press_cb(lv_event_t *e);
 static void nl_fill(void);
@@ -1615,56 +1619,77 @@ static void nl_fill(void)
 {
     if (!s_nl_box) return;
     lv_obj_clean(s_nl_box);
-    static ble_ntf_t rec[NL_SHOW];
+    // 10 уведомлений ≈ 3 КБ — берём во внешней памяти (PSRAM) на время рисования, внутреннюю не трогаем
+    ble_ntf_t *rec = heap_caps_malloc(sizeof(ble_ntf_t) * NL_SHOW, MALLOC_CAP_SPIRAM);
+    if (!rec) return;
     int n = ble_ntf_recent(rec, NL_SHOW);
     if (n == 0) {
         lv_obj_t *e = mk_label(s_nl_box, &font_cube_28, C_GREY);
         lv_label_set_text(e, ble_enabled() ? "No notifications" : "Bluetooth is off");
-        lv_obj_align(e, LV_ALIGN_CENTER, 0, -30);
+        lv_obj_add_flag(e, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        lv_obj_align(e, LV_ALIGN_CENTER, 0, -60);
+        heap_caps_free(rec);
         return;
     }
     uint32_t now = app_millis();
     for (int i = 0; i < n; i++) {
-        const char *sym; lv_color_t col; char name[24], ago[12], buf[120];
+        const char *sym; lv_color_t col; char name[24], ago[12];
         app_info(rec[i].app, &sym, &col, name, sizeof(name));
         uint32_t m = (now - rec[i].ms) / 60000;
         if (m < 1) snprintf(ago, sizeof(ago), "now");
         else if (m < 60) snprintf(ago, sizeof(ago), "%lum", (unsigned long)m);
         else snprintf(ago, sizeof(ago), "%luh", (unsigned long)(m / 60));
+        // плитка: значок + приложение + время, ниже крупно «от кого», под ним весь текст
         lv_obj_t *it = mk_box(s_nl_box);
-        lv_obj_set_size(it, 416, 82);
-        lv_obj_set_pos(it, 0, i * 90);
-        lv_obj_set_style_radius(it, 18, 0);
+        lv_obj_set_size(it, LV_PCT(100), LV_SIZE_CONTENT);
+        lv_obj_set_style_min_height(it, 180, 0);
+        lv_obj_set_style_radius(it, 26, 0);
         lv_obj_set_style_bg_color(it, C_CARD, 0);
         lv_obj_set_style_bg_opa(it, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_all(it, 20, 0);
+        lv_obj_set_style_pad_row(it, 8, 0);
+        lv_obj_set_flex_flow(it, LV_FLEX_FLOW_COLUMN);
         lv_obj_add_flag(it, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(it, press_cb, LV_EVENT_PRESSED, NULL);
         lv_obj_add_event_cb(it, nl_item_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_t *dot = mk_box(it);
-        lv_obj_set_size(dot, 12, 12);
-        lv_obj_set_pos(dot, 16, 15);
-        lv_obj_set_style_radius(dot, 6, 0);
-        lv_obj_set_style_bg_color(dot, col, 0);
-        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-        lv_obj_t *t = mk_label(it, &font_cube_20, C_TEXT);
-        snprintf(buf, sizeof(buf), "%s%s%s", rec[i].title[0] ? rec[i].title : name, rec[i].title[0] ? " · " : "", rec[i].title[0] ? name : "");
-        lv_label_set_text(t, buf);
-        lv_obj_set_width(t, 300);
-        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_LEFT, 0);
-        lv_obj_set_pos(t, 38, 8);
-        lv_obj_t *a = mk_label(it, &font_cube_20, C_DIM2);
+
+        lv_obj_t *row = mk_box(it);
+        lv_obj_set_size(row, LV_PCT(100), 44);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(row, 12, 0);
+        lv_obj_t *ic = mk_box(row);
+        lv_obj_set_size(ic, 44, 44);
+        lv_obj_set_style_radius(ic, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(ic, col, 0);
+        lv_obj_set_style_bg_opa(ic, LV_OPA_COVER, 0);
+        lv_obj_t *il = mk_label(ic, &font_sym_26, lv_color_white());
+        lv_label_set_text(il, sym);
+        lv_obj_center(il);
+        lv_obj_t *an = mk_label(row, &font_cube_20, C_GREY);
+        lv_label_set_text(an, name);
+        lv_obj_set_style_text_align(an, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_set_flex_grow(an, 1);
+        lv_label_set_long_mode(an, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(an, lv_font_get_line_height(&font_cube_20));
+        lv_obj_t *a = mk_label(row, &font_cube_20, C_DIM2);
         lv_label_set_text(a, ago);
-        lv_obj_set_style_text_align(a, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_width(a, 60);
-        lv_obj_set_pos(a, 342, 8);
-        lv_obj_t *msg = mk_label(it, &font_cube_20, C_GREY);
+
+        if (rec[i].title[0]) {
+            lv_obj_t *t = mk_label(it, &font_cube_28, C_TEXT);
+            lv_label_set_text(t, rec[i].title);
+            lv_obj_set_size(t, LV_PCT(100), lv_font_get_line_height(&font_cube_28));
+            lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+            lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_LEFT, 0);
+        }
+        lv_obj_t *msg = mk_label(it, &font_cube_20, C_MSG);
         lv_label_set_text(msg, rec[i].msg);
-        lv_obj_set_size(msg, 364, 46);                      // не больше двух строк, дальше «…»
-        lv_label_set_long_mode(msg, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(msg, LV_PCT(100));                 // весь текст (до 160 знаков — 4–5 строк)
+        lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(msg, LV_TEXT_ALIGN_LEFT, 0);
-        lv_obj_set_pos(msg, 38, 33);
+        lv_obj_set_style_text_line_space(msg, 4, 0);
     }
+    heap_caps_free(rec);
 }
 
 static void nl_open(void)
@@ -1683,24 +1708,30 @@ static void nl_open(void)
 
     lv_obj_t *h = mk_label(s_nl, &font_cube_28, C_TEXT);
     lv_label_set_text(h, "Notifications");
-    lv_obj_set_pos(h, 32, 30);
-    lv_obj_t *cb = mk_box(s_nl);
-    lv_obj_set_size(cb, 100, 42);
-    lv_obj_set_pos(cb, 480 - 32 - 100, 26);
-    lv_obj_set_style_radius(cb, 21, 0);
+    lv_obj_set_pos(h, 32, 38);
+    lv_obj_t *cb = mk_box(s_nl);                         // «Clear» — крупная, под палец
+    lv_obj_set_size(cb, 150, 62);
+    lv_obj_set_pos(cb, 480 - 24 - 150, 22);
+    lv_obj_set_style_radius(cb, 31, 0);
     lv_obj_set_style_bg_color(cb, C_CARD, 0);
     lv_obj_set_style_bg_opa(cb, LV_OPA_COVER, 0);
     lv_obj_add_flag(cb, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(cb, 10);
+    lv_obj_set_ext_click_area(cb, 14);
     lv_obj_add_event_cb(cb, press_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(cb, nl_clear_cb, LV_EVENT_SHORT_CLICKED, NULL);
-    lv_obj_t *cl = mk_label(cb, &font_cube_20, C_TEXT);
+    lv_obj_t *cl = mk_label(cb, &font_cube_28, C_TEXT);
     lv_label_set_text(cl, "Clear");
     lv_obj_center(cl);
 
-    s_nl_box = mk_box(s_nl);
-    lv_obj_set_size(s_nl_box, 416, 352);
-    lv_obj_set_pos(s_nl_box, 32, 92);
+    s_nl_box = mk_box(s_nl);                             // плитки листаются пальцем вверх-вниз
+    lv_obj_set_size(s_nl_box, 440, 480 - 100);
+    lv_obj_set_pos(s_nl_box, 20, 100);
+    lv_obj_add_flag(s_nl_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(s_nl_box, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(s_nl_box, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_flex_flow(s_nl_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_nl_box, 12, 0);
+    lv_obj_set_style_pad_bottom(s_nl_box, 24, 0);
     nl_fill();
 
     lv_obj_set_y(s_nl, 480);
@@ -1836,15 +1867,15 @@ void ui_init(void)
     lv_obj_set_width(l_wifi, 180);
     lv_label_set_long_mode(l_wifi, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(l_wifi, LV_TEXT_ALIGN_LEFT, 0);
-    l_batt = mk_label(s_main, &font_cube_20, C_MUTED);
-    lv_obj_align(l_batt, LV_ALIGN_TOP_RIGHT, -42, 40);
+    l_batt = mk_label(s_main, &font_batt_38, C_MUTED);       // батарея — крупно (в 2 раза больше)
+    lv_obj_align(l_batt, LV_ALIGN_TOP_RIGHT, -40, 30);
     l_bell = mk_label(s_main, &font_cube_20, C_MUTED);       // ближайший будильник
     lv_obj_align(l_bell, LV_ALIGN_TOP_MID, 0, 40);
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от батареи
     wsig_build(s_main);                                        // уровень Wi-Fi вместо значка, когда подключены
     s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под верхней строкой
     lv_obj_set_size(s_miss_row, 440, 32);
-    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 72);
+    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 80);
     lv_obj_set_flex_flow(s_miss_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s_miss_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_miss_row, 6, 0);
@@ -2048,10 +2079,11 @@ void ui_update(void)
     } else if (!st.batt_present) {
         lv_label_set_text(l_batt, LV_SYMBOL_USB);
     } else {
-        snprintf(buf, sizeof(buf), "%s%s %d%%", st.charging ? LV_SYMBOL_CHARGE " " : "",
-                 batt_symbol(st.batt_percent), st.batt_percent < 0 ? 0 : st.batt_percent);
+        // крупно: значок + процент; заряжается — зелёным (как на iPhone), мало — красным
+        snprintf(buf, sizeof(buf), "%s %d%%", batt_symbol(st.batt_percent), st.batt_percent < 0 ? 0 : st.batt_percent);
         lv_label_set_text(l_batt, buf);
-        lv_obj_set_style_text_color(l_batt, (st.batt_percent < 15 && !st.charging) ? C_RED : C_MUTED, 0);
+        lv_obj_set_style_text_color(l_batt, st.charging ? lv_color_hex(0x30D158)
+                                    : st.batt_percent < 15 ? C_RED : C_MUTED, 0);
     }
 
     // Часы
