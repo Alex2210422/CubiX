@@ -31,6 +31,7 @@ typedef struct {
 void ble_init(void);             // настройки (рано, до экрана)
 void ble_start(void);            // сам Bluetooth, если включён (после экрана и Wi-Fi)
 bool ble_enabled(void);
+void ble_boot_guard_clear(void); // перед намеренным перезапуском: защита Bluetooth не примет его за сбой
 void ble_set_enabled(bool on);   // сохраняет; включение/выключение — после перезагрузки
 void ble_forget(void);           // забыть iPhone (удалить ключи)
 const char *ble_name(void);      // имя для списка Bluetooth на iPhone

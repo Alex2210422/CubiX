@@ -649,6 +649,9 @@ static void ble_boot_ok(void *arg)
     nvs_close(h);
 }
 
+// Перезапуск по делу (прошивка, настройки, кнопка Restart, ночной) — не сбой: счётчик защиты обнуляем
+void ble_boot_guard_clear(void) { ble_boot_ok(NULL); }
+
 // Вторая защита: если с Bluetooth Wi-Fi за минуту так и не подключился к сети — выключаем Bluetooth и перезапускаемся
 static void ble_wifi_check(void *arg)
 {

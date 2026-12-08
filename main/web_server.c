@@ -702,6 +702,7 @@ static void reboot_cb(void *arg)
     // Перезапуск по просьбе пользователя: прошивка явно работает, закрепляем её, чтобы
     // перезапуск в первую минуту после обновления не откатил её на прошлую версию.
     esp_ota_mark_app_valid_cancel_rollback();
+    ble_boot_guard_clear();          // это не сбой — Bluetooth не выключать
     esp_restart();
 }
 
