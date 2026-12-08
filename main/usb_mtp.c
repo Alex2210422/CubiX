@@ -168,25 +168,47 @@ static uint32_t rd32(const uint8_t *b) { return b[0] | (b[1] << 8) | (b[2] << 16
 static void wr16(uint8_t *b, uint16_t v) { b[0] = v; b[1] = v >> 8; }
 static void wr32(uint8_t *b, uint32_t v) { b[0] = v; b[1] = v >> 8; b[2] = v >> 16; b[3] = v >> 24; }
 
-static uint16_t patch_device_info(uint8_t *b, uint16_t total)
+// Пустой список в конфиге esp_tinyusb превращается в «1 событие с кодом 0» (особенность макроса
+// TU_ARGS_NUM), поэтому обрабатываем оба случая: 0 событий и одно нулевое.
+static bool patch_device_info(uint8_t *b)
 {
-    // заголовок контейнера: len(4) type(2) code(2) tid(4); тип 2 = данные, код 0x1001 = GetDeviceInfo
-    if (total < 12 || rd16(b + 4) != 2 || rd16(b + 6) != 0x1001 || rd32(b) != total) return total;
-    if (total + 4 > CFG_TUD_MTP_EP_BUFSIZE) return total;
+    // заголовок контейнера: len(4) type(2) code(2) tid(4); код 0x1001 = GetDeviceInfo
+    uint32_t total = rd32(b);
+    if (total < 12 || rd16(b + 6) != 0x1001) return false;
+    if (total + 4 > CFG_TUD_MTP_EP_BUFSIZE) return false;
     uint32_t off = 12 + 2 + 4 + 2;                  // StandardVersion, VendorExtensionID, MTPVersion
-    if (off >= total) return total;
+    if (off >= total) return false;
     off += 1 + 2u * b[off];                         // MTPExtensions (строка)
     off += 2;                                       // FunctionalMode
-    if (off + 4 > total) return total;
+    if (off + 4 > total) return false;
     off += 4 + 2u * rd32(b + off);                  // OperationsSupported
-    if (off + 4 > total || rd32(b + off) != 0) return total;   // EventsSupported уже не пуст — не трогаем
-    memmove(b + off + 8, b + off + 4, total - (off + 4));
+    if (off + 4 > total) return false;
+    uint32_t n = rd32(b + off);
+    if (n == 0) {
+        memmove(b + off + 8, b + off + 4, total - (off + 4));
+        total += 4;
+    } else if (n == 1 && off + 6 <= total && rd16(b + off + 4) == 0) {
+        memmove(b + off + 8, b + off + 6, total - (off + 6));
+        total += 2;
+    } else {
+        return false;                               // список уже настоящий — не трогаем
+    }
     wr32(b + off, 2);
     wr16(b + off + 4, 0x4002);                      // ObjectAdded
     wr16(b + off + 6, 0x4003);                      // ObjectRemoved
-    total += 4;
     wr32(b, total);
-    return total;
+    return true;
+}
+
+// Правим описание до начала передачи, чтобы драйвер сразу знал новую длину.
+bool __real_tud_mtp_data_send(mtp_container_info_t *c);
+bool __wrap_tud_mtp_data_send(mtp_container_info_t *c)
+{
+    if (s_mtp && c && c->header && c->header->code == 0x1001) {
+        bool ok = patch_device_info((uint8_t *)c->header);
+        ESP_LOGI(TAG, "MTP DeviceInfo: events %s", ok ? "added" : "NOT added");
+    }
+    return __real_tud_mtp_data_send(c);
 }
 
 static uint8_t *s_out_buf;                          // буфер, в который придёт следующая команда
@@ -195,12 +217,6 @@ static volatile uint32_t s_last_tid;               // номер последн�
 bool __real_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr);
 bool __wrap_usbd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t *buffer, uint16_t total_bytes, bool is_isr)
 {
-    if (s_mtp && ep_addr == MTP_EP_IN && buffer) {
-        uint16_t t = patch_device_info(buffer, total_bytes);
-        if (rd16(buffer + 6) == 0x1001 && rd16(buffer + 4) == 2)
-            ESP_LOGI(TAG, "MTP DeviceInfo: events %s", t != total_bytes ? "added" : "NOT added");
-        total_bytes = t;
-    }
     if (s_mtp && ep_addr == MTP_EP_OUT) s_out_buf = buffer;
     return __real_usbd_edpt_xfer(rhport, ep_addr, buffer, total_bytes, is_isr);
 }
