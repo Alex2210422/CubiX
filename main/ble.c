@@ -470,7 +470,10 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
             s_conn = ev->connect.conn_handle;
             ESP_LOGI(TAG, "Connected");
             ble_gattc_exchange_mtu(s_conn, mtu_cb, NULL);
-            ble_gap_security_initiate(s_conn);         // iPhone попросит подтвердить сопряжение (один раз)
+            // Уже знакомый iPhone сам включает шифрование сразу после подключения (событие может прийти
+            // даже раньше этого) — тогда повторно не просим, иначе через 30 с будет ошибка по таймауту
+            if (!s_enc && !(ble_gap_conn_find(s_conn, &desc) == 0 && desc.sec_state.encrypted))
+                ble_gap_security_initiate(s_conn);     // новый iPhone попросит подтвердить сопряжение (один раз)
         } else {
             advertise();
         }
@@ -483,6 +486,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         break;
     case BLE_GAP_EVENT_ENC_CHANGE:
         if (ev->enc_change.status == 0) {
+            s_conn = ev->enc_change.conn_handle;       // может прийти раньше события «подключён»
             s_enc = true;
             LOCK(); s_music.connected = true; UNLOCK();
             ESP_LOGI(TAG, "Encrypted, looking for Apple services");
