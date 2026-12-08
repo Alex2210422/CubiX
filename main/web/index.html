@@ -181,6 +181,18 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .sheet .title { padding: 12px; font-weight: 700; word-break: break-all; border-bottom: 1px solid var(--line); }
 .sheet button { width: 100%; text-align: left; padding: 14px 12px; font-size: 17px; border-radius: 12px; display: flex; align-items: center; gap: 14px; }
 .sheet button.danger { color: var(--red); }
+.faces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px 2px 6px; }
+.sheet .faces button { flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; font-size: 14px; font-weight: 600; text-align: center; }
+.fp { width: 92px; height: 92px; border-radius: 16px; background: #000; color: #fff; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; box-shadow: inset 0 0 0 1.5px #3a3a3c; font-family: Inter, -apple-system, sans-serif; }
+.sheet .faces button.on .fp { box-shadow: 0 0 0 3px var(--accent); }
+.fp .tk { position: absolute; inset: 5px; border: 2px dotted #636366; border-radius: 6px; }
+.fp .m { color: #ff453a; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+.fp .t { font-size: 24px; font-weight: 200; line-height: 1; }
+.fp .t.l { font-size: 28px; font-weight: 300; letter-spacing: -1px; }
+.fp .d { color: #a1a1a6; font-size: 9px; }
+.fp .cs { display: flex; gap: 2px; align-items: center; }
+.fp .c { background: #1c1c1e; border-radius: 3px; width: 16px; height: 24px; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+.fp .c.s { width: 10px; height: 14px; font-size: 9px; color: #8e8e93; }
 .sheet button.cancel { justify-content: center; color: var(--muted); font-weight: 600; }
 .toast { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translate(-50%, -140px); background: var(--text); color: var(--bg);
   padding: 11px 18px; border-radius: 14px; font-size: 15px; font-weight: 600; transition: transform .25s; z-index: 40; max-width: 90%; }
@@ -223,7 +235,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
   <!-- ГЛАВНАЯ -->
   <section id="home" class="hidden">
     <header>
-      <h1><span class="logo"><svg class="i"><use href="#i-cube"/></svg></span>CubiX</h1>
+      <h1><button class="logo" id="logoBtn" aria-label="Quick menu"><svg class="i"><use href="#i-cube"/></svg></button>CubiX</h1>
       <span class="batt hidden" id="battHdr"></span>
       <button class="chip" id="themeBtn" aria-label="theme"><svg class="i"><use id="themeIco" href="#i-moon"/></svg></button>
       <button class="chip" id="setBtn" aria-label="settings"><svg class="i"><use href="#i-gear"/></svg></button>
@@ -250,7 +262,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       </div>
       <div class="panel">
         <textarea class="field clip" id="clipText" spellcheck="false" style="margin-top:0"></textarea>
-        <div class="seg"><button class="btn ghost" id="clipSend" data-t="clipSend"></button><button class="btn ghost" id="clipCopy" data-t="clipCopy"></button></div>
+        <button class="btn ghost wide" id="clipSend" data-t="clipSend" style="margin-top:10px"></button>
       </div>
       <div class="panel">
         <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
@@ -720,6 +732,31 @@ function dialog(text, withInput, value, danger) {
 window.addEventListener("unhandledrejection", function (e) { if (e.reason === 0) e.preventDefault(); });
 function ask(text, value) { return dialog(text, true, value); }
 function sure(text, danger) { return dialog(text, false, "", danger).then(function (ok) { if (!ok) throw 0; }); }
+// Быстрое меню по нажатию на логотип: выбор циферблата на кубике
+function quickMenu() {
+  var s = $("sheet"), bg = $("sheetBg");
+  var face = st && st.screen ? st.screen.face : 0;
+  var d = st && st.timeOk ? new Date((st.time + st.tz * 60) * 1000) : new Date();
+  var utc = st && st.timeOk;
+  var H = String(utc ? d.getUTCHours() : d.getHours()).padStart(2, "0"), M = String(utc ? d.getUTCMinutes() : d.getMinutes()).padStart(2, "0");
+  var mon = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][utc ? d.getUTCMonth() : d.getMonth()];
+  var wd = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][utc ? d.getUTCDay() : d.getDay()] + ", " + (utc ? d.getUTCDate() : d.getDate());
+  function cards(str, cls) { return str.split("").map(function (c) { return '<span class="c' + (cls || "") + '">' + c + "</span>"; }).join(""); }
+  var prev = [
+    '<span class="tk"></span><span class="m">' + mon + '</span><span class="t">' + H + ":" + M + '</span><span class="d">' + wd + "</span>",
+    '<span class="t l">' + H + ":" + M + '</span><span class="d">' + wd + "</span>",
+    '<span class="cs">' + cards(H) + '<span style="color:#48484a;font-weight:700">:</span>' + cards(M) + '</span><span class="cs">' + cards("00", " s") + "</span>"
+  ];
+  s.innerHTML = '<div class="title">' + esc(t("face")) + '</div><div class="faces">' + prev.map(function (p, i) {
+    return '<button data-f="' + i + '"' + (i === face ? ' class="on"' : "") + '><span class="fp">' + p + "</span><span>" + esc(t("face" + i)) + "</span></button>";
+  }).join("") + '</div><button class="cancel" id="qmClose">' + esc(t("cancel")) + "</button>";
+  Array.prototype.forEach.call(s.querySelectorAll(".faces button"), function (b) {
+    b.onclick = function () { bg.classList.remove("show"); saveScreen({ face: +b.getAttribute("data-f") }); };
+  });
+  $("qmClose").onclick = function () { bg.classList.remove("show"); };
+  bg.classList.add("show");
+}
+$("logoBtn").onclick = quickMenu;
 $("sheetBg").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
 $("viewX").onclick = $("viewer").onclick = function () { $("viewer").classList.remove("show"); $("viewImg").src = ""; };
 
@@ -1120,12 +1157,6 @@ $("clipSend").onclick = function () {
   api.clipSet($("clipText").value).then(function () { toast(t("clipSent")); })
     .catch(function (e) { toast(e.message === "503" || e.message === "usb" ? t("usbBusy") : t("error", e.message)); })
     .then(function () { b.disabled = false; });
-};
-$("clipCopy").onclick = function () {
-  var ta = $("clipText"), txt = ta.value;
-  function done() { toast(t("clipCopied")); }
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done, fallback); else fallback();
-  function fallback() { ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); try { document.execCommand("copy"); done(); } catch (e) {} }
 };
 $("timeBtn").onclick = function () { syncTime(false); };
 $("tzSel").onchange = function () { var v = +this.value; api.time(0, v).then(function () { toast(t("timeSet")); poll(); }).catch(function (e) { toast(t("error", e.message)); }); };

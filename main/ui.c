@@ -168,7 +168,7 @@ static void set_digits(digits_t *dg, const char *hhmm)      // "HHMM"
 #define TICK_L  452     // сторона квадрата с рисками
 #define TICK_O  14      // отступ от края
 static struct {
-    lv_obj_t *ticks, *month, *wday, *sec, *env;
+    lv_obj_t *ticks, *month, *wday, *env;
     digits_t dg;
     int tick_sec;
 } F0;
@@ -217,14 +217,12 @@ static void face0_build(lv_obj_t *p)
     F0.month = mk_label(p, &font_cube_28, C_IOS_RED);
     lv_obj_set_style_text_letter_space(F0.month, 3, 0);
     lv_obj_align(F0.month, LV_ALIGN_TOP_MID, 0, 76);
-    F0.wday = mk_label(p, &font_cube_20, C_GREY);
-    lv_obj_align(F0.wday, LV_ALIGN_TOP_MID, 0, 114);
-
     lv_obj_t *row = mk_digits(p, &F0.dg, &font_clk_thin, 82, 36, 104, C_TEXT, C_TEXT);
-    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 160);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 150);
 
-    F0.sec = mk_label(p, &font_cube_28, C_IOS_RED);
-    lv_obj_align(F0.sec, LV_ALIGN_TOP_MID, 0, 278);
+    // день недели и число — под временем, крупнее, чем было
+    F0.wday = mk_label(p, &font_cube_28, C_GREY);
+    lv_obj_align(F0.wday, LV_ALIGN_TOP_MID, 0, 272);
     F0.env = mk_label(p, &font_cube_20, C_GREY);
     lv_label_set_text(F0.env, "— °C      — hPa");      // заполнится, когда подключим датчик BME280
     lv_obj_align(F0.env, LV_ALIGN_BOTTOM_MID, 0, -104);
@@ -237,7 +235,6 @@ static void face0_update(const struct tm *tm, bool time_ok)
         set_digits(&F0.dg, "----");
         lv_label_set_text(F0.month, "");
         lv_label_set_text(F0.wday, "");
-        lv_label_set_text(F0.sec, "");
         if (F0.tick_sec != -1) { F0.tick_sec = -1; lv_obj_invalidate(F0.ticks); }
         return;
     }
@@ -246,8 +243,6 @@ static void face0_update(const struct tm *tm, bool time_ok)
     lv_label_set_text(F0.month, MONTH_UP[tm->tm_mon]);
     snprintf(buf, sizeof(buf), "%s, %d", WDAY_FULL[tm->tm_wday], tm->tm_mday);
     lv_label_set_text(F0.wday, buf);
-    snprintf(buf, sizeof(buf), "%02d", tm->tm_sec);
-    lv_label_set_text(F0.sec, buf);
     int s = tm->tm_sec;
     if (s != F0.tick_sec) {
         bool full = F0.tick_sec < 0 || s < F0.tick_sec || s - F0.tick_sec > 1;
@@ -442,6 +437,30 @@ static int days_in_month(int y, int m)      // m 0..11
     return d[m];
 }
 
+static int dow_sun0(int y, int m, int d)     // m 0..11, 0 = воскресенье (формула Сакамото)
+{
+    static const int T[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+    if (m < 2) y--;
+    return (y + y / 4 - y / 100 + y / 400 + T[m] + d) % 7;
+}
+
+static int iso_week(int y, int m, int d)     // номер недели по ISO 8601 (неделя с понедельника)
+{
+    int doy = d;
+    for (int i = 0; i < m; i++) doy += days_in_month(y, i);
+    int wd = dow_sun0(y, m, d); if (wd == 0) wd = 7;
+    int w = (doy - wd + 10) / 7;
+    if (w < 1) {
+        int py = y - 1, j1 = dow_sun0(py, 0, 1);
+        bool leap = days_in_month(py, 1) == 29;
+        return (j1 == 4 || (leap && j1 == 3)) ? 53 : 52;
+    }
+    int j1 = dow_sun0(y, 0, 1);
+    bool leap = days_in_month(y, 1) == 29;
+    int weeks = (j1 == 4 || (leap && j1 == 3)) ? 53 : 52;
+    return w > weeks ? 1 : w;
+}
+
 static void tap_cb(lv_event_t *e);
 
 static void cal_open(int year, int month)
@@ -468,23 +487,27 @@ static void cal_open(int year, int month)
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 34);
 
     static const char *HDR[] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
-    const int cw = 60, ch = 52, x0 = (480 - 7 * cw) / 2, y0 = 132;
+    // слева узкая колонка с номерами недель
+    const int ww = 36, cw = 56, ch = 52, xw = (480 - ww - 7 * cw) / 2, x0 = xw + ww, y0 = 132;
     for (int c = 0; c < 7; c++) {
         lv_obj_t *l = mk_label(s_cal, &font_cube_20, c >= 5 ? lv_color_hex(0x636366) : C_GREY);
         lv_label_set_text(l, HDR[c]);
         lv_obj_set_width(l, cw);
         lv_obj_set_pos(l, x0 + c * cw, 92);
     }
-    // день недели 1-го числа (формула Сакамото; понедельник = 0)
-    static const int T[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
-    int yy = month < 2 ? year - 1 : year;
-    int wd = (yy + yy / 4 - yy / 100 + yy / 400 + T[month] + 1) % 7;     // 0 = воскресенье
-    int col = (wd + 6) % 7;
+    int col = (dow_sun0(year, month, 1) + 6) % 7;       // день недели 1-го числа, понедельник = 0
     int n = days_in_month(year, month);
     bool this_month = now.tm_year + 1900 == year && now.tm_mon == month;
     for (int d = 1, row = 0; d <= n; d++) {
         int x = x0 + col * cw, y = y0 + row * ch;
         bool today = this_month && d == now.tm_mday;
+        if (col == 0 || d == 1) {                           // номер недели в начале строки
+            lv_obj_t *wl = mk_label(s_cal, &font_cube_20, lv_color_hex(0x636366));
+            snprintf(buf, sizeof(buf), "%d", iso_week(year, month, d));
+            lv_label_set_text(wl, buf);
+            lv_obj_set_width(wl, ww);
+            lv_obj_set_pos(wl, xw, y + (ch - 22) / 2);
+        }
         if (today) {
             lv_obj_t *dot = mk_box(s_cal);
             lv_obj_set_size(dot, 46, 46);
