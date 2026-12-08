@@ -54,9 +54,16 @@ static void on_button(btn_id_t id, btn_event_t ev)
         else alarm_dismiss();
         return;
     }
-    // Экран плеера: KEY — громче, BOOT — тише (держать — плавно)
+    // Экран плеера: KEY — громче, BOOT — тише; подержать KEY — следующий трек, BOOT — предыдущий
     if ((id == BTN_KEY || id == BTN_BOOT) && ui_player_open()) {
-        if (ev == BTN_SHORT || ev == BTN_REPEAT) ble_music_cmd(id == BTN_KEY ? 5 : 6);
+        static uint32_t last_rep[BTN_COUNT];
+        if (ev == BTN_SHORT) ble_music_cmd(id == BTN_KEY ? 5 : 6);
+        else if (ev == BTN_REPEAT) {
+            uint32_t now = app_millis();
+            bool first = now - last_rep[id] > 400;          // первый повтор этого нажатия (~0,6 с)
+            last_rep[id] = now;
+            if (first) ble_music_cmd(id == BTN_KEY ? 3 : 4);
+        }
         if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }
         return;
     }
@@ -66,7 +73,7 @@ static void on_button(btn_id_t id, btn_event_t ev)
     switch (id) {
     case BTN_KEY:
         if (ev == BTN_SHORT) {
-            ui_wake();                       // короткое KEY только будит экран (QR — свайпом вверх)
+            ui_toggle_qr();                  // короткое KEY — QR-код страницы (и из сна), ещё раз — закрыть
         } else {
             // Долгое нажатие KEY: включить точку доступа, чтобы сменить сеть Wi-Fi
             UNLOCK();

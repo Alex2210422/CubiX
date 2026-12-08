@@ -192,6 +192,23 @@ int ble_ntf_recent(ble_ntf_t *out, int max)
     return n;
 }
 
+void ble_ntf_clear(void)
+{
+    if (!s_mx) return;
+    LOCK(); s_recent_n = 0; UNLOCK();
+}
+
+void ble_ntf_remove(int idx)
+{
+    if (!s_mx) return;
+    LOCK();
+    if (idx >= 0 && idx < s_recent_n) {
+        memmove(&s_recent[idx], &s_recent[idx + 1], sizeof(ble_ntf_t) * (s_recent_n - idx - 1));
+        s_recent_n--;
+    }
+    UNLOCK();
+}
+
 // ---------------------------------------------------------------- музыка (AMS)
 bool ble_music_cmd(int cmd)
 {

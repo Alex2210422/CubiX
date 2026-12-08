@@ -291,6 +291,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(sc, "nbr", nbr);
     cJSON_AddNumberToObject(sc, "dimp", ui_dimp_get());
     cJSON_AddBoolToObject(sc, "frcv", ui_frcv_get());
+    cJSON_AddNumberToObject(sc, "theme", ui_theme_get());
     alarm_t al[ALARM_COUNT];
     bool master;
     alarm_get(al, &master);
@@ -361,6 +362,7 @@ static esp_err_t h_list(httpd_req_t *req)
     if (!full_path(rel, dir, sizeof(dir))) return send_err(req, "400 Bad Request", "bad path");
     DIR *d = opendir(dir);
     if (!d) return send_err(req, "404 Not Found", "no folder");
+    ui_newfiles_clear();                // список файлов открыли — значок «новые файлы» на часах гаснет
     cJSON *r = cJSON_CreateObject();
     cJSON_AddStringToObject(r, "path", rel);
     cJSON *arr = cJSON_AddArrayToObject(r, "items");
@@ -835,7 +837,7 @@ static esp_err_t h_night(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/screen?face=0..2&dim=<с>&off=<с>&night=0|1&dimp=25|50|75&frcv=0|1 — циферблат и защита экрана
+// POST /api/screen?face=0..3&dim=<с>&off=<с>&dimp=25|50|75&frcv=0|1&theme=0..2 — циферблат, тема и защита экрана
 static esp_err_t h_screen(httpd_req_t *req)
 {
     char v[12];
@@ -854,6 +856,7 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (chg && !ui_bright_set(br, nbr)) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "dimp", v, sizeof(v)) && !ui_dimp_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "frcv", v, sizeof(v))) ui_frcv_set(atoi(v) != 0);
+    if (get_param(req, "theme", v, sizeof(v)) && !ui_theme_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     return send_ok(req);
 }
 

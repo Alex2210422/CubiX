@@ -44,6 +44,8 @@ void ble_music_vol_steps(int n);
 // Новое уведомление для показа на экране: true и копия, если есть непоказанное
 bool ble_ntf_pop(ble_ntf_t *out);
 int  ble_ntf_recent(ble_ntf_t *out, int max);    // последние, новые первыми
+void ble_ntf_clear(void);                       // очистить список (кнопка Clear)
+void ble_ntf_remove(int idx);                   // убрать одно (idx как в ble_ntf_recent)
 
 // Настройки уведомлений/плеера (NVS "ble")
 typedef struct {

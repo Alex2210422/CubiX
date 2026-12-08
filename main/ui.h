@@ -2,11 +2,11 @@
 #pragma once
 #include <stdbool.h>
 
-#define UI_FACE_COUNT 3      // 0 — в стиле iOS, 1 — минимум, 2 — перекидные цифры
+#define UI_FACE_COUNT 4      // 0 — в стиле iOS, 1 — минимум, 2 — перекидные цифры, 3 — местное + UTC
 
 void ui_init(void);
 void ui_update(void);        // раз в полсекунды
-void ui_toggle_qr(void);     // показать/спрятать QR-код (свайп вверх по часам)
+void ui_toggle_qr(void);     // показать/спрятать QR-код (короткое нажатие KEY)
 void ui_toggle_screen(void); // погасить/зажечь экран
 void ui_wake(void);          // разбудить приглушённый экран
 bool ui_is_awake(void);      // экран светится нормально (не погашен и не приглушён)
@@ -27,3 +27,8 @@ bool ui_dimp_set(int pct);
 bool ui_frcv_get(void);
 void ui_frcv_set(bool on);
 void ui_file_received(const char *name, bool phone);   // можно звать из любой задачи
+// Тема экрана: 0 тёмная, 1 светлая, 2 авто (светлая с 07 до 22)
+int  ui_theme_get(void);
+bool ui_theme_set(int t);
+// Значок новых файлов на часах: сбросить (открыли список файлов на странице)
+void ui_newfiles_clear(void);
