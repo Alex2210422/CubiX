@@ -15,6 +15,6 @@ bool ui_is_awake(void);      // экран светится нормально (
 // приглушить/погасить экран, 0 = никогда. night: ночью (22:00–07:00) светить слабее.
 void ui_screen_get(int *face, int *dim_s, int *off_s, bool *night);
 bool ui_screen_set(int face, int dim_s, int off_s, bool night);
-// Яркость, % (5..100): днём и ночью
+// Яркость, % (5..100). Ночью (если включено приглушение) — треть дневной, night только для чтения
 void ui_bright_get(int *day, int *night);
 bool ui_bright_set(int day, int night);

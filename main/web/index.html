@@ -208,6 +208,10 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .al .snd { display: grid; grid-template-columns: 1fr 52px; gap: 8px; margin-top: 10px; }
 .al .snd .sq { height: 52px; color: var(--accent); font-size: 18px; }
 .al.off .days, .al.off input[type=time] { opacity: .45; }
+.alHead { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.alHead .chev { width: 20px; height: 20px; color: var(--muted); transform: rotate(180deg); transition: transform .15s; flex: none; }
+.alHead.open .chev { transform: rotate(-90deg); }
+.alSum { font-size: 14px; color: var(--muted); margin-top: 2px; }
 .sw { width: 56px; height: 34px; border-radius: 17px; background: var(--line); position: relative; flex: none; transition: background .15s; }
 .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
 .sw.on { background: #30d158; }
@@ -343,14 +347,15 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="faces" id="faceGrid"></div>
       </div>
       <div class="panel">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><h4 data-t="alarm" style="margin:0"></h4><button class="sw" id="alMaster" aria-label="alarm"></button></div>
-        <div id="alarmList"></div>
-        <div class="note" data-t="alarmNote"></div>
+        <div class="alHead" id="alHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="alarm" style="margin:0"></h4><div class="alSum" id="alSum"></div></div><button class="sw" id="alMaster" aria-label="alarm"></button></div>
+        <div id="alBody" class="hidden" style="margin-top:6px">
+          <div id="alarmList"></div>
+          <div class="note" data-t="alarmNote"></div>
+        </div>
       </div>
       <div class="panel">
         <h4 data-t="screen"></h4>
         <div class="rng"><span data-t="brDay"></span><span id="brDayV"></span><input type="range" id="brDay" min="5" max="100" step="5"></div>
-        <div class="rng"><span data-t="brNight"></span><span id="brNightV"></span><input type="range" id="brNight" min="5" max="100" step="5"></div>
         <div class="stack">
           <select class="field" id="dimSel"></select>
           <select class="field" id="offSel"></select>
@@ -501,14 +506,14 @@ var T = {
     usbPcT: "Кубик подключён к компьютеру как флешка", usbPcX: "Файлы сейчас у компьютера, здесь они недоступны. Нажимайте «Обновить» только когда копирование на компьютере закончено.",
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
-    clip: "Буфер обмена", clipSend: "Отправить", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
+    clip: "Буфер обмена", clipSend: "Отправить текст", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
     cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры",
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
-    nightDim: "Ночью (22:00–07:00) светить слабее",
+    nightDim: "Ночью (22:00–07:00) в 3 раза тусклее",
     screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. На кубике: долгое нажатие — QR-код этой страницы, свайп вправо — календарь, свайп вниз — яркость и будильник, кнопка PWR — погасить или включить экран.",
-    alarm: "Будильник", alarmNote: "Звонит с нарастающей громкостью до 2 минут. На кубике: касание экрана — выключить, кнопка KEY — отложить на 5 минут. Если не выбрать дни, будильник сработает один раз.",
+    alarm: "Будильник", alNone: "Все выключены", alarmNote: "Звонит с нарастающей громкостью до 2 минут. На кубике: касание экрана — выключить, кнопка KEY — отложить на 5 минут. Если не выбрать дни, будильник сработает один раз.",
     dayNames: "Пн,Вт,Ср,Чт,Пт,Сб,Вс", snd0: "Классика", snd1: "Зуммер", snd2: "Сирена", snd3: "Колокольчик", snd4: "Маримба", snd5: "Рассвет",
-    sndLoud: "Громкие", sndSoft: "Спокойные", brDay: "Яркость днём", brNight: "Яркость ночью", playing: "Играет на кубике…",
+    sndLoud: "Громкие", sndSoft: "Спокойные", brDay: "Яркость", playing: "Играет на кубике…",
     night: "Ночная перезагрузка", on: "Включена", off: "Выключена", nightAt: "Время", nightSaved: "Сохранено", recentOff: "Не показывать", recentS: "{0} с", recentMin: "1 минута", recentNote: "Сколько новые файлы видны на главной в блоке «Только что получено». Сами файлы всегда есть в «Просмотреть».",
     nightNote: "Раз в сутки кубик тихо перезапускается, чтобы работать стабильно. Только когда он не занят: никто не загружает файлы, USB не у компьютера, экран погас. Если в это время занят — попробует в течение часа.",
     lastReset: "Последний перезапуск",
@@ -545,14 +550,14 @@ var T = {
     usbPcT: "CubiX is connected to a computer as a USB drive", usbPcX: "The files are with the computer now and not available here. Press Refresh only after copying on the computer has finished.",
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
-    clip: "Clipboard", clipSend: "Send", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
+    clip: "Clipboard", clipSend: "Send text", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
     cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits",
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
-    nightDim: "Dimmer at night (22:00–07:00)",
+    nightDim: "3× dimmer at night (22:00–07:00)",
     screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. On CubiX: long press shows the QR code of this page, swipe right shows the calendar, swipe down shows brightness and alarm, the PWR button turns the screen off or on.",
-    alarm: "Alarm", alarmNote: "Rings with rising volume for up to 2 minutes. On CubiX: tap the screen to stop, KEY to snooze for 5 minutes. With no days selected the alarm rings once.",
+    alarm: "Alarm", alNone: "All off", alarmNote: "Rings with rising volume for up to 2 minutes. On CubiX: tap the screen to stop, KEY to snooze for 5 minutes. With no days selected the alarm rings once.",
     dayNames: "Mo,Tu,We,Th,Fr,Sa,Su", snd0: "Classic", snd1: "Buzzer", snd2: "Siren", snd3: "Chime", snd4: "Marimba", snd5: "Dawn",
-    sndLoud: "Loud", sndSoft: "Calm", brDay: "Brightness by day", brNight: "Brightness at night", playing: "Playing on CubiX…",
+    sndLoud: "Loud", sndSoft: "Calm", brDay: "Brightness", playing: "Playing on CubiX…",
     night: "Nightly restart", on: "On", off: "Off", nightAt: "Time", nightSaved: "Saved", recentOff: "Don't show", recentS: "{0} s", recentMin: "1 minute", recentNote: "How long new files stay in the Just received block on the home screen. The files are always in Browse.",
     nightNote: "Once a day CubiX quietly restarts to stay stable. Only when idle: no uploads, USB not with a computer, screen off. If busy, it retries within an hour.",
     lastReset: "Last restart",
@@ -820,7 +825,6 @@ function renderCube() {
   $("ndOn").className = "btn" + (sc.night ? "" : " ghost");
   $("ndOff").className = "btn" + (sc.night ? " ghost" : "");
   if (active !== $("brDay")) { $("brDay").value = sc.br || 70; $("brDayV").textContent = (sc.br || 70) + "%"; }
-  if (active !== $("brNight")) { $("brNight").value = sc.nbr || 25; $("brNightV").textContent = (sc.nbr || 25) + "%"; }
   renderAlarms();
 }
 var alEdit = 0;   // пока меняют время или сигнал, список не перерисовываем
@@ -841,6 +845,8 @@ function renderAlarms(force) {
   var a = st && st.alarm;
   if (!a) return;
   $("alMaster").className = "sw" + (a.on ? " on" : "");
+  var en = a.list.filter(function (x) { return x.on; }).map(function (x) { return String(x.h).padStart(2, "0") + ":" + String(x.m).padStart(2, "0"); });
+  $("alSum").textContent = !a.on ? t("off") : en.length ? en.join(", ") : t("alNone");
   var box = $("alarmList");
   if (!force && (alEdit > Date.now() || box.contains(document.activeElement))) return;
   var dn = t("dayNames").split(",");
@@ -871,11 +877,10 @@ function renderAlarms(force) {
     };
   });
 }
-$("alMaster").onclick = function () { var m = alarmModel(); m.on = !m.on; saveAlarm(m); };
+$("alMaster").onclick = function (e) { e.stopPropagation(); var m = alarmModel(); m.on = !m.on; saveAlarm(m); };
+$("alHead").onclick = function () { var open = $("alBody").classList.toggle("hidden") === false; this.classList.toggle("open", open); };
 $("brDay").oninput = function () { $("brDayV").textContent = this.value + "%"; };
-$("brNight").oninput = function () { $("brNightV").textContent = this.value + "%"; };
 $("brDay").onchange = function () { saveScreen({ br: +this.value }); };
-$("brNight").onchange = function () { saveScreen({ nbr: +this.value }); };
 $("logoBtn").onclick = function () { show("cube"); };
 $("sheetBg").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
 $("viewX").onclick = $("viewer").onclick = function () { $("viewer").classList.remove("show"); $("viewImg").src = ""; };
@@ -920,6 +925,7 @@ function applyLang() {
   document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = t(el.getAttribute("data-t")); });
   if (TZS) fillTz();
   $("search").placeholder = t("search");
+  $("clipText").placeholder = t("clipPh");
   $("jSsid").placeholder = t("ssid"); $("jPass").placeholder = t("pass");
   $("demoNote").textContent = t("demo");
   renderStatus(); renderUploads();

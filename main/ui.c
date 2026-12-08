@@ -49,8 +49,8 @@ static volatile int s_dim_s = 180;       // приглушить через, с 
 static volatile int s_off_s = 0;         // погасить через, с (0 = никогда)
 static volatile bool s_night = true;     // ночью ярче не светить
 static volatile int s_br_day = 70;       // % яркости днём
-static volatile int s_br_night = 25;     // % ночью (если включено ночное приглушение)
 static bool br_ok(int v) { return v >= 5 && v <= 100; }
+static int br_night(void) { int v = s_br_day / 3; return v < 5 ? 5 : v; }   // ночью — в 3 раза тусклее
 
 static bool dim_ok(int v) { return v == 0 || v == 30 || v == 60 || v == 180 || v == 300 || v == 600; }
 static bool off_ok(int v) { return v == 0 || v == 300 || v == 600 || v == 1800 || v == 3600; }
@@ -65,7 +65,6 @@ static void settings_load(void)
     if (nvs_get_u16(h, "off", &u16) == ESP_OK && off_ok(u16)) s_off_s = u16;
     if (nvs_get_u8(h, "night", &u8) == ESP_OK) s_night = u8 != 0;
     if (nvs_get_u8(h, "br", &u8) == ESP_OK && br_ok(u8)) s_br_day = u8;
-    if (nvs_get_u8(h, "nbr", &u8) == ESP_OK && br_ok(u8)) s_br_night = u8;
     nvs_close(h);
 }
 
@@ -78,7 +77,6 @@ static void settings_save(void)
     nvs_set_u16(h, "off", (uint16_t)s_off_s);
     nvs_set_u8(h, "night", s_night ? 1 : 0);
     nvs_set_u8(h, "br", (uint8_t)s_br_day);
-    nvs_set_u8(h, "nbr", (uint8_t)s_br_night);
     nvs_commit(h);
     nvs_close(h);
 }
@@ -98,13 +96,14 @@ bool ui_screen_set(int face, int dim_s, int off_s, bool night)
 
 void ui_bright_get(int *day, int *night)
 {
-    *day = s_br_day; *night = s_br_night;
+    *day = s_br_day; *night = br_night();
 }
 
 bool ui_bright_set(int day, int night)
 {
-    if (!br_ok(day) || !br_ok(night)) return false;
-    s_br_day = day; s_br_night = night;
+    (void)night;                          // ночная яркость считается сама (треть дневной)
+    if (!br_ok(day)) return false;
+    s_br_day = day;
     settings_save();
     return true;
 }
@@ -579,7 +578,7 @@ static bool night_now(void)
 
 static int bright_normal(void)
 {
-    return night_now() ? s_br_night : s_br_day;
+    return night_now() ? br_night() : s_br_day;
 }
 
 // ---------------------------------------------------------------- шторка: яркость и будильник
@@ -594,8 +593,8 @@ static void shade_slider_cb(lv_event_t *e)
 {
     lv_obj_t *sl = lv_event_get_target(e);
     int v = lv_slider_get_value(sl);
-    if (night_now()) s_br_night = v; else s_br_day = v;
-    set_brightness(v);
+    s_br_day = v;                          // один ползунок; ночью кубик сам светит в 3 раза тусклее
+    set_brightness(bright_normal());
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) settings_save();
 }
 
@@ -631,13 +630,13 @@ static void shade_open(void)
     lv_obj_add_flag(s_shade, LV_OBJ_FLAG_CLICKABLE);       // касания по шторке не уходят на часы
 
     lv_obj_t *t = mk_label(s_shade, &font_cube_20, C_GREY);
-    lv_label_set_text(t, night_now() ? "Brightness (night)" : "Brightness");
+    lv_label_set_text(t, "Brightness");
     lv_obj_align(t, LV_ALIGN_TOP_LEFT, 32, 26);
     lv_obj_t *sl = lv_slider_create(s_shade);
     lv_obj_set_size(sl, 376, 18);
     lv_obj_align(sl, LV_ALIGN_TOP_MID, 0, 70);
     lv_slider_set_range(sl, 5, 100);
-    lv_slider_set_value(sl, bright_normal(), LV_ANIM_OFF);
+    lv_slider_set_value(sl, s_br_day, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(sl, lv_color_hex(0x3A3A3C), LV_PART_MAIN);
     lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_KNOB);
@@ -959,7 +958,8 @@ void ui_update(void)
     }
     // на циферблате iOS строка температуры уступает место кнопке USB и подсказкам
     bool usb_btn = !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
-    if (s_face_built == 0) face0_env_visible(!hint && !usb_btn, !usb_btn);
+    // строка «°C / hPa» появится, когда подключим датчик BME280 (пока прячем, чтобы не было прочерков)
+    if (s_face_built == 0) face0_env_visible(false, !usb_btn);
 
     // Будильник: значок с ближайшим временем, экран звонка
     {
@@ -1009,7 +1009,7 @@ void ui_update(void)
     if (s_shade) shade_fill_alarm();
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются
-    int normal = (s_night && is_night(&tm, time_ok)) ? s_br_night : s_br_day;
+    int normal = (s_night && is_night(&tm, time_ok)) ? br_night() : s_br_day;
     if (ringing) {
         set_brightness(100);
     } else if (s_screen_off) {
