@@ -42,7 +42,7 @@ void alarm_init(void)
     size_t len = sizeof(tmp);
     if (nvs_get_blob(h, "list", tmp, &len) == ESP_OK && len == sizeof(tmp)) {
         for (int i = 0; i < ALARM_COUNT; i++)
-            if (tmp[i].h < 24 && tmp[i].m < 60 && tmp[i].snd < AUDIO_SOUND_COUNT && tmp[i].days < 0x80) s_al[i] = tmp[i];
+            if (tmp[i].h < 24 && tmp[i].m < 60 && tmp[i].snd < AUDIO_ALARM_SOUNDS && tmp[i].days < 0x80) s_al[i] = tmp[i];
     }
     uint8_t u8;
     if (nvs_get_u8(h, "master", &u8) == ESP_OK) s_master = u8 != 0;
@@ -60,7 +60,7 @@ void alarm_get(alarm_t out[ALARM_COUNT], bool *master)
 bool alarm_set(const alarm_t in[ALARM_COUNT], bool master)
 {
     for (int i = 0; i < ALARM_COUNT; i++)
-        if (in[i].h > 23 || in[i].m > 59 || in[i].snd >= AUDIO_SOUND_COUNT || in[i].days >= 0x80) return false;
+        if (in[i].h > 23 || in[i].m > 59 || in[i].snd >= AUDIO_ALARM_SOUNDS || in[i].days >= 0x80) return false;
     xSemaphoreTake(s_mx, portMAX_DELAY);
     memcpy(s_al, in, sizeof(s_al));
     s_master = master;

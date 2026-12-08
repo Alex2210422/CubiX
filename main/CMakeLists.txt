@@ -18,13 +18,14 @@ idf_component_register(
         "usb_mtp.c"
         "alarm.c"
         "audio.c"
+        "ble.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
     REQUIRES
         esp_wifi esp_netif esp_event nvs_flash esp_http_server app_update
         esp_timer fatfs vfs wear_levelling sdmmc esp_driver_sdmmc esp_driver_gpio esp_driver_i2c
-        lwip json esp_app_format esp_partition XPowersLib espressif__esp_tinyusb
+        lwip json esp_app_format esp_partition XPowersLib espressif__esp_tinyusb bt
 )
 
 # lvgl.h подключается напрямую (нужно для файлов шрифтов)

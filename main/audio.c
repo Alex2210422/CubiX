@@ -52,6 +52,10 @@ static const note_t S_DAWN[] = {
     { 659, 659, 700, W_SINE, 900 }, { 587, 587, 1400, W_SINE, 1400 }, REST(600),
 };
 
+static const note_t S_PING[] = {           // «пим» — пришло уведомление
+    { 1760, 1760, 90, W_BELL, 120 }, { 2349, 2349, 260, W_BELL, 160 },
+};
+
 static const struct { const note_t *n; int cnt; float v0; int ramp_s; } SOUNDS[AUDIO_SOUND_COUNT] = {
     { S_CLASSIC, sizeof(S_CLASSIC) / sizeof(note_t), 0.45f, 30 },
     { S_BUZZER,  sizeof(S_BUZZER) / sizeof(note_t),  0.45f, 30 },
@@ -59,6 +63,7 @@ static const struct { const note_t *n; int cnt; float v0; int ramp_s; } SOUNDS[A
     { S_CHIME,   sizeof(S_CHIME) / sizeof(note_t),   0.30f, 45 },
     { S_MARIMBA, sizeof(S_MARIMBA) / sizeof(note_t), 0.30f, 45 },
     { S_DAWN,    sizeof(S_DAWN) / sizeof(note_t),    0.10f, 90 },
+    { S_PING,    sizeof(S_PING) / sizeof(note_t),    0.60f, 1 },
 };
 
 static TaskHandle_t s_task;
@@ -89,7 +94,7 @@ static void play(int idx, bool loop)
 {
     const note_t *n = SOUNDS[idx].n;
     int cnt = SOUNDS[idx].cnt;
-    float v0 = loop ? SOUNDS[idx].v0 : 0.8f;
+    float v0 = loop ? SOUNDS[idx].v0 : idx == AUDIO_PING ? SOUNDS[idx].v0 : 0.8f;
     float ramp = loop ? SOUNDS[idx].ramp_s * (float)RATE : 1;
     uint32_t total = 0;                             // проиграно кадров
     uint32_t limit = loop ? UINT32_MAX : RATE * 4;  // прослушивание — до 4 с (но хотя бы одна нота)
@@ -124,7 +129,7 @@ static void play(int idx, bool loop)
             if (++nf >= len) {
                 nf = 0;
                 ph = 0;
-                if (++ni >= cnt) { ni = 0; if (!loop && total >= RATE * 2) limit = total; }
+                if (++ni >= cnt) { ni = 0; if (!loop && (total >= RATE * 2 || idx == AUDIO_PING)) limit = total; }
             }
             if (fade && fade_left > 0) fade_left--;
         }

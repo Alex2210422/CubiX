@@ -15,6 +15,8 @@
 #include "clock.h"
 #include "storage.h"
 #include "alarm.h"
+#include "ble.h"
+#include "audio.h"
 #include <sys/time.h>
 
 LV_FONT_DECLARE(font_cube_20);
@@ -24,6 +26,24 @@ LV_FONT_DECLARE(font_clk_thin);     // Inter 200, 132 px — циферблат 
 LV_FONT_DECLARE(font_clk_light);    // Inter 300, 168 px — «Минимум»
 LV_FONT_DECLARE(font_clk_flip);     // Inter 700, 112 px — перекидные цифры
 LV_FONT_DECLARE(font_clk_flip_s);   // Inter 700, 52 px — перекидные секунды и двоеточие
+LV_FONT_DECLARE(font_clk_64);       // Inter 200, 64 px — время трека в плеере «Кольцо»
+LV_FONT_DECLARE(font_sym_56);       // значки (Font Awesome): приложения и кнопки плеера
+LV_FONT_DECLARE(font_sym_100);      // крупные значки приложений
+LV_FONT_DECLARE(font_cube_44);
+
+#define SYM_PLANE  "\xEF\x87\x98"
+#define SYM_CHAT   "\xEF\x81\xB5"
+#define SYM_MAIL   "\xEF\x83\xA0"
+#define SYM_PHONE  "\xEF\x82\x95"
+#define SYM_CAL    "\xEF\x81\xB3"
+#define SYM_CAMERA "\xEF\x80\xB0"
+#define SYM_BELL   "\xEF\x83\xB3"
+#define SYM_MUSIC  "\xEF\x80\x81"
+#define SYM_PREV   "\xEF\x81\x88"
+#define SYM_NEXT   "\xEF\x81\x91"
+#define SYM_PLAY   "\xEF\x81\x8B"
+#define SYM_PAUSE  "\xEF\x81\x8C"
+#define C_PINK     lv_color_hex(0xFF375F)
 
 static const char *TAG = "ui";
 
@@ -39,7 +59,9 @@ static const char *TAG = "ui";
 #define C_FLAP    lv_color_hex(0x2C2C2E)
 
 #define BRIGHT_DIM      5       // % в режиме ожидания
-#define SHADE_AUTOCLOSE_MS (5 * 1000)
+#define SHADE_AUTOCLOSE_MS (8 * 1000)
+#define NTF_SHOW_MS (5 * 1000)
+#define PLAYER_AUTOCLOSE_MS (120 * 1000)
 #define QR_AUTOCLOSE_MS (90 * 1000)
 #define CAL_AUTOCLOSE_MS (15 * 1000)
 
@@ -120,6 +142,13 @@ static lv_obj_t *s_cal;                  // календарь (создаётс
 static lv_obj_t *s_shade, *s_shade_sw, *l_shade_al;   // шторка: яркость и будильник
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
+static lv_obj_t *s_nt;                   // уведомление на весь экран
+static uint32_t s_nt_ms;
+static lv_obj_t *s_pl;                   // экран плеера
+static int s_pl_style = -1;
+static struct {
+    lv_obj_t *body, *msg, *app, *clock, *title, *artist, *time, *total, *left, *arc, *bar, *play, *vol, *vol_ind;
+} P;
 static bool s_qr_open = false;
 static uint32_t s_qr_opened_ms = 0;
 static bool s_screen_off = false;        // погашен кнопкой PWR
@@ -581,6 +610,304 @@ static int bright_normal(void)
     return night_now() ? br_night() : s_br_day;
 }
 
+// ---------------------------------------------------------------- приложения iPhone: свой значок и цвет
+// (iPhone присылает только идентификатор приложения, картинку — нет; рисуем простые символы)
+static void app_info(const char *id, const char **sym, lv_color_t *col, char *name, int nlen)
+{
+    static const struct { const char *id; const char *sym; uint32_t col; const char *name; } A[] = {
+        { "ph.telegra.Telegraph",      SYM_PLANE,  0x2AABEE, "Telegram" },
+        { "org.telegram",              SYM_PLANE,  0x2AABEE, "Telegram" },
+        { "net.whatsapp.WhatsApp",     SYM_CHAT,   0x25D366, "WhatsApp" },
+        { "com.apple.MobileSMS",       SYM_CHAT,   0x34C759, "Messages" },
+        { "com.facebook.Messenger",    SYM_CHAT,   0x0A84FF, "Messenger" },
+        { "com.viber",                 SYM_PHONE,  0x7360F2, "Viber" },
+        { "com.apple.mobilephone",     SYM_PHONE,  0x34C759, "Phone" },
+        { "com.apple.facetime",        SYM_PHONE,  0x34C759, "FaceTime" },
+        { "com.apple.mobilemail",      SYM_MAIL,   0x0A84FF, "Mail" },
+        { "com.google.Gmail",          SYM_MAIL,   0xEA4335, "Gmail" },
+        { "com.microsoft.Office.Outlook", SYM_MAIL, 0x0078D4, "Outlook" },
+        { "com.apple.mobilecal",       SYM_CAL,    0xFF3B30, "Calendar" },
+        { "com.apple.reminders",       SYM_CAL,    0xFF9500, "Reminders" },
+        { "com.burbn.instagram",       SYM_CAMERA, 0xE1306C, "Instagram" },
+        { "com.apple.Music",           SYM_MUSIC,  0xFF375F, "Music" },
+        { "com.spotify.client",        SYM_MUSIC,  0x1DB954, "Spotify" },
+    };
+    for (size_t i = 0; i < sizeof(A) / sizeof(A[0]); i++) {
+        if (strncmp(id, A[i].id, strlen(A[i].id)) == 0) {
+            *sym = A[i].sym; *col = lv_color_hex(A[i].col);
+            snprintf(name, nlen, "%s", A[i].name);
+            return;
+        }
+    }
+    *sym = SYM_BELL; *col = lv_color_hex(0x636366);
+    const char *dot = strrchr(id, '.');                 // com.example.MyApp → MyApp
+    snprintf(name, nlen, "%s", dot ? dot + 1 : id);
+}
+
+// ---------------------------------------------------------------- уведомление на весь экран
+static void nt_close(void)
+{
+    if (!s_nt) return;
+    lv_obj_delete(s_nt);
+    s_nt = NULL;
+}
+
+static void nt_tap_cb(lv_event_t *e) { nt_close(); }
+
+static void nt_show(const ble_ntf_t *n, int mode)
+{
+    nt_close();
+    const char *sym; lv_color_t col; char name[24];
+    app_info(n->app, &sym, &col, name, sizeof(name));
+    s_nt = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(s_nt);
+    lv_obj_set_size(s_nt, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_nt, C_BG, 0);
+    lv_obj_set_style_bg_opa(s_nt, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_nt, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_nt, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_nt, nt_tap_cb, LV_EVENT_CLICKED, NULL);
+    int d = mode == 0 ? 230 : 112;
+    lv_obj_t *c = mk_box(s_nt);
+    lv_obj_set_size(c, d, d);
+    lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(c, col, 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_t *ic = mk_label(c, mode == 0 ? &font_sym_100 : &font_sym_56, lv_color_white());
+    lv_label_set_text(ic, sym);
+    lv_obj_center(ic);
+    lv_obj_t *an = mk_label(s_nt, &font_cube_20, C_GREY);
+    lv_label_set_text(an, name);
+    if (mode == 0) {                                     // только значок
+        lv_obj_align(c, LV_ALIGN_CENTER, 0, -20);
+        lv_obj_align_to(an, c, LV_ALIGN_OUT_BOTTOM_MID, 0, 22);
+        return;
+    }
+    lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 44);            // значок + текст
+    lv_obj_align(an, LV_ALIGN_TOP_MID, 0, 166);
+    lv_obj_t *t = mk_label(s_nt, &font_cube_28, C_TEXT);
+    lv_label_set_text(t, n->title[0] ? n->title : name);
+    lv_obj_set_width(t, 420);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 200);
+    lv_obj_t *m = mk_label(s_nt, &font_cube_28, lv_color_hex(0xD1D1D6));
+    lv_label_set_text(m, n->msg);
+    lv_obj_set_size(m, 420, 35 * 4);
+    lv_label_set_long_mode(m, LV_LABEL_LONG_DOT);
+    lv_obj_align(m, LV_ALIGN_TOP_MID, 0, 246);
+}
+
+// ---------------------------------------------------------------- плеер (музыка с iPhone)
+static void pl_btn_cb(lv_event_t *e)
+{
+    int cmd = (int)(intptr_t)lv_event_get_user_data(e);
+    ble_music_cmd(cmd);
+    if (cmd == 2 && P.play) {                            // сразу меняем значок, не дожидаясь iPhone
+        bool playing = strcmp(lv_label_get_text(P.play), SYM_PAUSE) == 0;
+        lv_label_set_text(P.play, playing ? SYM_PLAY : SYM_PAUSE);
+    }
+}
+
+static lv_obj_t *pl_btn(lv_obj_t *p, int cx, int cy, int w, int h, const char *sym, int cmd, bool round)
+{
+    lv_obj_t *b = mk_box(p);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_pos(b, cx - w / 2, cy - h / 2);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(b, pl_btn_cb, LV_EVENT_CLICKED, (void *)(intptr_t)cmd);
+    lv_obj_set_style_opa(b, LV_OPA_60, LV_STATE_PRESSED);
+    if (round) {
+        lv_obj_t *c = mk_box(b);
+        lv_obj_set_size(c, 92, 92);
+        lv_obj_center(c);
+        lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(c, lv_color_white(), 0);
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    }
+    lv_obj_t *l = mk_label(b, &font_sym_56, round ? lv_color_black() : lv_color_white());
+    lv_label_set_text(l, sym);
+    lv_obj_center(l);
+    return l;
+}
+
+static void pl_close(void)
+{
+    if (!s_pl) return;
+    lv_obj_delete(s_pl);
+    s_pl = NULL;
+    memset(&P, 0, sizeof(P));
+}
+
+static void pl_open(void)
+{
+    pl_close();
+    ble_cfg_t cfg;
+    ble_cfg_get(&cfg);
+    s_pl_style = cfg.pstyle;
+    s_pl = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(s_pl);
+    lv_obj_set_size(s_pl, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_pl, C_BG, 0);
+    lv_obj_set_style_bg_opa(s_pl, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_pl, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_pl, LV_OBJ_FLAG_CLICKABLE);
+
+    P.msg = mk_label(s_pl, &font_cube_28, C_GREY);
+    lv_obj_set_width(P.msg, 400);
+    lv_label_set_long_mode(P.msg, LV_LABEL_LONG_WRAP);
+    lv_obj_align(P.msg, LV_ALIGN_CENTER, 0, 0);
+
+    P.body = mk_box(s_pl);
+    lv_obj_set_size(P.body, 480, 480);
+    lv_obj_t *b = P.body;
+    if (s_pl_style == 0) {                               // «Кольцо»
+        P.app = mk_label(b, &font_cube_20, C_PINK);
+        lv_obj_set_pos(P.app, 44, 30);
+        P.clock = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_align(P.clock, LV_ALIGN_TOP_RIGHT, -44, 30);
+        P.arc = lv_arc_create(b);
+        lv_obj_set_size(P.arc, 300, 300);
+        lv_obj_set_pos(P.arc, 90, 52);
+        lv_arc_set_rotation(P.arc, 270);
+        lv_arc_set_bg_angles(P.arc, 0, 360);
+        lv_arc_set_range(P.arc, 0, 1000);
+        lv_arc_set_value(P.arc, 0);
+        lv_obj_remove_style(P.arc, NULL, LV_PART_KNOB);
+        lv_obj_remove_flag(P.arc, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_arc_width(P.arc, 6, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(P.arc, 6, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(P.arc, C_CARD, LV_PART_MAIN);
+        lv_obj_set_style_arc_color(P.arc, C_PINK, LV_PART_INDICATOR);
+        P.time = mk_label(b, &font_clk_64, C_TEXT);
+        lv_obj_align(P.time, LV_ALIGN_TOP_MID, 0, 116);
+        P.total = mk_label(b, &font_cube_20, lv_color_hex(0x636366));
+        lv_obj_align(P.total, LV_ALIGN_TOP_MID, 0, 170);
+        P.title = mk_label(b, &font_cube_28, C_TEXT);
+        lv_obj_set_width(P.title, 236);
+        lv_label_set_long_mode(P.title, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_obj_align(P.title, LV_ALIGN_TOP_MID, 0, 206);
+        P.artist = mk_label(b, &font_cube_20, C_GREY);
+        lv_obj_set_width(P.artist, 220);
+        lv_label_set_long_mode(P.artist, LV_LABEL_LONG_DOT);
+        lv_obj_align(P.artist, LV_ALIGN_TOP_MID, 0, 246);
+        pl_btn(b, 112, 414, 120, 110, SYM_PREV, 4, false);
+        P.play = pl_btn(b, 240, 414, 120, 110, SYM_PAUSE, 2, true);
+        pl_btn(b, 368, 414, 120, 110, SYM_NEXT, 3, false);
+    } else {                                             // «Карточка»
+        P.clock = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_set_pos(P.clock, 44, 30);
+        P.app = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_align(P.app, LV_ALIGN_TOP_RIGHT, -44, 30);
+        lv_obj_t *sq = mk_box(b);
+        lv_obj_set_size(sq, 116, 116);
+        lv_obj_set_pos(sq, 44, 84);
+        lv_obj_set_style_radius(sq, 26, 0);
+        lv_obj_set_style_bg_color(sq, C_PINK, 0);
+        lv_obj_set_style_bg_grad_color(sq, lv_color_hex(0x8E1D3B), 0);
+        lv_obj_set_style_bg_grad_dir(sq, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_opa(sq, LV_OPA_COVER, 0);
+        lv_obj_t *ic = mk_label(sq, &font_sym_56, lv_color_white());
+        lv_label_set_text(ic, SYM_MUSIC);
+        lv_obj_center(ic);
+        P.title = mk_label(b, &font_cube_28, C_TEXT);
+        lv_obj_set_size(P.title, 256, 72);
+        lv_label_set_long_mode(P.title, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_align(P.title, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_set_pos(P.title, 180, 90);
+        P.artist = mk_label(b, &font_cube_20, C_GREY);
+        lv_obj_set_width(P.artist, 256);
+        lv_label_set_long_mode(P.artist, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_align(P.artist, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_set_pos(P.artist, 180, 168);
+        P.bar = lv_bar_create(b);
+        lv_obj_set_size(P.bar, 392, 8);
+        lv_obj_set_pos(P.bar, 44, 252);
+        lv_bar_set_range(P.bar, 0, 1000);
+        lv_obj_set_style_bg_color(P.bar, lv_color_hex(0x2C2C2E), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(P.bar, lv_color_white(), LV_PART_INDICATOR);
+        P.time = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_set_pos(P.time, 44, 272);
+        P.left = mk_label(b, &font_cube_20, C_MUTED);
+        lv_obj_align(P.left, LV_ALIGN_TOP_RIGHT, -44, 272);
+        pl_btn(b, 112, 392, 130, 120, SYM_PREV, 4, false);
+        P.play = pl_btn(b, 240, 392, 130, 120, SYM_PAUSE, 2, false);
+        pl_btn(b, 368, 392, 130, 120, SYM_NEXT, 3, false);
+    }
+    // полоска громкости справа (видна 2 с после нажатия KEY/BOOT)
+    P.vol = mk_box(s_pl);
+    lv_obj_set_size(P.vol, 8, 240);
+    lv_obj_set_pos(P.vol, 462, 120);
+    lv_obj_set_style_radius(P.vol, 4, 0);
+    lv_obj_set_style_bg_color(P.vol, C_CARD, 0);
+    lv_obj_set_style_bg_opa(P.vol, LV_OPA_COVER, 0);
+    lv_obj_set_style_clip_corner(P.vol, true, 0);
+    P.vol_ind = mk_box(P.vol);
+    lv_obj_set_width(P.vol_ind, 8);
+    lv_obj_set_style_bg_color(P.vol_ind, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(P.vol_ind, LV_OPA_COVER, 0);
+    lv_obj_add_flag(P.vol, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void fmt_t(char *b, int n, float sec)
+{
+    int s = sec < 0 ? 0 : (int)sec;
+    snprintf(b, n, "%d:%02d", s / 60, s % 60);
+}
+
+static void pl_update(const struct tm *tm, bool time_ok)
+{
+    ble_music_t m;
+    ble_music_get(&m);
+    char buf[48];
+    const char *msg = NULL;
+    if (!ble_enabled()) msg = "Bluetooth is off.\nTurn it on in the CubiX menu\non the CubiX page";
+    else if (!m.connected) msg = LV_SYMBOL_BLUETOOTH "  Not connected\n\niPhone: Settings \xE2\x86\x92 Bluetooth \xE2\x86\x92 CubiX";
+    else if (!m.title[0]) msg = LV_SYMBOL_AUDIO "  Nothing playing";
+    if (msg) {
+        lv_label_set_text(P.msg, msg);
+        lv_obj_remove_flag(P.msg, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(P.body, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(P.msg, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(P.body, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (time_ok) { snprintf(buf, sizeof(buf), "%02d:%02d", tm->tm_hour, tm->tm_min); lv_label_set_text(P.clock, buf); }
+    if (s_pl_style == 0) snprintf(buf, sizeof(buf), LV_SYMBOL_AUDIO " %s", m.player[0] ? m.player : "Music");
+    else snprintf(buf, sizeof(buf), "%s", m.player);
+    lv_label_set_text(P.app, buf);
+    if (strcmp(lv_label_get_text(P.title), m.title) != 0) lv_label_set_text(P.title, m.title);
+    if (strcmp(lv_label_get_text(P.artist), m.artist) != 0) lv_label_set_text(P.artist, m.artist);
+    float el = m.elapsed + (m.state == 1 ? (app_millis() - m.stamp_ms) / 1000.0f * (m.rate > 0 ? m.rate : 1) : 0);
+    if (m.duration > 0 && el > m.duration) el = m.duration;
+    int prog = m.duration > 0 ? (int)(el * 1000 / m.duration) : 0;
+    fmt_t(buf, sizeof(buf), el);
+    lv_label_set_text(P.time, buf);
+    char t2[24];
+    fmt_t(t2, sizeof(t2), m.duration);
+    if (s_pl_style == 0) {
+        snprintf(buf, sizeof(buf), "/ %s", t2);
+        lv_label_set_text(P.total, buf);
+        lv_arc_set_value(P.arc, prog);
+    } else {
+        fmt_t(t2, sizeof(t2), m.duration - el);
+        snprintf(buf, sizeof(buf), "-%s", t2);
+        lv_label_set_text(P.left, buf);
+        lv_bar_set_value(P.bar, prog, LV_ANIM_OFF);
+    }
+    lv_label_set_text(P.play, m.state == 1 ? SYM_PAUSE : SYM_PLAY);
+    bool vol = m.volume >= 0 && app_millis() - m.volume_ms < 2000;
+    if (vol) {
+        int h = (int)(m.volume * 240);
+        lv_obj_set_height(P.vol_ind, h);
+        lv_obj_set_y(P.vol_ind, 240 - h);
+        lv_obj_remove_flag(P.vol, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(P.vol, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+bool ui_player_open(void) { return s_pl != NULL; }
+
 // ---------------------------------------------------------------- шторка: яркость и будильник
 static void shade_close(void)
 {
@@ -663,6 +990,43 @@ static void shade_open(void)
     lv_obj_set_ext_click_area(s_shade_sw, 16);
     lv_obj_add_event_cb(s_shade_sw, shade_switch_cb, LV_EVENT_VALUE_CHANGED, NULL);
     shade_fill_alarm();
+
+    // последние уведомления с iPhone (до трёх)
+    ble_ntf_t rec[3];
+    int n = ble_ntf_recent(rec, 3);
+    if (n > 0) {
+        lv_obj_set_height(s_shade, 226 + n * 62);
+        lv_obj_t *l2 = mk_box(s_shade);
+        lv_obj_set_size(l2, 376, 1);
+        lv_obj_align(l2, LV_ALIGN_TOP_MID, 0, 206);
+        lv_obj_set_style_bg_color(l2, lv_color_hex(0x3A3A3C), 0);
+        lv_obj_set_style_bg_opa(l2, LV_OPA_COVER, 0);
+        for (int i = 0; i < n; i++) {
+            const char *sym; lv_color_t col; char name[24];
+            app_info(rec[i].app, &sym, &col, name, sizeof(name));
+            int y = 220 + i * 62;
+            lv_obj_t *dot = mk_box(s_shade);
+            lv_obj_set_size(dot, 12, 12);
+            lv_obj_set_pos(dot, 32, y + 8);
+            lv_obj_set_style_radius(dot, 6, 0);
+            lv_obj_set_style_bg_color(dot, col, 0);
+            lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+            char buf[96];
+            lv_obj_t *a = mk_label(s_shade, &font_cube_20, C_TEXT);
+            snprintf(buf, sizeof(buf), "%s%s%s", rec[i].title[0] ? rec[i].title : name, rec[i].title[0] ? " · " : "", rec[i].title[0] ? name : "");
+            lv_label_set_text(a, buf);
+            lv_obj_set_width(a, 352);
+            lv_label_set_long_mode(a, LV_LABEL_LONG_DOT);
+            lv_obj_set_style_text_align(a, LV_TEXT_ALIGN_LEFT, 0);
+            lv_obj_set_pos(a, 56, y);
+            lv_obj_t *m = mk_label(s_shade, &font_cube_20, C_GREY);
+            lv_label_set_text(m, rec[i].msg);
+            lv_obj_set_width(m, 352);
+            lv_label_set_long_mode(m, LV_LABEL_LONG_DOT);
+            lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_LEFT, 0);
+            lv_obj_set_pos(m, 56, y + 26);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- будильник звонит
@@ -680,6 +1044,7 @@ static void ring_show(bool on)
     if (s_ring) return;
     shade_close();
     cal_close();
+    nt_close();
     if (s_qr_open) ui_toggle_qr();
     s_ring = lv_obj_create(s_scr);
     lv_obj_remove_style_all(s_ring);
@@ -728,6 +1093,11 @@ static void gesture_cb(lv_event_t *e)
     s_gesture = true;
     if (!ui_is_awake()) { ui_wake(); return; }
     if (s_qr_open || alarm_ringing()) return;
+    if (s_nt) { nt_close(); return; }
+    if (s_pl) {                                                                          // плеер: вправо — к часам
+        if (dir == LV_DIR_RIGHT) pl_close();
+        return;
+    }
     if (s_shade) {                                                                       // шторка: вверх — закрыть
         if (dir == LV_DIR_TOP) shade_close();
         return;
@@ -744,6 +1114,8 @@ static void gesture_cb(lv_event_t *e)
         if (clock_local(&tm)) cal_open(tm.tm_year + 1900, tm.tm_mon);
     } else if (dir == LV_DIR_BOTTOM) {
         shade_open();                                                                    // вниз — шторка
+    } else if (dir == LV_DIR_LEFT) {
+        pl_open();                                                                       // влево — плеер
     }
 }
 
@@ -970,6 +1342,27 @@ void ui_update(void)
         if (strcmp(lv_label_get_text(l_bell), buf) != 0) lv_label_set_text(l_bell, buf);
     }
     bool ringing = alarm_ringing();
+    // уведомление с iPhone — на весь экран на 5 секунд, со звуком «пим» (ночью тихо)
+    {
+        ble_ntf_t n;
+        if (ble_ntf_pop(&n) && !ringing && !st.ota_running) {
+            ble_cfg_t cfg;
+            ble_cfg_get(&cfg);
+            nt_show(&n, cfg.nmode);
+            s_nt_ms = now;
+            s_screen_off = false;
+            lv_display_trigger_activity(NULL);
+            if (cfg.nsnd && !is_night(&tm, time_ok) && !audio_busy()) audio_play(AUDIO_PING, false);
+        }
+        if (s_nt) lv_obj_move_foreground(s_nt);
+        if (s_nt && now - s_nt_ms > NTF_SHOW_MS) nt_close();
+    }
+    if (s_pl) {
+        ble_cfg_t cfg;
+        ble_cfg_get(&cfg);
+        if (cfg.pstyle != s_pl_style) pl_open();           // сменили вид плеера на странице
+        pl_update(&tm, time_ok);
+    }
     ring_show(ringing);
     if (ringing) {
         s_screen_off = false;
@@ -1006,6 +1399,7 @@ void ui_update(void)
     uint32_t idle_ms = lv_display_get_inactive_time(NULL);
     if (s_cal && idle_ms > CAL_AUTOCLOSE_MS) cal_close();
     if (s_shade && idle_ms > SHADE_AUTOCLOSE_MS) shade_close();
+    if (s_pl && idle_ms > PLAYER_AUTOCLOSE_MS) pl_close();
     if (s_shade) shade_fill_alarm();
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются

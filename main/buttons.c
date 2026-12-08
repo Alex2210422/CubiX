@@ -9,12 +9,15 @@
 #define POLL_MS        20
 #define DEBOUNCE_MS    40
 #define LONG_MS        2000
+#define REPEAT_FIRST   600     // удержание: повторы (громкость на экране плеера)
+#define REPEAT_MS      250
 
 typedef struct {
     gpio_num_t gpio;
     bool active_high;
     bool pressed;
     bool long_sent;
+    bool repeated;
     uint32_t stable_ms;   // сколько держится текущее «сырое» состояние
     uint32_t held_ms;     // сколько держится нажатие
     bool raw_prev;
@@ -45,16 +48,21 @@ static void buttons_task(void *arg)
             if (raw && !b->pressed) {               // нажали
                 b->pressed = true;
                 b->long_sent = false;
+                b->repeated = false;
                 b->held_ms = 0;
             } else if (raw && b->pressed) {         // держим
                 b->held_ms += POLL_MS;
+                if (b->held_ms >= REPEAT_FIRST && (b->held_ms - REPEAT_FIRST) % REPEAT_MS == 0) {
+                    b->repeated = true;
+                    if (s_cb) s_cb((btn_id_t)i, BTN_REPEAT);
+                }
                 if (!b->long_sent && b->held_ms >= LONG_MS) {
                     b->long_sent = true;
                     if (s_cb) s_cb((btn_id_t)i, BTN_LONG);
                 }
             } else if (!raw && b->pressed) {        // отпустили
                 b->pressed = false;
-                if (!b->long_sent && s_cb) s_cb((btn_id_t)i, BTN_SHORT);
+                if (!b->long_sent && s_cb) s_cb((btn_id_t)i, b->repeated ? BTN_RELEASE : BTN_SHORT);
             }
         }
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));

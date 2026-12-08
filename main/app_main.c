@@ -24,6 +24,7 @@
 #include "display.h"
 #include "logbuf.h"
 #include "alarm.h"
+#include "ble.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -43,14 +44,23 @@ static bool ui_lock(void)
 
 static void on_button(btn_id_t id, btn_event_t ev)
 {
-    ESP_LOGI(TAG, "Button %d %s", id, ev == BTN_LONG ? "long" : "short");
+    if (ev != BTN_REPEAT) ESP_LOGI(TAG, "Button %d %s", id, ev == BTN_LONG ? "long" : "short");
     if (!s_display_ok) return;
     // Звонит будильник: KEY — отложить на 5 минут, остальные кнопки — выключить
     if (alarm_ringing()) {
+        if (ev == BTN_REPEAT) return;
         if (id == BTN_KEY) alarm_snooze();
         else alarm_dismiss();
         return;
     }
+    // Экран плеера: KEY — громче, BOOT — тише (держать — плавно)
+    if ((id == BTN_KEY || id == BTN_BOOT) && ui_player_open()) {
+        if (ev == BTN_SHORT || ev == BTN_REPEAT) ble_music_cmd(id == BTN_KEY ? 5 : 6);
+        if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }
+        return;
+    }
+    if (ev == BTN_REPEAT) return;
+    if (ev == BTN_RELEASE) ev = BTN_SHORT;
     LOCK();
     switch (id) {
     case BTN_KEY:
@@ -104,6 +114,7 @@ void app_main(void)
     }
     app_state_init();
     alarm_init();        // до экрана: экран показывает ближайший будильник
+    ble_init();          // настройки Bluetooth (сам Bluetooth — позже, после экрана и Wi-Fi)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
     // Экран + тач (драйверы из официального BSP Waveshare)
@@ -127,6 +138,7 @@ void app_main(void)
     health_init();       // журнал: почему кубик перезапускался в прошлый раз
     wifi_mgr_start();
     web_server_start();
+    ble_start();         // музыка и уведомления с iPhone
     xTaskCreate(confirm_firmware_task, "fw_confirm", 3072, NULL, 2, NULL);
 
     // Главный цикл: обновление экрана и показаний. Сторожевой таймер перезагрузит кубик,
