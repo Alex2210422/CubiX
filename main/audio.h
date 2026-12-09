@@ -2,15 +2,21 @@
 #pragma once
 #include <stdbool.h>
 
-#define AUDIO_SOUND_COUNT 11  // 0 Classic, 1 Buzzer, 2 Siren, 3 Chime, 4 Marimba, 5 Dawn,
-                              // 6 Ping, 7 Drop, 8 Chime3, 9 Pop, 10 Bell (короткие — для уведомлений)
-#define AUDIO_ALARM_SOUNDS 6  // для будильника — первые шесть
-#define AUDIO_PING 6          // первый из звуков уведомлений
-#define AUDIO_NTF_COUNT 5
+// Встроенных звуков два, остальные — свои файлы WAV в папке Sounds на карте.
+#define AUDIO_CLASSIC 0       // будильник
+#define AUDIO_BELL 1          // уведомления и «файл получен»
+#define AUDIO_SOUND_COUNT 2
+#define AUDIO_DIR "Sounds"    // папка своих звуков в корне карты
+#define AUDIO_NAME_MAX 48     // имя своего звука (без .wav) с нулём на конце
 
-// Проиграть сигнал. loop: повторять, пока не вызовут audio_stop() (будильник), громкость нарастает;
-// иначе — один раз (около 3 секунд), чтобы послушать.
+// Проиграть встроенный сигнал. loop: повторять, пока не вызовут audio_stop() (будильник), громкость
+// нарастает; иначе — один раз, чтобы послушать.
 bool audio_play(int sound, bool loop);
+// Свой звук Sounds/<name>.wav; если имени нет, файла нет или он не WAV — встроенный fallback.
+bool audio_play_file(const char *name, int fallback, bool loop);
+// Свои звуки (имена без .wav, по алфавиту) — для страницы
+int  audio_list_files(char names[][AUDIO_NAME_MAX], int max);
+bool audio_name_ok(const char *name);
 void audio_stop(void);
 bool audio_busy(void);
 // Громкость звуков уведомлений и «Файл получен», 10..100 % (хранится в NVS)

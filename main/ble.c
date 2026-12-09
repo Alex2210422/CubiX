@@ -94,6 +94,7 @@ static void cfg_save(void)
     nvs_set_u8(h, "pstyle", s_cfg.pstyle);
     nvs_set_u8(h, "nsound", s_cfg.nsound);
     nvs_set_u8(h, "pauto", s_cfg.pauto);
+    nvs_set_str(h, "nsf", s_cfg.nsf);
     nvs_set_blob(h, "apps", s_apps, sizeof(app_ent_t) * s_apps_n);
     nvs_commit(h);
     nvs_close(h);
@@ -111,6 +112,8 @@ static void cfg_load(void)
     if (nvs_get_u8(h, "pstyle", &v) == ESP_OK && v < 3) s_cfg.pstyle = v;
     if (nvs_get_u8(h, "nsound", &v) == ESP_OK && v < 5) s_cfg.nsound = v;
     if (nvs_get_u8(h, "pauto", &v) == ESP_OK) s_cfg.pauto = v != 0;
+    size_t sl = sizeof(s_cfg.nsf);
+    if (nvs_get_str(h, "nsf", s_cfg.nsf, &sl) != ESP_OK) s_cfg.nsf[0] = 0;
     size_t len = sizeof(s_apps);
     if (nvs_get_blob(h, "apps", s_apps, &len) == ESP_OK) {
         s_apps_n = len / sizeof(app_ent_t);
@@ -149,6 +152,7 @@ void ble_cfg_set(const ble_cfg_t *c)
     if (c->pstyle < 3) s_cfg.pstyle = c->pstyle;
     if (c->nsound < 5) s_cfg.nsound = c->nsound;     // выбор звука уведомления теперь сохраняется
     s_cfg.pauto = c->pauto;
+    if (!c->nsf[0] || audio_name_ok(c->nsf)) snprintf(s_cfg.nsf, sizeof(s_cfg.nsf), "%s", c->nsf);
     cfg_save();
     UNLOCK();
 }

@@ -263,6 +263,11 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .alHead.open .chev { transform: rotate(-90deg); }
 .alSum { font-size: 14px; color: var(--muted); margin-top: 2px; }
 .sub { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.sdr { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.sdr span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.sdr .sq { width: 44px; flex: none; color: var(--accent); }
+.sdr .sq.del { color: var(--red); }
+.cdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 6px; vertical-align: 0; box-shadow: inset 0 0 0 1px var(--line); }
 #faceGrid.ct .fp .t, #faceGrid.ct .fp .c, #faceGrid.ct .fp .bl { color: var(--acc) !important; }
 .sw { width: 56px; height: 34px; border-radius: 17px; background: var(--line); position: relative; flex: none; transition: background .15s; }
 .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
@@ -294,6 +299,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
   <symbol id="i-select" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 3 3 5-6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -395,18 +401,13 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
     </header>
     <div class="set">
       <div class="panel">
-        <h4 data-t="face"></h4>
+        <div class="alHead" id="cfHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="face" style="margin:0"></h4><div class="alSum" id="cfSum"></div></div></div>
+        <div id="cfBody" class="hidden" style="margin-top:6px">
         <div class="faces" id="faceGrid"></div>
         <div class="kv" style="margin-top:6px"><span data-t="accent"></span></div>
         <div class="accs" id="accRow"></div>
         <div class="kv" style="margin-top:6px;align-items:center"><span data-t="ctime"></span><button class="sw" id="ctimeSw" aria-label="colour"></button></div>
         <div class="kv" style="margin-top:6px;align-items:center"><span data-t="utcShow"></span><button class="sw" id="utcSw" aria-label="UTC"></button></div>
-      </div>
-      <div class="panel">
-        <div class="alHead" id="alHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="alarm" style="margin:0"></h4><div class="alSum" id="alSum"></div></div><button class="sw" id="alMaster" aria-label="alarm"></button></div>
-        <div id="alBody" class="hidden" style="margin-top:6px">
-          <div id="alarmList"></div>
-          <div class="note" data-t="alarmNote"></div>
         </div>
       </div>
       <div class="panel">
@@ -433,6 +434,13 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         </div>
       </div>
       <div class="panel">
+        <div class="alHead" id="alHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="alarm" style="margin:0"></h4><div class="alSum" id="alSum"></div></div><button class="sw" id="alMaster" aria-label="alarm"></button></div>
+        <div id="alBody" class="hidden" style="margin-top:6px">
+          <div id="alarmList"></div>
+          <div class="note" data-t="alarmNote"></div>
+        </div>
+      </div>
+      <div class="panel">
         <div class="alHead" id="scHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="screen" style="margin:0"></h4><div class="alSum" id="scSum"></div></div></div>
         <div id="scBody" class="hidden" style="margin-top:6px">
         <div class="rng"><span data-t="brDay"></span><span id="brDayV"></span><input type="range" id="brDay" min="5" max="100" step="5"></div>
@@ -450,6 +458,15 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="kv hidden" id="schBox" style="margin-top:4px;gap:8px;justify-content:flex-start"><input class="field" type="time" id="schF" style="width:120px;height:40px"><span>–</span><input class="field" type="time" id="schT" style="width:120px;height:40px"></div>
         <div class="kv" style="margin-top:12px;align-items:center"><span data-t="frcv"></span><button class="sw" id="frcvSw" aria-label="files"></button></div>
         <div class="note" data-t="screenNote"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="alHead" id="sdHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="sounds" style="margin:0"></h4><div class="alSum" id="sdSum"></div></div></div>
+        <div id="sdBody" class="hidden" style="margin-top:6px">
+          <div id="sdList"></div>
+          <button class="btn ghost wide" id="sdAdd" style="margin-top:12px"><svg class="i"><use href="#i-plus"/></svg><span data-t="sdAdd"></span></button>
+          <input type="file" id="sdFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" class="hidden">
+          <div class="note" data-t="sdNote"></div>
         </div>
       </div>
     </div>
@@ -609,11 +626,11 @@ var T = {
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     theme: "Тема кубика", th0: "Тёмная", th1: "Светлая", th2: "Авто", themeNote: "Авто — светлая с 07:00 до 22:00, ночью тёмная. Светлый экран тратит больше энергии и сильнее греется.", ctime: "Цветное время", scSum: "{0}% · приглушать {1} · гасить {2}", utcShow: "Показывать UTC", nVol: "Громкость уведомлений", saver: "Часы, когда экран погас", ssb0: "Тускло", ssb1: "Средне", ssb2: "Ярко", accent: "Цвет темы", sch: "Гасить по расписанию", schNote: "",
     screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. Погасший экран может показывать маленькие часы, которые раз в минуту перескакивают на новое место. По расписанию экран полностью чёрный, касание будит его на 30 секунд. На кубике: кнопка KEY — QR-код этой страницы, свайп вверх — уведомления, свайп вправо — календарь, свайп вниз — яркость, звук и переподключение к компьютеру, кнопка PWR — погасить или включить экран.",
-    dimTo: "Приглушать до", frcv: "Показывать «Файл получен»", nsound: "Звук уведомления", nsnd0: "Пинг", nsnd1: "Капля", nsnd2: "Перезвон", nsnd3: "Поп", nsnd4: "Колокол",
+    dimTo: "Приглушать до", frcv: "Показывать «Файл получен»", nsound: "Звук уведомления", bell: "Колокольчик", mySnd: "Мои звуки", sounds: "Звуки", sdAdd: "Добавить звук", sdNone: "Своих звуков пока нет", sdCount: "Своих звуков: {0}", sdConv: "Готовлю звук…", sdAdded: "Звук добавлен", sdBad: "Этот файл не получилось прочитать как звук", sdDel: "Удалить звук «{0}»?", sdMissing: "{0} (нет файла)", sdNote: "Любой файл MP3, M4A или WAV: страница сама переделает его для кубика и обрежет до минуты. Звуки лежат на карте в папке «Sounds», туда можно класть и WAV-файлы с компьютера. Для уведомления играет первые 6 секунд, будильник повторяется.",
     batLim: "Заряжать до", batLimGood: "бережёт батарею",
     player: "Плеер", playerNote: "На кубике: свайп влево с часов. KEY — следующий трек, BOOT — предыдущий. Держать KEY — громче, держать BOOT — тише. PWR — пауза. Свайп вправо — обратно к часам. Ползунок справа — громкость.", pauto: "Открывать сам, когда играет музыка", pl0: "Кольцо", pl1: "Карточка", pl2: "Часы", ntf: "Уведомления с iPhone", nm0: "Только значок", nm1: "Значок + текст", nsnd: "Звук (ночью тихо)", ntApps: "Показывать от приложений", ntNone: "Появятся здесь после первого уведомления", ntNote: "Уведомление на весь экран на 5 секунд, касание убирает. Свайп вверх на часах — список последних: касание убирает одно, «Clear» — все.", blOn: "Подключён к iPhone", blWait: "Ждёт iPhone", blOff: "Выключен", blAoff: "Выключен кубиком после сбоев", blHow: "Первое подключение: на iPhone «Настройки → Bluetooth» → выбери «{0}» в списке и разреши уведомления. Дальше кубик подключается сам.", blHowOff: "Включи, чтобы видеть уведомления и управлять музыкой с iPhone. Кубик перезапустится.", blForget: "Забыть iPhone", blForgot: "iPhone забыт. На iPhone тоже удали «CubiX» в настройках Bluetooth", blRestart: "Кубик перезапускается…", playing2: "Играет: {0}",
     alarm: "Будильник", alNone: "Все выключены", alarmNote: "Звонит с нарастающей громкостью до 2 минут. На кубике: касание экрана — выключить, кнопка KEY — отложить на 5 минут. Если не выбрать дни, будильник сработает один раз.",
-    dayNames: "Пн,Вт,Ср,Чт,Пт,Сб,Вс", snd0: "Классика", snd1: "Зуммер", snd2: "Сирена", snd3: "Колокольчик", snd4: "Маримба", snd5: "Рассвет",
+    dayNames: "Пн,Вт,Ср,Чт,Пт,Сб,Вс", snd0: "Классика",
     sndLoud: "Громкие", sndSoft: "Спокойные", brDay: "Яркость", playing: "Играет на кубике…",
     night: "Ночная перезагрузка", on: "Включена", off: "Выключена", nightAt: "Время", nightSaved: "Сохранено", recentOff: "Не показывать", recentS: "{0} с", recentMin: "1 минута", recentNote: "Сколько новые файлы видны на главной в блоке «Только что получено». Сами файлы всегда есть в «Просмотреть».",
     nightNote: "Раз в сутки кубик тихо перезапускается, чтобы работать стабильно. Только когда он не занят: никто не загружает файлы, USB не у компьютера, экран погас. Если в это время занят — попробует в течение часа.",
@@ -658,11 +675,11 @@ var T = {
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     theme: "CubiX theme", th0: "Dark", th1: "Light", th2: "Auto", themeNote: "Auto is light from 07:00 to 22:00 and dark at night. A light screen uses more power and gets warmer.", ctime: "Colour the time", scSum: "{0}% · dim {1} · off {2}", utcShow: "Show UTC", nVol: "Notification volume", saver: "Clock when the screen is off", ssb0: "Low", ssb1: "Medium", ssb2: "High", accent: "Accent colour", sch: "Turn off on a schedule", schNote: "",
     screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. A turned-off screen can show a small clock that jumps to a new spot every minute. On the schedule the screen is fully black, a touch wakes it for 30 seconds. On CubiX: the KEY button shows the QR code of this page, swipe up shows notifications, swipe right shows the calendar, swipe down shows brightness, sound and Reconnect to computer, the PWR button turns the screen off or on.",
-    dimTo: "Dim to", frcv: "Show “File received”", nsound: "Notification sound", nsnd0: "Ping", nsnd1: "Drop", nsnd2: "Chime", nsnd3: "Pop", nsnd4: "Bell",
+    dimTo: "Dim to", frcv: "Show “File received”", nsound: "Notification sound", bell: "Bell", mySnd: "My sounds", sounds: "Sounds", sdAdd: "Add sound", sdNone: "No sounds of your own yet", sdCount: "Your sounds: {0}", sdConv: "Preparing the sound…", sdAdded: "Sound added", sdBad: "Could not read this file as a sound", sdDel: "Delete sound “{0}”?", sdMissing: "{0} (file missing)", sdNote: "Any MP3, M4A or WAV file: the page converts it for CubiX and trims it to one minute. Sounds live on the card in the “Sounds” folder, and you can also put WAV files there from a computer. A notification plays the first 6 seconds, an alarm repeats.",
     batLim: "Charge to", batLimGood: "easier on the battery",
     player: "Player", playerNote: "On CubiX: swipe left on the clock. KEY is the next track, BOOT the previous one. Hold KEY for louder, hold BOOT for quieter. PWR pauses. Swipe right to go back to the clock. The slider on the right sets the volume.", pauto: "Open by itself when music plays", pl0: "Ring", pl1: "Card", pl2: "Clock", ntf: "iPhone notifications", nm0: "Icon only", nm1: "Icon + text", nsnd: "Sound (quiet at night)", ntApps: "Show from apps", ntNone: "Apps appear here after their first notification", ntNote: "A notification fills the screen for 5 seconds, tap to hide it. Swipe up on the clock for the list: tap one to remove it, Clear removes all.", blOn: "Connected to iPhone", blWait: "Waiting for iPhone", blOff: "Off", blAoff: "Turned off by CubiX after errors", blHow: "First time: on iPhone open Settings → Bluetooth, pick “{0}” in the list and allow notifications. After that CubiX connects by itself.", blHowOff: "Turn on to see notifications and control music from your iPhone. CubiX will restart.", blForget: "Forget iPhone", blForgot: "iPhone forgotten. Also remove “CubiX” in Bluetooth settings on the iPhone", blRestart: "CubiX is restarting…", playing2: "Playing: {0}",
     alarm: "Alarm", alNone: "All off", alarmNote: "Rings with rising volume for up to 2 minutes. On CubiX: tap the screen to stop, KEY to snooze for 5 minutes. With no days selected the alarm rings once.",
-    dayNames: "Mo,Tu,We,Th,Fr,Sa,Su", snd0: "Classic", snd1: "Buzzer", snd2: "Siren", snd3: "Chime", snd4: "Marimba", snd5: "Dawn",
+    dayNames: "Mo,Tu,We,Th,Fr,Sa,Su", snd0: "Classic",
     sndLoud: "Loud", sndSoft: "Calm", brDay: "Brightness", playing: "Playing on CubiX…",
     night: "Nightly restart", on: "On", off: "Off", nightAt: "Time", nightSaved: "Saved", recentOff: "Don't show", recentS: "{0} s", recentMin: "1 minute", recentNote: "How long new files stay in the Just received block on the home screen. The files are always in Browse.",
     nightNote: "Once a day CubiX quietly restarts to stay stable. Only when idle: no uploads, USB not with a computer, screen off. If busy, it retries within an hour.",
@@ -768,9 +785,10 @@ var api = {
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
     "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht); },
   battery: function (lim) { return api.post("/api/battery?lim=" + lim); },
-  alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, x.snd].join(",")); }).join("")); },
-  sound: function (n) { return api.post("/api/sound?n=" + n); },
-  ble: function (q) { return api.post("/api/ble?" + Object.keys(q).map(function (k) { return k + "=" + (q[k] === true ? 1 : q[k] === false ? 0 : q[k]); }).join("&")); },
+  alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, 0].join(",")) + "&f" + i + "=" + enc(x.file || ""); }).join("")); },
+  sound: function (n, f) { return api.post("/api/sound?n=" + n + (f ? "&f=" + enc(f) : "")); },
+  sounds: function () { return api.get("/api/sounds"); },
+  ble: function (q) { return api.post("/api/ble?" + Object.keys(q).map(function (k) { return k + "=" + (q[k] === true ? 1 : q[k] === false ? 0 : enc(q[k])); }).join("&")); },
   bleMute: function (id, m) { return api.post("/api/ble/mute?id=" + enc(id) + "&m=" + (m ? 1 : 0)); },
   bleForget: function () { return api.post("/api/ble/forget"); },
   night: function (on, min) { return api.post("/api/night?on=" + (on ? 1 : 0) + "&min=" + min); },
@@ -805,10 +823,12 @@ if (demo) (function () {
   var now = function () { return Math.floor(Date.now() / 1000); };
   var fs = { "": [
       { n: "Documents", d: true, s: 0, t: now() - 86400 },
+      { n: "Sounds", d: true, s: 0, t: now() - 86400 },
       { n: "Table.xlsx", d: false, s: 48213, t: now() - 7200 },
       { n: "Report.pdf", d: false, s: 312480, t: now() - 3600 },
       { n: "image.jpg", d: false, s: 2480112, t: now() - 600 }
-    ], "Documents": [ { n: "Plan.docx", d: false, s: 120443, t: now() - 90000 } ] };
+    ], "Documents": [ { n: "Plan.docx", d: false, s: 120443, t: now() - 90000 } ],
+    "Sounds": [ { n: "Notify - Two-Tone.wav", d: false, s: 41000, t: now() - 80000 }, { n: "Alarm - Oxygen.wav", d: false, s: 512000, t: now() - 80000 } ] };
   var blobs = {}, recent = [], wifi = { mode: "sta", ssid: "HomeWiFi", ip: "192.168.1.57" }, boot = Date.now();
   function find(p) { var i = p.lastIndexOf("/"), dir = i < 0 ? "" : p.slice(0, i), n = p.slice(i + 1), a = fs[dir] || [];
     for (var k = 0; k < a.length; k++) if (a[k].n === n) return { dir: dir, arr: a, idx: k, it: a[k] }; return null; }
@@ -823,8 +843,8 @@ if (demo) (function () {
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
   var dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420 };
-  var dble = { en: true, conn: true, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsound: 0, nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
-  var dalarm = { on: true, ringing: false, list: [{ on: true, h: 7, m: 0, days: 31, snd: 0 }, { on: false, h: 8, m: 0, days: 96, snd: 3 }, { on: false, h: 6, m: 30, days: 31, snd: 5 }] };
+  var dble = { en: true, conn: true, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
+  var dalarm = { on: true, ringing: false, list: [{ on: true, h: 7, m: 0, days: 31, file: "" }, { on: false, h: 8, m: 0, days: 96, file: "Alarm - Oxygen" }, { on: false, h: 6, m: 30, days: 31, file: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
   api.clipSet = function (t) { dclip = t; return wait(150, { ok: true }); };
   api.recent = function (sec) { dkeep = sec; return wait(150, { ok: true }); };
@@ -832,6 +852,10 @@ if (demo) (function () {
   api.battery = function (lim) { dlim = lim; return wait(150, { ok: true }); };
   api.alarm = function (a) { dalarm = JSON.parse(JSON.stringify(a)); return wait(150, { ok: true }); };
   api.sound = function () { return wait(100, { ok: true }); };
+  api.sounds = function () {
+    return wait(100, { files: (fs.Sounds || []).filter(function (f) { return /\.wav$/i.test(f.n); }).map(function (f) { return f.n.slice(0, -4); })
+      .sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }) });
+  };
   api.ble = function (q) { Object.keys(q).forEach(function (k) { dble[k] = k === "nsnd" || k === "en" ? !!q[k] : q[k]; }); return wait(150, { ok: true }); };
   api.bleMute = function (id, m) { dble.apps.forEach(function (a) { if (a.id === id) a.muted = m; }); return wait(100, { ok: true }); };
   api.bleForget = function () { return wait(100, { ok: true }); };
@@ -951,6 +975,8 @@ function renderAcc() {
 function renderCube() {
   renderFaces();
   renderAcc();
+  var fc = (st && st.screen && st.screen.face) || 0;
+  $("cfSum").innerHTML = esc(t("face" + fc)) + '<span class="cdot" style="background:' + (ACC[(st && st.screen && st.screen.acc) || 0] || ACC[0]) + '"></span>';
   var sc = (st && st.screen) || { face: 0, dim: 180, off: 0, night: true };
   var active = document.activeElement;
   function dur(v) { return v === 0 ? t("never") : v < 60 ? t("sec", v) : v < 3600 ? t("min1", v / 60) : t("hour1"); }
@@ -1027,8 +1053,8 @@ function renderBle() {
   $("plAuto").className = "sw" + (b.pauto ? " on" : "");
   if (document.activeElement !== $("nVol")) { $("nVol").value = b.nvol || 100; $("nVolV").textContent = (b.nvol || 100) + "%"; }
   if (document.activeElement !== $("nSound")) {
-    $("nSound").innerHTML = [0, 1, 2, 3, 4].map(function (v) { return '<option value="' + v + '">' + t("nsound") + ": " + t("nsnd" + v) + "</option>"; }).join("");
-    $("nSound").value = String(b.nsound || 0);
+    $("nSound").innerHTML = sndList(t("bell"), b.nsf || "", t("nsound") + ": ");
+    $("nSound").value = b.nsf || "";
   }
   var box = $("ntApps");
   var key = JSON.stringify(b.apps) + lang;
@@ -1053,11 +1079,11 @@ $("nm0").onclick = function () { saveBle({ nmode: 0 }); };
 $("nm1").onclick = function () { saveBle({ nmode: 1 }); };
 $("nSnd").onclick = function () { if (st && st.ble) saveBle({ nsnd: !st.ble.nsnd }); };
 $("plAuto").onclick = function () { if (st && st.ble) saveBle({ pauto: !st.ble.pauto }); };
-$("nSound").onchange = function () { var v = +this.value; saveBle({ nsound: v }); api.sound(6 + v).catch(function () {}); };
+$("nSound").onchange = function () { var v = this.value; saveBle({ nsf: v }); api.sound(1, v).catch(function () {}); };
 $("nVol").oninput = function () { $("nVolV").textContent = this.value + "%"; };
-$("nVol").onchange = function () { var v = +this.value; saveBle({ nvol: v }).then(function () { api.sound(6 + ((st && st.ble && st.ble.nsound) || 0)).catch(function () {}); }); };
+$("nVol").onchange = function () { var v = +this.value; saveBle({ nvol: v }).then(function () { api.sound(1, (st && st.ble && st.ble.nsf) || "").catch(function () {}); }); };
 $("nSoundPlay").onclick = function () {
-  api.sound(6 + (+$("nSound").value)).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); });
+  api.sound(1, $("nSound").value).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); });
 };
 $("blForget").onclick = function () {
   sure(t("blForget") + "?", true).then(function () { return api.bleForget(); }).then(function () { toast(t("blForgot")); }).catch(function (e) { if (e) toast(t("error", e.message)); });
@@ -1072,10 +1098,97 @@ function saveAlarm(a) {
   renderAlarms(true);
   api.alarm(a).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
 }
-function sndOptions(sel) {
-  function o(i) { return '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">" + esc(t("snd" + i)) + "</option>"; }
-  return '<optgroup label="' + esc(t("sndLoud")) + '">' + o(0) + o(1) + o(2) + '</optgroup><optgroup label="' + esc(t("sndSoft")) + '">' + o(3) + o(4) + o(5) + "</optgroup>";
+// Свои звуки (папка Sounds на карте): встроенный сигнал + «Мои звуки»; value = имя файла без .wav, "" — встроенный
+var mySounds = [];
+function sndList(builtin, sel, prefix) {
+  function o(v, label) { return '<option value="' + esc(v) + '"' + (v === sel ? " selected" : "") + ">" + esc((prefix || "") + label) + "</option>"; }
+  var h = o("", builtin), mine = mySounds.slice();
+  if (sel && mine.indexOf(sel) < 0) mine.push(sel);
+  if (mine.length) h += '<optgroup label="' + esc(t("mySnd")) + '">' + mine.map(function (n) { return o(n, mySounds.indexOf(n) < 0 ? t("sdMissing", n) : n); }).join("") + "</optgroup>";
+  return h;
 }
+function sndOptions(sel) { return sndList(t("snd0"), sel || ""); }
+function loadSounds() {
+  return api.sounds().then(function (r) {
+    var list = (r && r.files) || [];
+    if (JSON.stringify(list) === JSON.stringify(mySounds) && $("sdList").childElementCount) return;
+    mySounds = list;
+    renderSounds();
+    renderBle();
+    renderAlarms(true);
+  }).catch(function () {});
+}
+function renderSounds() {
+  $("sdSum").textContent = mySounds.length ? t("sdCount", mySounds.length) : t("sdNone");
+  var box = $("sdList");
+  box.innerHTML = mySounds.map(function (n, i) {
+    return '<div class="sdr" data-i="' + i + '"><span>' + esc(n) + '</span><button class="sq" aria-label="play">&#9654;</button>' +
+      '<button class="sq del" aria-label="delete"><svg class="i"><use href="#i-trash"/></svg></button></div>';
+  }).join("");
+  Array.prototype.forEach.call(box.querySelectorAll(".sdr"), function (row) {
+    var n = mySounds[+row.getAttribute("data-i")];
+    row.querySelector(".sq").onclick = function () { api.sound(1, n).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); }); };
+    row.querySelector(".del").onclick = function () {
+      sure(t("sdDel", n), true).then(function () { return api.del(AUDIO_DIR + "/" + n + ".wav"); })
+        .then(function () { loadSounds(); }).catch(function (e) { if (e) toast(t("error", e.message)); });
+    };
+  });
+}
+var AUDIO_DIR = "Sounds";
+// Любой звук → WAV 16 кГц моно 16 бит (как играет кубик): декодирует сам браузер, без интернета
+function toCubeWav(file) {
+  return new Promise(function (res, rej) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return rej(new Error(t("sdBad")));
+    var fr = new FileReader();
+    fr.onerror = function () { rej(new Error(t("sdBad"))); };
+    fr.onload = function () {
+      var ac = new AC(), done = false;
+      function ok(buf) {
+        if (done) return; done = true;
+        try { ac.close(); } catch (e) {}
+        var rate = buf.sampleRate, n = Math.min(buf.length, Math.floor(rate * 60)), chs = buf.numberOfChannels;
+        var mono = new Float32Array(n);
+        for (var c = 0; c < chs; c++) { var d = buf.getChannelData(c); for (var i = 0; i < n; i++) mono[i] += d[i] / chs; }
+        var ratio = rate / 16000, m = Math.max(1, Math.floor(n / ratio)), out = new Float32Array(m), peak = 0;
+        for (var j = 0; j < m; j++) {            // усредняем окно — заодно убираем писк выше 8 кГц
+          var a = Math.floor(j * ratio), b = Math.max(a + 1, Math.floor((j + 1) * ratio)), sum = 0;
+          for (var k = a; k < b && k < n; k++) sum += mono[k];
+          out[j] = sum / (b - a);
+          if (Math.abs(out[j]) > peak) peak = Math.abs(out[j]);
+        }
+        var g = peak > 0 ? 0.89 / peak : 1, fade = Math.min(m, 320);
+        var wav = new DataView(new ArrayBuffer(44 + m * 2));
+        function str(o, s) { for (var q = 0; q < s.length; q++) wav.setUint8(o + q, s.charCodeAt(q)); }
+        str(0, "RIFF"); wav.setUint32(4, 36 + m * 2, true); str(8, "WAVE"); str(12, "fmt "); wav.setUint32(16, 16, true);
+        wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, 16000, true); wav.setUint32(28, 32000, true);
+        wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); str(36, "data"); wav.setUint32(40, m * 2, true);
+        for (var z = 0; z < m; z++) {
+          var v = out[z] * g * (z >= m - fade ? (m - z) / fade : 1);
+          wav.setInt16(44 + z * 2, Math.max(-32767, Math.min(32767, Math.round(v * 32767))), true);
+        }
+        res(new Blob([wav.buffer], { type: "audio/wav" }));
+      }
+      function bad() { if (done) return; done = true; try { ac.close(); } catch (e) {} rej(new Error(t("sdBad"))); }
+      var r = ac.decodeAudioData(fr.result, ok, bad);
+      if (r && r.then) r.then(ok, bad);
+    };
+    fr.readAsArrayBuffer(file);
+  });
+}
+$("sdAdd").onclick = function () { $("sdFile").value = ""; $("sdFile").click(); };
+$("sdFile").onchange = function () {
+  var f = this.files && this.files[0];
+  if (!f) return;
+  var name = f.name.replace(/\.[^.]*$/, "").replace(/[\/\\:*?"<>|]/g, " ").replace(/^[.\s]+/, "").trim().slice(0, 40) || "Sound";
+  var b = $("sdAdd"); b.disabled = true;
+  toast(t("sdConv"));
+  toCubeWav(f).then(function (wav) {
+    wav.name = name + ".wav";
+    return api.upload(AUDIO_DIR, wav, function () {}).promise;
+  }).then(function () { toast(t("sdAdded")); return loadSounds(); })
+    .catch(function (e) { toast(t("error", e.message)); }).then(function () { b.disabled = false; });
+};
 function renderAlarms(force) {
   var a = st && st.alarm;
   if (!a) return;
@@ -1090,7 +1203,7 @@ function renderAlarms(force) {
     return '<div class="al' + (x.on && a.on ? "" : " off") + '" data-i="' + i + '"><div class="top"><input class="field" type="time" value="' + tm + '">' +
       '<button class="sw' + (x.on ? " on" : "") + '" aria-label="on"></button></div><div class="days">' +
       dn.map(function (d, k) { return '<button data-k="' + k + '"' + (x.days & (1 << k) ? ' class="on"' : "") + ">" + esc(d) + "</button>"; }).join("") +
-      '</div><div class="snd"><select class="field">' + sndOptions(x.snd) + '</select><button class="sq" aria-label="play">&#9654;</button></div></div>';
+      '</div><div class="snd"><select class="field">' + sndOptions(x.file) + '</select><button class="sq" aria-label="play">&#9654;</button></div></div>';
   }).join("");
   Array.prototype.forEach.call(box.querySelectorAll(".al"), function (row) {
     var i = +row.getAttribute("data-i");
@@ -1106,9 +1219,9 @@ function renderAlarms(force) {
     });
     var se = row.querySelector("select");
     se.onfocus = function () { alEdit = Date.now() + 60000; };
-    se.onchange = function () { var m = alarmModel(); m.list[i].snd = +this.value; alEdit = 0; saveAlarm(m); api.sound(+this.value).catch(function () {}); };
+    se.onchange = function () { var m = alarmModel(); m.list[i].file = this.value; alEdit = 0; saveAlarm(m); api.sound(0, this.value).catch(function () {}); };
     row.querySelector(".snd .sq").onclick = function () {
-      api.sound(+se.value).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); });
+      api.sound(0, se.value).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); });
     };
   });
 }
@@ -1125,7 +1238,9 @@ function fold(head, body, key) {
     try { localStorage.setItem(k, open ? "1" : "0"); } catch (e2) {}
   };
 }
+fold("cfHead", "cfBody", "face");
 fold("alHead", "alBody", "alarm");
+fold("sdHead", "sdBody", "sounds");
 fold("blHead", "blBody", "ble");
 fold("scHead", "scBody", "screen");
 $("brDay").oninput = function () { $("brDayV").textContent = this.value + "%"; };
@@ -1153,7 +1268,7 @@ function show(name, noPush) {
   if (name !== "browse") endSelect();
   if (name === "browse") loadDir();
   if (name === "settings") renderSettings();
-  if (name === "cube") renderCube();
+  if (name === "cube") { renderCube(); renderSounds(); loadSounds(); }
   if (name === "home") loadClip();
   if (!noPush) try { history.pushState({ s: name, p: cwd }, ""); } catch (e) {}
   updateDock();

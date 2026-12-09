@@ -12,8 +12,10 @@
 static const char *TAG = "alarm";
 
 static alarm_t s_al[ALARM_COUNT] = {
-    { false, 7, 0, 0x1F, 0 }, { false, 8, 0, 0x60, 3 }, { false, 6, 30, 0x1F, 5 },
+    { false, 7, 0, 0x1F, 0 }, { false, 8, 0, 0x60, 0 }, { false, 6, 30, 0x1F, 0 },
 };
+static char s_files[ALARM_COUNT][AUDIO_NAME_MAX];   // свой звук будильника (пусто — встроенный Classic)
+static char s_snooze_file[AUDIO_NAME_MAX];
 static bool s_master = true;
 static SemaphoreHandle_t s_mx;
 static int s_last_min = -1;            // минута, в которую уже проверяли (чтобы не звонить дважды)
@@ -21,13 +23,13 @@ static bool s_ringing;
 static int s_ring_idx = -1;
 static uint32_t s_ring_ms;
 static int s_snooze_min = -1;          // минута суток, когда позвонить снова (-1 — нет)
-static int s_snooze_snd;
 
 static void save(void)
 {
     nvs_handle_t h;
     if (nvs_open("alarm", NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_blob(h, "list", s_al, sizeof(s_al));
+    nvs_set_blob(h, "files", s_files, sizeof(s_files));
     nvs_set_u8(h, "master", s_master ? 1 : 0);
     nvs_commit(h);
     nvs_close(h);
@@ -42,8 +44,11 @@ void alarm_init(void)
     size_t len = sizeof(tmp);
     if (nvs_get_blob(h, "list", tmp, &len) == ESP_OK && len == sizeof(tmp)) {
         for (int i = 0; i < ALARM_COUNT; i++)
-            if (tmp[i].h < 24 && tmp[i].m < 60 && tmp[i].snd < AUDIO_ALARM_SOUNDS && tmp[i].days < 0x80) s_al[i] = tmp[i];
-    }
+            if (tmp[i].h < 24 && tmp[i].m < 60 && tmp[i].days < 0x80) { s_al[i] = tmp[i]; s_al[i].snd = AUDIO_CLASSIC; }
+    }                                                  // старые встроенные сигналы убраны — остался Classic
+    len = sizeof(s_files);
+    if (nvs_get_blob(h, "files", s_files, &len) != ESP_OK || len != sizeof(s_files)) memset(s_files, 0, sizeof(s_files));
+    for (int i = 0; i < ALARM_COUNT; i++) s_files[i][AUDIO_NAME_MAX - 1] = 0;
     uint8_t u8;
     if (nvs_get_u8(h, "master", &u8) == ESP_OK) s_master = u8 != 0;
     nvs_close(h);
@@ -60,10 +65,27 @@ void alarm_get(alarm_t out[ALARM_COUNT], bool *master)
 bool alarm_set(const alarm_t in[ALARM_COUNT], bool master)
 {
     for (int i = 0; i < ALARM_COUNT; i++)
-        if (in[i].h > 23 || in[i].m > 59 || in[i].snd >= AUDIO_ALARM_SOUNDS || in[i].days >= 0x80) return false;
+        if (in[i].h > 23 || in[i].m > 59 || in[i].snd >= AUDIO_SOUND_COUNT || in[i].days >= 0x80) return false;
     xSemaphoreTake(s_mx, portMAX_DELAY);
     memcpy(s_al, in, sizeof(s_al));
     s_master = master;
+    save();
+    xSemaphoreGive(s_mx);
+    return true;
+}
+
+void alarm_get_files(char out[ALARM_COUNT][AUDIO_NAME_MAX])
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    memcpy(out, s_files, sizeof(s_files));
+    xSemaphoreGive(s_mx);
+}
+
+bool alarm_set_file(int i, const char *name)
+{
+    if (i < 0 || i >= ALARM_COUNT || (name && name[0] && !audio_name_ok(name))) return false;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    snprintf(s_files[i], AUDIO_NAME_MAX, "%s", name ? name : "");
     save();
     xSemaphoreGive(s_mx);
     return true;
@@ -105,12 +127,12 @@ bool alarm_next(char *buf, int len)
     return best >= 0;
 }
 
-static void ring(int snd, int idx)
+static void ring(const char *file, int idx)
 {
     s_ringing = true;
     s_ring_idx = idx;
     s_ring_ms = app_millis();
-    if (!audio_muted()) audio_play(snd, true);         // «Sound off» — звонок только экраном
+    if (!audio_muted()) audio_play_file(file, AUDIO_CLASSIC, true);   // «Sound off» — звонок только экраном
     ESP_LOGI(TAG, "Alarm %d ringing%s", idx + 1, audio_muted() ? " (sound off)" : "");
 }
 
@@ -127,7 +149,7 @@ void alarm_poll(const struct tm *tm, bool time_ok)
     if (s_ringing) return;
     if (s_snooze_min >= 0 && min == s_snooze_min) {
         s_snooze_min = -1;
-        if (s_master) { ring(s_snooze_snd, -1); return; }
+        if (s_master) { ring(s_snooze_file, -1); return; }
     }
     int wd = (tm->tm_wday + 6) % 7;
     xSemaphoreTake(s_mx, portMAX_DELAY);
@@ -136,7 +158,7 @@ void alarm_poll(const struct tm *tm, bool time_ok)
         if (!a->on || a->h != tm->tm_hour || a->m != tm->tm_min) continue;
         if (a->days && !(a->days & (1 << wd))) continue;
         if (!a->days) { a->on = false; save(); }          // «один раз» — выключаем после звонка
-        ring(a->snd, i);
+        ring(s_files[i], i);
         break;
     }
     xSemaphoreGive(s_mx);
@@ -158,7 +180,7 @@ void alarm_snooze(void)
     struct tm tm;
     if (clock_local(&tm)) {
         s_snooze_min = (tm.tm_hour * 60 + tm.tm_min + ALARM_SNOOZE_MIN) % 1440;
-        s_snooze_snd = s_ring_idx >= 0 ? s_al[s_ring_idx].snd : s_snooze_snd;
+        if (s_ring_idx >= 0) memcpy(s_snooze_file, s_files[s_ring_idx], AUDIO_NAME_MAX);
     }
     s_ringing = false;
     audio_stop();

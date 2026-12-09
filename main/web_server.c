@@ -326,6 +326,8 @@ static esp_err_t h_status(httpd_req_t *req)
     alarm_t al[ALARM_COUNT];
     bool master;
     alarm_get(al, &master);
+    static char afiles[ALARM_COUNT][AUDIO_NAME_MAX];
+    alarm_get_files(afiles);
     cJSON *ao = cJSON_AddObjectToObject(r, "alarm");
     cJSON_AddBoolToObject(ao, "on", master);
     cJSON_AddBoolToObject(ao, "ringing", alarm_ringing());
@@ -336,7 +338,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddNumberToObject(it, "h", al[i].h);
         cJSON_AddNumberToObject(it, "m", al[i].m);
         cJSON_AddNumberToObject(it, "days", al[i].days);
-        cJSON_AddNumberToObject(it, "snd", al[i].snd);
+        cJSON_AddStringToObject(it, "file", afiles[i]);
         cJSON_AddItemToArray(aa, it);
     }
     {
@@ -355,7 +357,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddNumberToObject(bo, "nmode", bc.nmode);
         cJSON_AddBoolToObject(bo, "nsnd", bc.nsnd);
         cJSON_AddNumberToObject(bo, "pstyle", bc.pstyle);
-        cJSON_AddNumberToObject(bo, "nsound", bc.nsound);
+        cJSON_AddStringToObject(bo, "nsf", bc.nsf);
         cJSON_AddBoolToObject(bo, "pauto", bc.pauto);
         cJSON_AddNumberToObject(bo, "nvol", audio_ntf_volume());
         static char ids[16][48];
@@ -577,7 +579,8 @@ static esp_err_t h_upload(httpd_req_t *req)
         esp_err_t ue = httpd_req_get_hdr_value_str(req, "User-Agent", ua, sizeof(ua));
         bool phone = (ue == ESP_OK || ue == ESP_ERR_HTTPD_RESULT_TRUNC) &&
                      (strstr(ua, "iPhone") || strstr(ua, "iPad") || strstr(ua, "Android") || strstr(ua, "Mobile"));
-        ui_file_received(name, phone);
+        const char *r0 = rel[0] == '/' ? rel + 1 : rel;
+        if (strcmp(r0, AUDIO_DIR) != 0) ui_file_received(name, phone);   // свой звук со страницы — без «Файл получен»
     }
 
     cJSON *res = cJSON_CreateObject();
@@ -963,9 +966,13 @@ static esp_err_t h_alarm(httpd_req_t *req)
         int on, h, m, days, snd;
         if (sscanf(v, "%d,%d,%d,%d,%d", &on, &h, &m, &days, &snd) != 5 || h < 0 || m < 0 || days < 0 || snd < 0)
             return send_err(req, "400 Bad Request", "bad value");
-        al[i].on = on != 0; al[i].h = h; al[i].m = m; al[i].days = days; al[i].snd = snd;
+        al[i].on = on != 0; al[i].h = h; al[i].m = m; al[i].days = days; al[i].snd = AUDIO_CLASSIC;
     }
     if (!alarm_set(al, master)) return send_err(req, "400 Bad Request", "bad value");
+    for (int i = 0; i < ALARM_COUNT; i++) {             // f0..f2 — свой звук (имя без .wav), пусто — Classic
+        char key[4] = { 'f', (char)('0' + i), 0 }, f[160];
+        if (get_param(req, key, f, sizeof(f)) && !alarm_set_file(i, f)) return send_err(req, "400 Bad Request", "bad sound name");
+    }
     return send_ok(req);
 }
 
@@ -980,7 +987,13 @@ static esp_err_t h_ble(httpd_req_t *req)
     if (get_param(req, "nsnd", v, sizeof(v))) c.nsnd = atoi(v) != 0;
     if (get_param(req, "pauto", v, sizeof(v))) c.pauto = atoi(v) != 0;
     if (get_param(req, "pstyle", v, sizeof(v))) { int ps = atoi(v); c.pstyle = ps >= 0 && ps <= 2 ? ps : 0; }
-    if (get_param(req, "nsound", v, sizeof(v)) && atoi(v) >= 0 && atoi(v) < AUDIO_NTF_COUNT) c.nsound = atoi(v);
+    {
+        char f[160];                                     // свой звук уведомления (имя без .wav), пусто — Bell
+        if (get_param(req, "nsf", f, sizeof(f))) {
+            if (f[0] && !audio_name_ok(f)) return send_err(req, "400 Bad Request", "bad sound name");
+            snprintf(c.nsf, sizeof(c.nsf), "%s", f);
+        }
+    }
     if (get_param(req, "nvol", v, sizeof(v))) audio_set_ntf_volume(atoi(v));
     ble_cfg_set(&c);
     if (get_param(req, "en", v, sizeof(v)) && (atoi(v) != 0) != ble_enabled()) {
@@ -1009,15 +1022,31 @@ static esp_err_t h_ble_forget(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/sound?n=0..5 — проиграть сигнал на кубике (послушать); n=-1 — замолчать
+// POST /api/sound?n=0|1[&f=<свой звук>] — проиграть на кубике (послушать): 0 Classic, 1 Bell, f — файл
+// из папки Sounds (если не откроется — встроенный n); n=-1 — замолчать
 static esp_err_t h_sound(httpd_req_t *req)
 {
-    char v[8];
+    char v[8], f[160];
     int n = get_param(req, "n", v, sizeof(v)) ? atoi(v) : -1;
     if (n < 0) { if (!alarm_ringing()) audio_stop(); return send_ok(req); }
     if (alarm_ringing()) return send_err(req, "409 Conflict", "alarm is ringing");
-    if (!audio_play(n, false)) return send_err(req, "400 Bad Request", "bad value");
+    if (!get_param(req, "f", f, sizeof(f))) f[0] = 0;
+    if (!audio_play_file(f, n, false)) return send_err(req, "400 Bad Request", "bad value");
     return send_ok(req);
+}
+
+// GET /api/sounds — свои звуки (файлы .wav в папке Sounds), имена без .wav
+static esp_err_t h_sounds(httpd_req_t *req)
+{
+    enum { MAX = 40 };
+    char (*names)[AUDIO_NAME_MAX] = malloc(MAX * AUDIO_NAME_MAX);
+    if (!names) return send_err(req, "500 Internal Server Error", "no memory");
+    int n = audio_list_files(names, MAX);
+    cJSON *r = cJSON_CreateObject();
+    cJSON *a = cJSON_AddArrayToObject(r, "files");
+    for (int i = 0; i < n; i++) cJSON_AddItemToArray(a, cJSON_CreateString(names[i]));
+    free(names);
+    return send_json(req, r);
 }
 
 // POST /api/recent?s=<0|5|10|15|30|60> — сколько секунд показывать «Just received»
@@ -1169,6 +1198,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/battery",     .method = HTTP_POST, .handler = h_battery },
         { .uri = "/api/alarm",       .method = HTTP_POST, .handler = h_alarm },
         { .uri = "/api/sound",       .method = HTTP_POST, .handler = h_sound },
+        { .uri = "/api/sounds",      .method = HTTP_GET,  .handler = h_sounds },
         { .uri = "/api/ble",         .method = HTTP_POST, .handler = h_ble },
         { .uri = "/api/ble/mute",    .method = HTTP_POST, .handler = h_ble_mute },
         { .uri = "/api/ble/forget",  .method = HTTP_POST, .handler = h_ble_forget },

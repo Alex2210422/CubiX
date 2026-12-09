@@ -18,6 +18,9 @@
 #include "ff.h"
 #include "diskio_impl.h"
 #include "diskio_sdmmc.h"
+#include <stdio.h>
+#include <sys/stat.h>
+#include "audio.h"
 #include "esp_heap_caps.h"
 #include "usb_mtp.h"
 
@@ -203,6 +206,11 @@ esp_err_t storage_init(void)
         ESP_LOGE(TAG, "Storage mount failed: %s", esp_err_to_name(err));
         s_root = NULL;
         return err;
+    }
+    {   // папка своих звуков (будильник, уведомления): видна на компьютере и на странице
+        char d[64];
+        snprintf(d, sizeof(d), "%s/" AUDIO_DIR, s_root);
+        mkdir(d, 0775);
     }
     if (s_flash_mode) {
         // USB включаем только в режимах флешки и MTP; в режиме «только зарядка» компьютер кубик не видит
