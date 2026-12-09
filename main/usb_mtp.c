@@ -5,12 +5,13 @@
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tinyusb_mtp.h"
+#include <string.h>
 
 static const char *TAG = "usb";
 
 #define VID_ESPRESSIF 0x303A
 #define PID_FLASH     0x4002   // тот же номер, что был у режима флешки раньше
-#define PID_MTP       0x4040   // свой номер: Windows не путает режимы между собой
+#define PID_MTP       0x4041   // свой номер: Windows не путает режимы между собой (0x4040 — без HID, до 1.0.149)
 
 static const char *s_strings[] = {
     "\x09\x04",   // язык: английский
@@ -45,12 +46,52 @@ static const uint8_t s_cfg_flash[] = {
     TUD_MSC_DESCRIPTOR(0, 4, 0x01, 0x81, 64),
 };
 
-static const uint8_t s_cfg_mtp[] = {
-    // Без «умею будить компьютер»: Windows эту возможность всё равно не включала, а устройство, которое
-    // не может разбудить компьютер, Windows может не усыплять совсем (проверяем на деле).
-    TUD_CONFIG_DESCRIPTOR(1, 1, 0, TUD_CONFIG_DESC_LEN + TUD_MTP_DESC_LEN, 0, 100),
-    TUD_MTP_DESCRIPTOR(0, 4, 0x81, 64, 1, 0x02, 0x82, 64),
+// Пустое HID-устройство рядом с MTP (опыт против сна USB). Windows усыпляет составное устройство, только
+// когда простаивают все его части, а драйвер HID всё время держит открытым чтение с кубика и без
+// «умею будить компьютер» его не усыпляет. Кубик ничего не отправляет: ни клавиш, ни мыши.
+static const uint8_t s_hid_report[] = {
+    0x06, 0x00, 0xFF,       // Usage Page (свой, 0xFF00) — не клавиатура и не мышь
+    0x09, 0x01,             // Usage (1)
+    0xA1, 0x01,             // Collection (Application)
+    0x15, 0x00,             //   Logical Minimum (0)
+    0x26, 0xFF, 0x00,       //   Logical Maximum (255)
+    0x75, 0x08,             //   Report Size (8)
+    0x95, 0x08,             //   Report Count (8)
+    0x09, 0x01,             //   Usage (1)
+    0x81, 0x02,             //   Input (Data, Var, Abs)
+    0xC0,                   // End Collection
 };
+#define HID_EP_IN 0x83
+
+static const uint8_t s_cfg_mtp[] = {
+    // Без «умею будить компьютер»: Windows эту возможность всё равно не включала.
+    TUD_CONFIG_DESCRIPTOR(1, 2, 0, TUD_CONFIG_DESC_LEN + TUD_MTP_DESC_LEN + TUD_HID_DESC_LEN, 0, 100),
+    TUD_MTP_DESCRIPTOR(0, 4, 0x81, 64, 1, 0x02, 0x82, 64),
+    TUD_HID_DESCRIPTOR(1, 0, HID_ITF_PROTOCOL_NONE, sizeof(s_hid_report), HID_EP_IN, 8, 100),
+};
+
+static volatile bool s_hid_seen;
+uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance)
+{
+    if (!s_hid_seen) {
+        s_hid_seen = true;
+        ESP_LOGW(TAG, "The computer set up the keep-awake part (HID)");
+    }
+    return s_hid_report;
+}
+
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type,
+                               uint8_t *buffer, uint16_t reqlen)
+{
+    uint16_t n = reqlen < 8 ? reqlen : 8;               // всегда нули
+    memset(buffer, 0, n);
+    return n;
+}
+
+void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type,
+                           uint8_t const *buffer, uint16_t bufsize)
+{
+}
 
 static bool s_mtp = false;
 static bool s_wsync = false;               // галочка: файл с Wi-Fi, пока USB спит, → переподключиться
