@@ -169,11 +169,6 @@ void app_main(void)
     ram_step("wifi");
     web_server_start();
     ram_step("web");
-    {   // свой звук уведомления — в память кубика заранее (играет сразу и без запинок)
-        ble_cfg_t bc;
-        ble_cfg_get(&bc);
-        audio_preload(bc.nsf);
-    }
     xTaskCreate(confirm_firmware_task, "fw_confirm", 3072, NULL, 2, NULL);
 
     // Главный цикл: обновление экрана и показаний. Сторожевой таймер перезагрузит кубик,

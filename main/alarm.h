@@ -13,14 +13,14 @@ typedef struct {
     bool on;
     uint8_t h, m;
     uint8_t days;      // бит 0 = понедельник … бит 6 = воскресенье; 0 = один раз
-    uint8_t snd;       // встроенный сигнал (теперь только AUDIO_CLASSIC); свой звук — alarm_set_file
+    uint8_t snd;       // встроенный сигнал (теперь только AUDIO_CLASSIC); звук из прошивки — alarm_set_file
 } alarm_t;
 
 void alarm_init(void);
 void alarm_get(alarm_t out[ALARM_COUNT], bool *master);
 bool alarm_set(const alarm_t in[ALARM_COUNT], bool master);
 bool alarm_master(void);
-// Свой звук будильника i (имя файла в папке Sounds без .wav; пусто — встроенный Classic)
+// Звук будильника i из прошивки (Timer, Argon; пусто — Classic)
 void alarm_get_files(char out[ALARM_COUNT][AUDIO_NAME_MAX]);
 bool alarm_set_file(int i, const char *name);
 void alarm_set_master(bool on);

@@ -331,6 +331,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON *ao = cJSON_AddObjectToObject(r, "alarm");
     cJSON_AddBoolToObject(ao, "on", master);
     cJSON_AddBoolToObject(ao, "ringing", alarm_ringing());
+    cJSON_AddNumberToObject(ao, "vol", audio_alarm_volume());
     cJSON *aa = cJSON_AddArrayToObject(ao, "list");
     for (int i = 0; i < ALARM_COUNT; i++) {
         cJSON *it = cJSON_CreateObject();
@@ -579,8 +580,7 @@ static esp_err_t h_upload(httpd_req_t *req)
         esp_err_t ue = httpd_req_get_hdr_value_str(req, "User-Agent", ua, sizeof(ua));
         bool phone = (ue == ESP_OK || ue == ESP_ERR_HTTPD_RESULT_TRUNC) &&
                      (strstr(ua, "iPhone") || strstr(ua, "iPad") || strstr(ua, "Android") || strstr(ua, "Mobile"));
-        const char *r0 = rel[0] == '/' ? rel + 1 : rel;
-        if (strcmp(r0, AUDIO_DIR) != 0) ui_file_received(name, phone);   // свой звук со страницы — без «Файл получен»
+        ui_file_received(name, phone);
     }
 
     cJSON *res = cJSON_CreateObject();
@@ -960,6 +960,7 @@ static esp_err_t h_alarm(httpd_req_t *req)
     bool master;
     alarm_get(al, &master);
     if (get_param(req, "on", v, sizeof(v))) master = atoi(v) != 0;
+    if (get_param(req, "vol", v, sizeof(v)) && !audio_set_alarm_volume(atoi(v))) return send_err(req, "400 Bad Request", "bad volume");
     for (int i = 0; i < ALARM_COUNT; i++) {
         char key[4] = { 'a', (char)('0' + i), 0 };
         if (!get_param(req, key, v, sizeof(v))) continue;
@@ -969,7 +970,7 @@ static esp_err_t h_alarm(httpd_req_t *req)
         al[i].on = on != 0; al[i].h = h; al[i].m = m; al[i].days = days; al[i].snd = AUDIO_CLASSIC;
     }
     if (!alarm_set(al, master)) return send_err(req, "400 Bad Request", "bad value");
-    for (int i = 0; i < ALARM_COUNT; i++) {             // f0..f2 — свой звук (имя без .wav), пусто — Classic
+    for (int i = 0; i < ALARM_COUNT; i++) {             // f0..f2 — звук из прошивки (Timer, Argon), пусто — Classic
         char key[4] = { 'f', (char)('0' + i), 0 }, f[160];
         if (get_param(req, key, f, sizeof(f)) && !alarm_set_file(i, f)) return send_err(req, "400 Bad Request", "bad sound name");
     }
@@ -988,7 +989,7 @@ static esp_err_t h_ble(httpd_req_t *req)
     if (get_param(req, "pauto", v, sizeof(v))) c.pauto = atoi(v) != 0;
     if (get_param(req, "pstyle", v, sizeof(v))) { int ps = atoi(v); c.pstyle = ps >= 0 && ps <= 2 ? ps : 0; }
     {
-        char f[160];                                     // свой звук уведомления (имя без .wav), пусто — Bell
+        char f[160];                                     // звук уведомления из прошивки (Io, Rhea, Tethys), пусто — Bell
         if (get_param(req, "nsf", f, sizeof(f))) {
             if (f[0] && !audio_name_ok(f)) return send_err(req, "400 Bad Request", "bad sound name");
             snprintf(c.nsf, sizeof(c.nsf), "%s", f);
@@ -996,7 +997,6 @@ static esp_err_t h_ble(httpd_req_t *req)
     }
     if (get_param(req, "nvol", v, sizeof(v))) audio_set_ntf_volume(atoi(v));
     ble_cfg_set(&c);
-    if (c.nsf[0]) audio_preload(c.nsf);                   // выбранный звук уведомления — сразу в память кубика
     if (get_param(req, "en", v, sizeof(v)) && (atoi(v) != 0) != ble_enabled()) {
         ble_set_enabled(atoi(v) != 0);
         httpd_resp_set_type(req, "application/json");
@@ -1023,8 +1023,8 @@ static esp_err_t h_ble_forget(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/sound?n=0|1[&f=<свой звук>] — проиграть на кубике (послушать): 0 Classic, 1 Bell, f — файл
-// из папки Sounds (если не откроется — встроенный n); n=-1 — замолчать
+// POST /api/sound?n=0|1[&f=<звук>] — проиграть на кубике (послушать): 0 Classic, 1 Bell, f — звук из прошивки
+// (неизвестное имя — встроенный n); n=-1 — замолчать
 static esp_err_t h_sound(httpd_req_t *req)
 {
     char v[8], f[160];
@@ -1036,19 +1036,6 @@ static esp_err_t h_sound(httpd_req_t *req)
     return send_ok(req);
 }
 
-// GET /api/sounds — свои звуки (файлы .wav в папке Sounds), имена без .wav
-static esp_err_t h_sounds(httpd_req_t *req)
-{
-    enum { MAX = 40 };
-    char (*names)[AUDIO_NAME_MAX] = malloc(MAX * AUDIO_NAME_MAX);
-    if (!names) return send_err(req, "500 Internal Server Error", "no memory");
-    int n = audio_list_files(names, MAX);
-    cJSON *r = cJSON_CreateObject();
-    cJSON *a = cJSON_AddArrayToObject(r, "files");
-    for (int i = 0; i < n; i++) cJSON_AddItemToArray(a, cJSON_CreateString(names[i]));
-    free(names);
-    return send_json(req, r);
-}
 
 // POST /api/recent?s=<0|5|10|15|30|60> — сколько секунд показывать «Just received»
 static esp_err_t h_recent(httpd_req_t *req)
@@ -1199,7 +1186,6 @@ esp_err_t web_server_start(void)
         { .uri = "/api/battery",     .method = HTTP_POST, .handler = h_battery },
         { .uri = "/api/alarm",       .method = HTTP_POST, .handler = h_alarm },
         { .uri = "/api/sound",       .method = HTTP_POST, .handler = h_sound },
-        { .uri = "/api/sounds",      .method = HTTP_GET,  .handler = h_sounds },
         { .uri = "/api/ble",         .method = HTTP_POST, .handler = h_ble },
         { .uri = "/api/ble/mute",    .method = HTTP_POST, .handler = h_ble_mute },
         { .uri = "/api/ble/forget",  .method = HTTP_POST, .handler = h_ble_forget },

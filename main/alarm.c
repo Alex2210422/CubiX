@@ -14,7 +14,7 @@ static const char *TAG = "alarm";
 static alarm_t s_al[ALARM_COUNT] = {
     { false, 7, 0, 0x1F, 0 }, { false, 8, 0, 0x60, 0 }, { false, 6, 30, 0x1F, 0 },
 };
-static char s_files[ALARM_COUNT][AUDIO_NAME_MAX];   // свой звук будильника (пусто — встроенный Classic)
+static char s_files[ALARM_COUNT][AUDIO_NAME_MAX];   // звук будильника из прошивки (пусто — Classic)
 static char s_snooze_file[AUDIO_NAME_MAX];
 static bool s_master = true;
 static SemaphoreHandle_t s_mx;
@@ -48,7 +48,10 @@ void alarm_init(void)
     }                                                  // старые встроенные сигналы убраны — остался Classic
     len = sizeof(s_files);
     if (nvs_get_blob(h, "files", s_files, &len) != ESP_OK || len != sizeof(s_files)) memset(s_files, 0, sizeof(s_files));
-    for (int i = 0; i < ALARM_COUNT; i++) s_files[i][AUDIO_NAME_MAX - 1] = 0;
+    for (int i = 0; i < ALARM_COUNT; i++) {                       // старые свои файлы → Classic
+        s_files[i][AUDIO_NAME_MAX - 1] = 0;
+        if (!audio_name_ok(s_files[i])) s_files[i][0] = 0;
+    }
     uint8_t u8;
     if (nvs_get_u8(h, "master", &u8) == ESP_OK) s_master = u8 != 0;
     nvs_close(h);

@@ -10,12 +10,7 @@
 #include "esp_codec_dev.h"
 #include "nvs.h"
 #include <stdio.h>
-#include <dirent.h>
-#include <strings.h>
-#include "storage.h"
-#include <sys/stat.h>
 #include "esp_heap_caps.h"
-#include "esp_timer.h"
 
 static const char *TAG = "audio";
 
@@ -43,7 +38,7 @@ static const note_t S_BELL1[] = {          // один колокольчик
     { 2093, 2093, 700, W_BELL, 320 },
 };
 
-// Встроенных звуков два (остальные пользователь кладёт своими файлами в папку Sounds)
+// Сигналы, которые рисует код: Classic (будильник «бип-бип») и Bell (уведомление)
 static const struct { const note_t *n; int cnt; float v0; int ramp_s; } SOUNDS[AUDIO_SOUND_COUNT] = {
     { S_CLASSIC, sizeof(S_CLASSIC) / sizeof(note_t), 0.45f, 30 },
     { S_BELL1,   sizeof(S_BELL1) / sizeof(note_t),   0.55f, 1 },
@@ -69,6 +64,38 @@ static int nvol(void)
 }
 
 int audio_ntf_volume(void) { return nvol(); }
+
+static volatile int s_avol = -1;           // громкость будильника, % (NVS "audio"/"avol")
+
+static int avol(void)
+{
+    if (s_avol < 0) {
+        int v = 100;
+        nvs_handle_t h;
+        if (nvs_open("audio", NVS_READONLY, &h) == ESP_OK) {
+            uint8_t u;
+            if (nvs_get_u8(h, "avol", &u) == ESP_OK && u >= 10 && u <= 100) v = u;
+            nvs_close(h);
+        }
+        s_avol = v;
+    }
+    return s_avol;
+}
+
+int audio_alarm_volume(void) { return avol(); }
+
+bool audio_set_alarm_volume(int pct)
+{
+    if (pct < 10 || pct > 100) return false;
+    s_avol = pct;
+    nvs_handle_t h;
+    if (nvs_open("audio", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "avol", (uint8_t)pct);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    return true;
+}
 
 static volatile int s_mute = -1;           // «Sound off» из шторки (NVS "audio"/"mute"), -1 — не прочитано
 
@@ -113,7 +140,7 @@ bool audio_set_ntf_volume(int pct)
 }
 
 static volatile int s_req_sound = -1;
-static char s_req_file[AUDIO_NAME_MAX];     // свой звук (имя файла без .wav) или пусто
+static char s_req_file[AUDIO_NAME_MAX];     // звук из прошивки (Io, Timer…) или пусто — нарисованный кодом
 static volatile bool s_req_loop;
 static volatile bool s_stop;
 static volatile bool s_busy;
@@ -141,7 +168,9 @@ static void play(int idx, bool loop)
     int cnt = SOUNDS[idx].cnt;
     bool shortsnd = idx == AUDIO_BELL;             // звук уведомлений: один раз, своей громкостью
     // уведомления — на полный уровень, умноженный на громкость со страницы (раньше было ~40 %)
-    float v0 = loop ? SOUNDS[idx].v0 : shortsnd ? nvol() / 100.0f : 0.8f;
+    // будильник нарастает от своей доли до громкости будильника; проба будильника — сразу на ней
+    const float top = shortsnd ? 1.0f : avol() / 100.0f;
+    float v0 = loop ? SOUNDS[idx].v0 : shortsnd ? nvol() / 100.0f : top;
     float ramp = loop ? SOUNDS[idx].ramp_s * (float)RATE : 1;
     uint32_t total = 0;                             // проиграно кадров
     uint32_t limit = loop ? UINT32_MAX : RATE * 4;  // прослушивание — до 4 с (но хотя бы одна нота)
@@ -166,7 +195,7 @@ static void play(int idx, bool loop)
                 float r = fminf(1.0f, (x->ms - t_ms) / 5.0f);           // и конец
                 out = wave_sample(x->wave, ph, t_ms) * env * a * (r > 0 ? r : 0);
             }
-            float g = loop ? fminf(1.0f, v0 + (1.0f - v0) * total / ramp) : v0;
+            float g = loop ? top * fminf(1.0f, v0 + (1.0f - v0) * total / ramp) : v0;
             g *= g;                                                    // на слух громкость ~ квадрат
             if (fade) g *= (float)fade_left / (RATE / 40);
             int16_t v = (int16_t)(out * g * 30000.0f);
@@ -188,75 +217,38 @@ static void play(int idx, bool loop)
     esp_codec_dev_write(s_dev, s_buf, sizeof(s_buf));
 }
 
-// ---------------------------------------------------------------- свои звуки: WAV из папки Sounds
-// Формат: PCM 16 бит, моно или стерео, любая частота (4–96 кГц). Сайт сам переводит MP3/M4A в WAV
-// 16 кГц моно; файл, скопированный с компьютера, должен быть WAV.
-// Звук целиком загружается во внешнюю память (PSRAM) уже пересчитанным в 16 кГц моно и играет только
-// оттуда: карта во время игры не нужна, Wi-Fi и экран не могут его «задушить». Последний короткий звук
-// (обычно звук уведомления) остаётся в памяти; будильник загружается перед звонком и потом освобождается.
+// ---------------------------------------------------------------- звуки из прошивки
+// Записанные звуки лежат в самой прошивке (флеш), сжатые: короткие — mu-law (8 бит), длинный Argon —
+// IMA ADPCM (4 бита). Перед игрой звук распаковывается во внешнюю память (PSRAM) и играет оттуда:
+// ни карта, ни внутренняя память не нужны, запинок нет. Последний короткий звук (обычно уведомление)
+// остаётся распакованным; будильник распаковывается перед звонком и потом освобождается.
 #define FILE_PREVIEW_MS 6000                         // один раз (уведомление, проба) — не дольше 6 с
-#define FILE_ALARM_MS   60000                        // будильник — до минуты, дальше по кругу
-#define RAW_BLOCK       (16 * 1024)                  // читаем с карты крупными блоками
 
-typedef struct { char name[AUDIO_NAME_MAX]; int16_t *pcm; uint32_t n; long size; long mtime; } snd_t;
+#define SND_EXT(n) extern const uint8_t n##_start[] asm("_binary_" #n "_ima_start"); \
+                   extern const uint8_t n##_end[] asm("_binary_" #n "_ima_end");
+SND_EXT(io) SND_EXT(rhea) SND_EXT(tethys) SND_EXT(timer) SND_EXT(argon)
+typedef struct { const char *name; const uint8_t *start, *end; bool alarm; } bsnd_t;
+static const bsnd_t BUILTIN[] = {
+    { "Io",     io_start,     io_end,     false },
+    { "Rhea",   rhea_start,   rhea_end,   false },
+    { "Tethys", tethys_start, tethys_end, false },
+    { "Timer",  timer_start,  timer_end,  true },
+    { "Argon",  argon_start,  argon_end,  true },
+};
+#define BUILTIN_N (sizeof(BUILTIN) / sizeof(BUILTIN[0]))
+
+typedef struct { const bsnd_t *b; int16_t *pcm; uint32_t n; } snd_t;
 static snd_t s_short, s_long;                        // короткий (уведомление) и будильник
-static char s_pre_file[AUDIO_NAME_MAX];              // заранее загрузить этот звук уведомления
-static volatile bool s_pre_req;
 
-bool audio_name_ok(const char *name)
+static const bsnd_t *builtin_find(const char *name)
 {
-    size_t n = name ? strlen(name) : 0;
-    if (n == 0 || n >= AUDIO_NAME_MAX) return false;
-    if (strchr(name, '/') || strchr(name, '\\') || name[0] == '.') return false;
-    for (size_t i = 0; i < n; i++) if ((unsigned char)name[i] < 0x20) return false;
-    return true;
+    if (!name || !name[0]) return NULL;
+    for (size_t i = 0; i < BUILTIN_N; i++)
+        if (strcmp(BUILTIN[i].name, name) == 0) return &BUILTIN[i];
+    return NULL;
 }
 
-static bool sound_path(const char *name, char *out, size_t size)
-{
-    const char *root = storage_root();
-    if (!root || !audio_name_ok(name)) return false;
-    return snprintf(out, size, "%s/" AUDIO_DIR "/%s.wav", root, name) < (int)size;
-}
-
-typedef struct { FILE *f; uint32_t data_len; int ch, rate; } wav_t;
-
-static uint32_t rd32le(const uint8_t *b) { return b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24); }
-
-static bool wav_open(wav_t *w, const char *path)
-{
-    memset(w, 0, sizeof(*w));
-    w->f = fopen(path, "rb");
-    if (!w->f) return false;
-    setvbuf(w->f, NULL, _IONBF, 0);
-    uint8_t h[12];
-    if (fread(h, 1, 12, w->f) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) goto bad;
-    bool fmt_ok = false;
-    while (true) {                                   // ищем куски «fmt » и «data»
-        uint8_t c[8];
-        if (fread(c, 1, 8, w->f) != 8) goto bad;
-        uint32_t len = rd32le(c + 4);
-        if (!memcmp(c, "fmt ", 4)) {
-            uint8_t f[16];
-            if (len < 16 || fread(f, 1, 16, w->f) != 16) goto bad;
-            int fmt = f[0] | (f[1] << 8), bits = f[14] | (f[15] << 8);
-            w->ch = f[2] | (f[3] << 8);
-            w->rate = (int)rd32le(f + 4);
-            if ((fmt != 1 && fmt != 0xFFFE) || bits != 16 || w->ch < 1 || w->ch > 2 || w->rate < 4000 || w->rate > 96000) goto bad;
-            fmt_ok = true;
-            if (len > 16 && fseek(w->f, (len - 16 + 1) & ~1u, SEEK_CUR)) goto bad;
-        } else if (!memcmp(c, "data", 4)) {
-            if (!fmt_ok) goto bad;
-            w->data_len = len;
-            return true;
-        } else if (fseek(w->f, (len + 1) & ~1u, SEEK_CUR)) goto bad;
-    }
-bad:
-    ESP_LOGW(TAG, "Sound file is not a 16-bit PCM WAV: %s", path);
-    fclose(w->f);
-    w->f = NULL;
-    return false;
-}
+bool audio_name_ok(const char *name) { return builtin_find(name) != NULL; }
 
 static void snd_free(snd_t *c)
 {
@@ -264,85 +256,63 @@ static void snd_free(snd_t *c)
     memset(c, 0, sizeof(*c));
 }
 
-// звук уже в памяти и файл на карте не меняли (карты нет — играем то, что в памяти)
-static bool snd_ready(const snd_t *c, const char *name)
+static int16_t ulaw_dec(uint8_t u)
 {
-    if (!c->pcm || strcmp(c->name, name) != 0) return false;
-    char path[160];
-    struct stat st;
-    if (!sound_path(name, path, sizeof(path)) || stat(path, &st) != 0) return true;
-    return (long)st.st_size == c->size && (long)st.st_mtime == c->mtime;
+    u = ~u;
+    int x = ((((u & 0x0F) << 3) + 0x84) << ((u >> 4) & 7)) - 0x84;
+    return (int16_t)((u & 0x80) ? -x : x);
 }
 
-// Загрузить файл в PSRAM: моно, 16 кГц (линейный пересчёт), не длиннее max_ms
-static bool snd_load(snd_t *c, const char *name, uint32_t max_ms)
+static const int16_t IMA_STEP[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
+    130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060,
+    1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484,
+    7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
+};
+static const int8_t IMA_IDX[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+
+// Распаковать звук из прошивки в PSRAM. Заголовок: число отсчётов (4 байта), формат (1 — ADPCM, 2 — mu-law), 3 байта запаса.
+static bool snd_load(snd_t *c, const bsnd_t *b)
 {
     snd_free(c);
-    char path[160];
-    struct stat st;
-    wav_t w;
-    if (!sound_path(name, path, sizeof(path)) || stat(path, &st) != 0 || !wav_open(&w, path)) return false;
-    uint32_t t0 = (uint32_t)(esp_timer_get_time() / 1000);
-    const int fsz = w.ch * 2;
-    uint64_t in_frames = w.data_len / fsz;
-    uint64_t out_max = in_frames * RATE / w.rate;
-    uint64_t cap = (uint64_t)RATE * max_ms / 1000;
-    if (out_max > cap) out_max = cap;
-    uint64_t need_in = out_max * w.rate / RATE + 2;       // столько входных кадров хватит
-    if (need_in > in_frames) need_in = in_frames;
-    int16_t *pcm = out_max >= 2 ? heap_caps_malloc(out_max * 2, MALLOC_CAP_SPIRAM) : NULL;
-    int16_t *raw = heap_caps_malloc(RAW_BLOCK, MALLOC_CAP_SPIRAM);
-    if (!pcm || !raw) {
-        ESP_LOGW(TAG, "No memory for sound %s", name);
-        heap_caps_free(pcm); heap_caps_free(raw); fclose(w.f);
-        return false;
-    }
-    // входные кадры (моно) читаем блоками; prev/cur — два соседних отсчёта для пересчёта частоты
-    uint64_t in_idx = 0, left = need_in;                  // in_idx — номер следующего входного кадра
-    int blk_n = 0, blk_i = 0;
-    int16_t prev = 0, cur = 0;
-    bool have = false;
-    uint32_t o = 0;
-    const double step = (double)w.rate / RATE;
-    double pos = 0;                                       // позиция выхода во входных кадрах
-    while (o < out_max) {
-        while (!have || in_idx <= (uint64_t)pos + 1) {    // нужен кадр с номером floor(pos)+1
-            if (blk_i >= blk_n) {
-                if (!left) goto done;
-                uint32_t want = RAW_BLOCK / fsz;
-                if (want > left) want = left;
-                size_t r = fread(raw, fsz, want, w.f);
-                if (!r) goto done;
-                left -= r; blk_n = r; blk_i = 0;
-            }
-            int16_t v = w.ch == 2 ? (int16_t)(((int)raw[2 * blk_i] + raw[2 * blk_i + 1]) / 2) : raw[blk_i];
-            blk_i++;
-            prev = have ? cur : v;
-            cur = v;
-            have = true;
-            in_idx++;
+    if (b->end - b->start < 8) return false;
+    const uint8_t *h = b->start, *d = b->start + 8;
+    uint32_t n = h[0] | (h[1] << 8) | (h[2] << 16) | ((uint32_t)h[3] << 24);
+    int fmt = h[4];
+    size_t have = b->end - d;
+    if (fmt == 2 && n > have) n = have;
+    if (fmt == 1 && n > have * 2) n = have * 2;
+    if (n < 2 || (fmt != 1 && fmt != 2)) return false;
+    int16_t *pcm = heap_caps_malloc(n * 2, MALLOC_CAP_SPIRAM);
+    if (!pcm) { ESP_LOGW(TAG, "No memory for sound %s", b->name); return false; }
+    if (fmt == 2) {
+        for (uint32_t i = 0; i < n; i++) pcm[i] = ulaw_dec(d[i]);
+    } else {
+        int pred = 0, idx = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            int code = (d[i >> 1] >> (4 * (i & 1))) & 15;
+            int step = IMA_STEP[idx], vp = step >> 3;
+            if (code & 4) vp += step;
+            if (code & 2) vp += step >> 1;
+            if (code & 1) vp += step >> 2;
+            pred += (code & 8) ? -vp : vp;
+            pred = pred < -32768 ? -32768 : pred > 32767 ? 32767 : pred;
+            idx += IMA_IDX[code & 7];
+            idx = idx < 0 ? 0 : idx > 88 ? 88 : idx;
+            pcm[i] = (int16_t)pred;
         }
-        double fr = pos - (double)(in_idx - 2);           // prev — кадр in_idx-2, cur — in_idx-1
-        if (fr < 0) fr = 0;
-        if (fr > 1) fr = 1;
-        pcm[o++] = (int16_t)(prev + (cur - prev) * fr);
-        pos += step;
     }
-done:
-    fclose(w.f);
-    heap_caps_free(raw);
-    if (o < 2) { heap_caps_free(pcm); return false; }
-    snprintf(c->name, sizeof(c->name), "%s", name);
-    c->pcm = pcm; c->n = o; c->size = (long)st.st_size; c->mtime = (long)st.st_mtime;
-    ESP_LOGI(TAG, "Sound %s in memory: %u ms of sound (%d Hz, %d ch), loaded in %u ms", name, (unsigned)(o * 1000ULL / RATE),
-             w.rate, w.ch, (unsigned)((uint32_t)(esp_timer_get_time() / 1000) - t0));
+    c->b = b; c->pcm = pcm; c->n = n;
     return true;
 }
 
-// Играть из памяти: один раз (не дольше 6 с) или по кругу с нарастанием громкости за 30 с (будильник)
-static void play_pcm(const int16_t *pcm, uint32_t n, bool loop)
+// Играть из памяти: один раз (не дольше 6 с) или по кругу, нарастая до громкости будильника за 30 с
+static void play_pcm(const snd_t *c, bool loop)
 {
-    float v0 = loop ? 0.55f : nvol() / 100.0f;
+    const int16_t *pcm = c->pcm;
+    const uint32_t n = c->n;
+    const float top = c->b->alarm ? avol() / 100.0f : 1.0f;
+    float v0 = loop ? 0.55f : c->b->alarm ? top : nvol() / 100.0f;
     float ramp = 30.0f * RATE;
     uint32_t total = 0, p = 0, limit = loop ? UINT32_MAX : (uint32_t)RATE * FILE_PREVIEW_MS / 1000;
     bool fade = false;
@@ -352,7 +322,7 @@ static void play_pcm(const int16_t *pcm, uint32_t n, bool loop)
             int16_t smp = 0;
             if (p < n) smp = pcm[p++];
             else if (loop) { p = 0; smp = pcm[p++]; }
-            float g = loop ? fminf(1.0f, v0 + (1.0f - v0) * total / ramp) : v0;
+            float g = loop ? top * fminf(1.0f, v0 + (1.0f - v0) * total / ramp) : v0;
             g *= g;
             if (fade) g *= (float)fade_left / (RATE / 40);
             int16_t v = (int16_t)(smp * g);
@@ -370,38 +340,14 @@ static void play_pcm(const int16_t *pcm, uint32_t n, bool loop)
     esp_codec_dev_write(s_dev, s_buf, sizeof(s_buf));
 }
 
-// Свой звук в память (если ещё не там): короткий — в постоянное место, будильник — во второе
+// Звук из прошивки — распакованным в памяти (если ещё не там): короткий — в постоянное место, будильник — во второе
 static const snd_t *snd_get(const char *name, bool loop)
 {
+    const bsnd_t *b = builtin_find(name);
+    if (!b) return NULL;
     snd_t *c = loop ? &s_long : &s_short;
-    if (snd_ready(c, name)) return c;
-    return snd_load(c, name, loop ? FILE_ALARM_MS : FILE_PREVIEW_MS + 100) ? c : NULL;
-}
-
-int audio_list_files(char names[][AUDIO_NAME_MAX], int max)
-{
-    const char *root = storage_root();
-    if (!root) return 0;
-    char dir[96];
-    snprintf(dir, sizeof(dir), "%s/" AUDIO_DIR, root);
-    DIR *d = opendir(dir);
-    if (!d) return 0;
-    int n = 0;
-    struct dirent *e;
-    while ((e = readdir(d)) && n < max) {
-        size_t l = strlen(e->d_name);
-        if (l < 5 || strcasecmp(e->d_name + l - 4, ".wav") || l - 4 >= AUDIO_NAME_MAX) continue;
-        memcpy(names[n], e->d_name, l - 4);
-        names[n][l - 4] = 0;
-        if (audio_name_ok(names[n])) n++;
-    }
-    closedir(d);
-    for (int i = 1; i < n; i++)                      // по алфавиту
-        for (int j = i; j > 0 && strcasecmp(names[j - 1], names[j]) > 0; j--) {
-            char t[AUDIO_NAME_MAX];
-            memcpy(t, names[j], sizeof(t)); memcpy(names[j], names[j - 1], sizeof(t)); memcpy(names[j - 1], t, sizeof(t));
-        }
-    return n;
+    if (c->pcm && c->b == b) return c;
+    return snd_load(c, b) ? c : NULL;
 }
 
 static void audio_task(void *arg)
@@ -411,13 +357,6 @@ static void audio_task(void *arg)
     esp_log_level_set("i2s_common", ESP_LOG_NONE);
     while (true) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        if (s_pre_req) {                                 // выбрали звук уведомления — сразу в память
-            char pre[AUDIO_NAME_MAX];
-            memcpy(pre, s_pre_file, sizeof(pre));
-            pre[AUDIO_NAME_MAX - 1] = 0;
-            s_pre_req = false;
-            if (pre[0]) snd_get(pre, false);
-        }
         while (s_req_sound >= 0) {
             int idx = s_req_sound;
             bool loop = s_req_loop;
@@ -426,7 +365,7 @@ static void audio_task(void *arg)
             file[AUDIO_NAME_MAX - 1] = 0;
             s_req_sound = -1;
             s_stop = false;
-            const snd_t *snd = file[0] ? snd_get(file, loop) : NULL;   // своего файла нет или не WAV — встроенный
+            const snd_t *snd = file[0] ? snd_get(file, loop) : NULL;   // нет такого — нарисованный кодом
             if (!s_dev) {
                 s_dev = bsp_audio_codec_speaker_init();
                 if (!s_dev) { ESP_LOGE(TAG, "Speaker codec init failed"); break; }
@@ -435,8 +374,8 @@ static void audio_task(void *arg)
             if (esp_codec_dev_open(s_dev, &fs) != ESP_CODEC_DEV_OK) { ESP_LOGE(TAG, "Codec open failed"); break; }
             esp_codec_dev_set_out_vol(s_dev, CODEC_VOL);
             if (snd) {
-                ESP_LOGI(TAG, "Play file %s%s", file, loop ? " (alarm)" : "");
-                play_pcm(snd->pcm, snd->n, loop);
+                ESP_LOGI(TAG, "Play %s%s", file, loop ? " (alarm)" : "");
+                play_pcm(snd, loop);
             } else {
                 ESP_LOGI(TAG, "Play sound %d%s", idx, loop ? " (alarm)" : "");
                 play(idx, loop);
@@ -452,19 +391,11 @@ static void audio_task(void *arg)
 #define AUDIO_TASK_PRIO 10
 static bool task_ok(void)
 {
-    if (!s_task && xTaskCreate(audio_task, "audio", 6144, NULL, AUDIO_TASK_PRIO, &s_task) != pdPASS) {
+    if (!s_task && xTaskCreate(audio_task, "audio", 4096, NULL, AUDIO_TASK_PRIO, &s_task) != pdPASS) {
         s_task = NULL;
         return false;
     }
     return true;
-}
-
-void audio_preload(const char *name)
-{
-    if (!name || !audio_name_ok(name) || !task_ok()) return;
-    snprintf(s_pre_file, sizeof(s_pre_file), "%s", name);
-    s_pre_req = true;
-    xTaskNotifyGive(s_task);
 }
 
 bool audio_play_file(const char *name, int fallback, bool loop)

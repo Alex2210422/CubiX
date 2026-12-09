@@ -113,7 +113,7 @@ static void cfg_load(void)
     if (nvs_get_u8(h, "nsound", &v) == ESP_OK && v < 5) s_cfg.nsound = v;
     if (nvs_get_u8(h, "pauto", &v) == ESP_OK) s_cfg.pauto = v != 0;
     size_t sl = sizeof(s_cfg.nsf);
-    if (nvs_get_str(h, "nsf", s_cfg.nsf, &sl) != ESP_OK) s_cfg.nsf[0] = 0;
+    if (nvs_get_str(h, "nsf", s_cfg.nsf, &sl) != ESP_OK || !audio_name_ok(s_cfg.nsf)) s_cfg.nsf[0] = 0;  // старые свои файлы → Bell
     size_t len = sizeof(s_apps);
     if (nvs_get_blob(h, "apps", s_apps, &len) == ESP_OK) {
         s_apps_n = len / sizeof(app_ent_t);

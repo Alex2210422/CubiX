@@ -325,6 +325,14 @@ bool __wrap_mtpd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, 
         s_last_tid = rd32(s_out_buf + 8);
         s_cmd_ms = now_ms();                                // компьютер прислал команду
         uint16_t c0 = rd16(s_out_buf + 6);
+        // GetNumObjects / GetObjectHandles: по стандарту родитель 0xFFFFFFFF = только корень, 0 = все файлы.
+        // Драйвер esp_tinyusb понимает наоборот (0xFFFFFFFF = всё дерево), и Windows видела файлы
+        // из всех папок ещё и в корне. Меняем местами до того, как команду разберёт драйвер.
+        if ((c0 == 0x1006 || c0 == 0x1007) && xferred_bytes >= 24) {
+            uint32_t par = rd32(s_out_buf + 20);
+            uint32_t sw = par == 0xFFFFFFFFu ? 0 : par == 0 ? 0xFFFFFFFFu : par;
+            if (sw != par) memcpy(s_out_buf + 20, &sw, 4);
+        }
         if (s_prev_code == 0x100D && s_mtp_name_ok) {       // файл целиком записан
             s_mtp_name_ok = false;
             ui_file_received(s_mtp_name, false);
