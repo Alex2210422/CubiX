@@ -61,6 +61,8 @@ static volatile uint32_t s_resync_ms;      // когда переподключ�
 // Ссылка на mtp_dispatch из этого файла заставляет подключить его целиком.
 extern int32_t mtp_dispatch(tud_mtp_cb_data_t *cb_data);
 
+static void clean_connect(void);
+
 static esp_err_t start(tinyusb_event_cb_t event_cb, const tusb_desc_device_t *dev, const uint8_t *cfg)
 {
     tinyusb_config_t tcfg = TINYUSB_DEFAULT_CONFIG(event_cb);
@@ -70,6 +72,7 @@ static esp_err_t start(tinyusb_event_cb_t event_cb, const tusb_desc_device_t *de
     tcfg.descriptor.full_speed_config = cfg;
     esp_err_t err = tinyusb_driver_install(&tcfg);
     if (err != ESP_OK) ESP_LOGE(TAG, "USB failed to start: %s", esp_err_to_name(err));
+    else clean_connect();
     return err;
 }
 
@@ -138,6 +141,7 @@ bool usb_mtp_connected(void)
 #include "mtp/tinyusb_mtp_context.h"
 #include "mtp/tinyusb_mtp_object_store.h"
 #include "storage.h"
+#include "app_state.h"
 #include "ui.h"
 #include "web_server.h"
 
@@ -249,6 +253,22 @@ static uint32_t s_mtp_parent = MTP_ROOT_PARENT;   // папка нового ф�
 static uint32_t s_mtp_size;                        // размер из описания файла
 static volatile uint32_t s_cmd_ms;                 // когда компьютер прислал последнюю команду
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+
+// Чистое подключение после включения. Пока кубик загружается, тот же разъём USB занят встроенным
+// отладочным устройством ESP32 («USB JTAG/serial»), и Windows успевает его подключить. Потом разъём
+// переходит к нашему USB — и если Windows не заметила, что прежнее устройство ушло, она шлёт запросы
+// по старому адресу, получает тишину и пишет «USB-устройство не опознано» (зависит от долей
+// миллисекунды при загрузке, поэтому одна сборка работала, другая нет). Отключаемся на полсекунды —
+// Windows точно видит отключение и подключает CubiX заново, с чистого листа.
+static uint32_t s_start_ms;
+static void clean_connect(void)
+{
+    for (int i = 0; i < 50 && !tud_inited(); i++) vTaskDelay(pdMS_TO_TICKS(10));
+    tud_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(500));
+    tud_connect();
+    s_start_ms = now_ms();
+}
 
 // Файл с компьютера целиком записан: в блок «Just received» на веб-странице.
 static void mtp_recent(const char *name)
@@ -478,8 +498,35 @@ static void usb_reconnect(const char *why)
     tud_connect();
 }
 
+// 6) Питание от компьютера есть, а он так и не подключил кубик (ошибка USB в Windows) — сами
+// «перетыкаем» кабель: через 8, 25 и 60 с после старта, не больше трёх раз. Подключился — в журнал.
+static int s_boot_tries;
+static bool s_was_mounted;
+static void start_check(uint32_t now)
+{
+    if (tud_mounted()) {
+        if (!s_was_mounted) {
+            s_was_mounted = true;
+            ESP_LOGW(TAG, "USB: the computer connected CubiX (%lu s after start%s)",
+                     (unsigned long)((now - s_start_ms) / 1000), s_boot_tries ? ", after a reconnect" : "");
+        }
+        return;
+    }
+    if (s_was_mounted || s_boot_tries >= 3) return;          // уже были подключены (потом выдернули) — не трогаем
+    static const uint32_t AT[3] = { 8000, 25000, 60000 };
+    if (now - s_start_ms < AT[s_boot_tries]) return;
+    app_state_t st;
+    app_state_get(&st);
+    if (st.pmu_ok && !st.usb_power) return;                  // от USB не питаемся — компьютера нет
+    s_boot_tries++;
+    ESP_LOGW(TAG, "USB: powered over USB, but the computer has not connected CubiX (dsts %08lx, try %d of 3)",
+             (unsigned long)DWC2_REG(R_DSTS), s_boot_tries);
+    usb_reconnect("not connected after start");
+}
+
 void usb_mtp_poll(void)
 {
+    if (s_mtp && s_start_ms) start_check(now_ms());
     if (!s_mtp || !tud_mounted()) { s_sleep_ms = 0; s_quiet_ms = 0; s_resync_ms = 0; return; }
     uint32_t now = now_ms();
     uint32_t dsts = DWC2_REG(R_DSTS), gint = DWC2_REG(R_GINTSTS), pcg = DWC2_REG(R_PCGCCTL);
