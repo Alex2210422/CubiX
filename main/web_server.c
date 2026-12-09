@@ -996,6 +996,7 @@ static esp_err_t h_ble(httpd_req_t *req)
     }
     if (get_param(req, "nvol", v, sizeof(v))) audio_set_ntf_volume(atoi(v));
     ble_cfg_set(&c);
+    if (c.nsf[0]) audio_preload(c.nsf);                   // выбранный звук уведомления — сразу в память кубика
     if (get_param(req, "en", v, sizeof(v)) && (atoi(v) != 0) != ble_enabled()) {
         ble_set_enabled(atoi(v) != 0);
         httpd_resp_set_type(req, "application/json");

@@ -14,6 +14,8 @@
 bool audio_play(int sound, bool loop);
 // Свой звук Sounds/<name>.wav; если имени нет, файла нет или он не WAV — встроенный fallback.
 bool audio_play_file(const char *name, int fallback, bool loop);
+// Заранее положить свой звук уведомления в память кубика (выбрали на странице, после включения)
+void audio_preload(const char *name);
 // Свои звуки (имена без .wav, по алфавиту) — для страницы
 int  audio_list_files(char names[][AUDIO_NAME_MAX], int max);
 bool audio_name_ok(const char *name);
