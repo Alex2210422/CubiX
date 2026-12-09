@@ -19,6 +19,7 @@
 #include "alarm.h"
 #include "ble.h"
 #include "audio.h"
+#include "usb_mtp.h"
 #include <sys/time.h>
 #include <time.h>
 
@@ -228,7 +229,7 @@ static lv_obj_t *l_wifi, *l_batt, *l_hint, *s_usb_btn, *l_usb_btn;
 static lv_obj_t *s_qr_layer, *s_qr, *l_qr_time, *l_qr_ip, *l_qr_caption;
 static lv_obj_t *s_ota_layer, *l_ota, *s_ota_bar;
 static lv_obj_t *s_cal;                  // календарь (создаётся только пока открыт)
-static lv_obj_t *s_shade, *s_shade_sw, *l_shade_snd;  // шторка: яркость и «Sound off»
+static lv_obj_t *s_shade, *s_shade_sw, *l_shade_snd, *l_shade_usb;  // шторка: яркость, «Sound off», USB
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
 static lv_obj_t *s_batt, *l_bolt;        // кольцо батареи сверху по центру и молния в разрыве кольца
@@ -1446,7 +1447,7 @@ static void shade_close(void)
 {
     if (!s_shade) return;
     lv_obj_delete(s_shade);
-    s_shade = NULL; s_shade_sw = NULL; l_shade_snd = NULL;
+    s_shade = NULL; s_shade_sw = NULL; l_shade_snd = NULL; l_shade_usb = NULL;
 }
 
 // Громкость iPhone: точно выставить нельзя, поэтому на отпускание шлём нужное число шагов «громче/тише»
@@ -1492,12 +1493,21 @@ static void shade_switch_cb(lv_event_t *e)
     shade_fill_sound();
 }
 
+// «Reconnect to computer» (только в режиме «Телефон»): Windows усыпила кубик — нажал, и он снова виден,
+// без выдёргивания кабеля. Само переподключение делает главный цикл (там можно ждать полсекунды).
+static void shade_usb_cb(lv_event_t *e)
+{
+    usb_mtp_reconnect();
+    if (l_shade_usb) lv_label_set_text(l_shade_usb, LV_SYMBOL_USB "  Reconnecting\u2026");
+}
+
 static void shade_open(void)
 {
     shade_close();
+    const bool usb = usb_mtp_active();
     s_shade = lv_obj_create(s_scr);
     lv_obj_remove_style_all(s_shade);
-    lv_obj_set_size(s_shade, 440, 210);
+    lv_obj_set_size(s_shade, 440, usb ? 292 : 210);
     lv_obj_align(s_shade, LV_ALIGN_TOP_MID, 0, 14);
     lv_obj_set_style_bg_color(s_shade, C_CARD, 0);
     lv_obj_set_style_border_width(s_shade, s_light ? 1 : 0, 0);   // светлая тема: тонкая рамка
@@ -1533,6 +1543,24 @@ static void shade_open(void)
     lv_obj_set_ext_click_area(s_shade_sw, 16);
     lv_obj_add_event_cb(s_shade_sw, shade_switch_cb, LV_EVENT_VALUE_CHANGED, NULL);
     shade_fill_sound();
+
+    if (!usb) return;
+    line = mk_box(s_shade);
+    lv_obj_set_size(line, 376, 1);
+    lv_obj_align(line, LV_ALIGN_TOP_MID, 0, 208);
+    lv_obj_set_style_bg_color(line, C_LINE, 0);
+    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+    lv_obj_t *row = mk_box(s_shade);                   // вся строка — кнопка, палец не промахнётся
+    lv_obj_set_size(row, 400, 72);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 212);
+    lv_obj_set_style_radius(row, 18, 0);
+    lv_obj_set_style_bg_color(row, C_LINE, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);       // свайп вверх по строке закрывает шторку, как везде
+    lv_obj_add_event_cb(row, shade_usb_cb, LV_EVENT_CLICKED, NULL);
+    l_shade_usb = mk_label(row, &font_cube_28, C_TEXT);
+    lv_label_set_text(l_shade_usb, LV_SYMBOL_USB "  Reconnect to computer");
+    lv_obj_align(l_shade_usb, LV_ALIGN_LEFT_MID, 12, 0);
 }
 
 // ---------------------------------------------------------------- список уведомлений (свайп вверх)

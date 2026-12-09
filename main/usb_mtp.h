@@ -20,7 +20,9 @@ void usb_mtp_file_changed(const char *path);   // перезаписан (уда
 void usb_mtp_poll(void);
 // Галочка «файлы с Wi-Fi сразу на компьютере»: переподключаться, если USB спит (NVS usb/wsync).
 bool usb_wsync_get(void);
-// Галочка «не давать компьютеру усыплять USB»: напоминание раз в ~45 с тишины (NVS usb/keep, по умолчанию вкл.).
-bool usb_keep_get(void);
-void usb_keep_set(bool on);
+// Кубик в режиме «Телефон» (MTP)
+bool usb_mtp_active(void);
+// Кнопка «Reconnect to computer»: отключиться от компьютера на полсекунды и подключиться заново
+// (как переткнуть кабель). Сделает главный цикл в течение 0,5 с.
+void usb_mtp_reconnect(void);
 void usb_wsync_set(bool on);

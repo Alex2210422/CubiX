@@ -46,13 +46,15 @@ static const uint8_t s_cfg_flash[] = {
 };
 
 static const uint8_t s_cfg_mtp[] = {
-    TUD_CONFIG_DESCRIPTOR(1, 1, 0, TUD_CONFIG_DESC_LEN + TUD_MTP_DESC_LEN, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
+    // Без «умею будить компьютер»: Windows эту возможность всё равно не включала, а устройство, которое
+    // не может разбудить компьютер, Windows может не усыплять совсем (проверяем на деле).
+    TUD_CONFIG_DESCRIPTOR(1, 1, 0, TUD_CONFIG_DESC_LEN + TUD_MTP_DESC_LEN, 0, 100),
     TUD_MTP_DESCRIPTOR(0, 4, 0x81, 64, 1, 0x02, 0x82, 64),
 };
 
 static bool s_mtp = false;
 static bool s_wsync = false;               // галочка: файл с Wi-Fi, пока USB спит, → переподключиться
-static bool s_keep = true;                 // галочка: раз в ~45 с напоминать о себе, чтобы Windows не усыпляла USB
+static volatile bool s_reconnect_req;      // кнопка «Reconnect to computer» (шторка кубика или веб)
 static volatile uint32_t s_resync_ms;      // когда переподключиться (0 — не нужно)
 
 // ГЛАВНОЕ ИСПРАВЛЕНИЕ: в esp_tinyusb 3.0.1 обработчики команд MTP (tud_mtp_command_received_cb и др.)
@@ -88,7 +90,6 @@ esp_err_t usb_mtp_start(tinyusb_event_cb_t event_cb, const char *root, bool sd)
     if (nvs_open("usb", NVS_READONLY, &h) == ESP_OK) {
         uint8_t v = 0;
         if (nvs_get_u8(h, "wsync", &v) == ESP_OK) s_wsync = v != 0;
-        if (nvs_get_u8(h, "keep", &v) == ESP_OK) s_keep = v != 0;
         nvs_close(h);
     }
     const esp_app_desc_t *app = esp_app_get_description();
@@ -183,8 +184,7 @@ bool __wrap_mtpd_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_req
 }
 
 // 3) В описании устройства (GetDeviceInfo) список поддерживаемых событий пуст. Дописываем туда
-// «объект добавлен», «объект удалён» и «сведения о хранилище изменились» (им держим USB бодрым),
-// чтобы Windows принимала наши уведомления.
+// «объект добавлен» и «объект удалён», чтобы Windows принимала наши уведомления.
 static uint16_t rd16(const uint8_t *b) { return b[0] | (b[1] << 8); }
 static uint32_t rd32(const uint8_t *b) { return b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24); }
 static void wr16(uint8_t *b, uint16_t v) { b[0] = v; b[1] = v >> 8; }
@@ -197,7 +197,7 @@ static bool patch_device_info(uint8_t *b)
     // заголовок контейнера: len(4) type(2) code(2) tid(4); код 0x1001 = GetDeviceInfo
     uint32_t total = rd32(b);
     if (total < 12 || rd16(b + 6) != 0x1001) return false;
-    if (total + 6 > CFG_TUD_MTP_EP_BUFSIZE) return false;
+    if (total + 4 > CFG_TUD_MTP_EP_BUFSIZE) return false;
     uint32_t off = 12 + 2 + 4 + 2;                  // StandardVersion, VendorExtensionID, MTPVersion
     if (off >= total) return false;
     off += 1 + 2u * b[off];                         // MTPExtensions (строка)
@@ -207,18 +207,17 @@ static bool patch_device_info(uint8_t *b)
     if (off + 4 > total) return false;
     uint32_t n = rd32(b + off);
     if (n == 0) {
-        memmove(b + off + 10, b + off + 4, total - (off + 4));
-        total += 6;
-    } else if (n == 1 && off + 6 <= total && rd16(b + off + 4) == 0) {
-        memmove(b + off + 10, b + off + 6, total - (off + 6));
+        memmove(b + off + 8, b + off + 4, total - (off + 4));
         total += 4;
+    } else if (n == 1 && off + 6 <= total && rd16(b + off + 4) == 0) {
+        memmove(b + off + 8, b + off + 6, total - (off + 6));
+        total += 2;
     } else {
         return false;                               // список уже настоящий — не трогаем
     }
-    wr32(b + off, 3);
+    wr32(b + off, 2);
     wr16(b + off + 4, 0x4002);                      // ObjectAdded
     wr16(b + off + 6, 0x4003);                      // ObjectRemoved
-    wr16(b + off + 8, 0x400C);                      // StorageInfoChanged
     wr32(b, total);
     return true;
 }
@@ -352,12 +351,8 @@ static uint8_t s_evt[16] __attribute__((aligned(4)));
 
 static void send_event(uint16_t code, uint32_t handle)
 {
-    if (tud_suspended()) {
-        // компьютер усыпил кубик — будим шину (remote wakeup), иначе событие не дойдёт
-        bool ok = tud_remote_wakeup();
-        for (int i = 0; i < 30 && tud_suspended(); i++) vTaskDelay(pdMS_TO_TICKS(10));
-        ESP_LOGI(TAG, "MTP: bus was suspended, wakeup %s", ok && !tud_suspended() ? "ok" : "failed");
-    }
+    // Если компьютер усыпил кубик, разбудить его кубик не может (Windows этого не разрешала):
+    // событие уйдёт, когда компьютер проснётся сам (или после переподключения, см. галочку wsync).
     for (int i = 0; i < 50; i++) {                  // до 0,5 с ждём, пока уйдёт прошлое событие
         if (!tud_mtp_mounted()) return;
         if (usbd_edpt_claim(0, MTP_EP_EVT)) {
@@ -464,29 +459,6 @@ void usb_mtp_file_changed(const char *path)
 static uint32_t s_sleep_ms, s_sleep_fn, s_quiet_ms;
 static bool s_cmd_after_wake;
 
-// 4) «Не давать компьютеру усыплять USB»: если компьютер ~45 с ничего не спрашивал, шлём ему событие
-// «сведения о хранилище изменились». Windows в ответ запрашивает свободное место (GetStorageInfo) —
-// это обычный обмен, без переподключения и без звука; таймер сна в Windows начинается заново.
-#define KEEP_EVERY_MS 45000u
-static uint32_t s_keep_ms;                          // когда послали последнее напоминание
-static int s_keep_sent, s_keep_answered;            // для журнала: сколько послали и на сколько ответили
-static bool s_keep_wait;                            // ждём ответа на последнее напоминание
-
-static void keep_alive(uint32_t now)
-{
-    if (s_keep_wait && (int32_t)(s_cmd_ms - s_keep_ms) >= 0) {
-        s_keep_wait = false;
-        if (++s_keep_answered == 1) ESP_LOGI(TAG, "USB: the computer answered the keep-awake message");
-    }
-    if (!s_keep || !mtp_session_is_open()) return;
-    if (now - s_cmd_ms < KEEP_EVERY_MS || now - s_keep_ms < KEEP_EVERY_MS) return;
-    if (s_keep_sent == 3 && s_keep_answered == 0) ESP_LOGI(TAG, "USB: no answer to keep-awake messages yet");
-    s_keep_ms = now;
-    s_keep_wait = true;
-    if (++s_keep_sent == 1) ESP_LOGI(TAG, "USB: keep-awake message sent (repeats while the computer is quiet)");
-    send_event(0x400C, MTP_STORAGE);                // StorageInfoChanged
-}
-
 static void usb_reconnect(const char *why)
 {
     ESP_LOGW(TAG, "USB: reconnecting to the computer (%s)", why);
@@ -526,6 +498,12 @@ static void start_check(uint32_t now)
 
 void usb_mtp_poll(void)
 {
+    if (s_mtp && s_reconnect_req) {                    // кнопка: «переткнуть кабель» программно
+        s_reconnect_req = false;
+        s_boot_tries = 3;                              // проверку после старта больше не делаем
+        usb_reconnect("asked on CubiX");
+        return;
+    }
     if (s_mtp && s_start_ms) start_check(now_ms());
     if (!s_mtp || !tud_mounted()) { s_sleep_ms = 0; s_quiet_ms = 0; s_resync_ms = 0; return; }
     uint32_t now = now_ms();
@@ -544,7 +522,6 @@ void usb_mtp_poll(void)
             s_quiet_ms = 0;
         }
         if (s_quiet_ms && now - s_quiet_ms > 5000) { usb_reconnect("quiet wake-up did not help"); return; }
-        keep_alive(now);
         return;
     }
     if (!s_sleep_ms) {                                 // только что уснули
@@ -569,19 +546,11 @@ void usb_mtp_poll(void)
     if (s_resync_ms && (int32_t)(now - s_resync_ms) >= 0) usb_reconnect("new file from Wi-Fi, the computer is asleep");
 }
 
-bool usb_keep_get(void) { return s_keep; }
+bool usb_mtp_active(void) { return s_mtp; }
 
-void usb_keep_set(bool on)
+void usb_mtp_reconnect(void)
 {
-    s_keep = on;
-    s_keep_sent = s_keep_answered = 0;
-    s_keep_wait = false;
-    nvs_handle_t h;
-    if (nvs_open("usb", NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_u8(h, "keep", on);
-        nvs_commit(h);
-        nvs_close(h);
-    }
+    if (s_mtp) s_reconnect_req = true;
 }
 
 bool usb_wsync_get(void) { return s_wsync; }

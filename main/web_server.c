@@ -281,7 +281,6 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddStringToObject(u, "mode", um == USB_MODE_FLASH ? "flash" : um == USB_MODE_MTP ? "mtp" : "charge");
     cJSON_AddStringToObject(u, "state", usb_state_name(storage_usb_state()));
     cJSON_AddBoolToObject(u, "wsync", usb_wsync_get());
-    cJSON_AddBoolToObject(u, "keep", usb_keep_get());
 
     cJSON *rec = cJSON_AddArrayToObject(r, "recent");
     uint32_t now = app_millis();
@@ -872,12 +871,11 @@ static esp_err_t h_usb_wsync(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/usb/keep?on=0|1 — не давать компьютеру усыплять USB (напоминание раз в ~45 с тишины)
-static esp_err_t h_usb_keep(httpd_req_t *req)
+// POST /api/usb/reconnect — переподключиться к компьютеру (как переткнуть кабель), режим «Телефон»
+static esp_err_t h_usb_reconnect(httpd_req_t *req)
 {
-    char v[4];
-    if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
-    usb_keep_set(v[0] == '1');
+    if (!usb_mtp_active()) return send_err(req, "400 Bad Request", "USB is not in Phone mode");
+    usb_mtp_reconnect();
     return send_ok(req);
 }
 
@@ -1177,7 +1175,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb",         .method = HTTP_POST, .handler = h_usb_mode },
         { .uri = "/api/usb/refresh", .method = HTTP_POST, .handler = h_usb_refresh },
         { .uri = "/api/usb/wsync",   .method = HTTP_POST, .handler = h_usb_wsync },
-        { .uri = "/api/usb/keep",    .method = HTTP_POST, .handler = h_usb_keep },
+        { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },
         { .uri = "/api/journal",     .method = HTTP_GET,  .handler = g_journal },
