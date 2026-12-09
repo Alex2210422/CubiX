@@ -50,6 +50,7 @@ static SemaphoreHandle_t s_mx;
 #define UNLOCK() xSemaphoreGive(s_mx)
 
 static bool s_en = false;          // по умолчанию выключен (опыт: с ним не хватало памяти Wi-Fi)
+static bool s_auto_off = false;    // выключил сам кубик (защита после сбоев), а не человек — показать перечёркнутым
 static ble_cfg_t s_cfg = { .nmode = 1, .nsnd = true, .pstyle = 0, .pauto = true };
 static uint8_t s_own_addr_type;
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
@@ -104,6 +105,7 @@ static void cfg_load(void)
     if (nvs_open("ble", NVS_READONLY, &h) != ESP_OK) return;
     uint8_t v;
     if (nvs_get_u8(h, "on", &v) == ESP_OK) s_en = v;
+    if (nvs_get_u8(h, "aoff", &v) == ESP_OK) s_auto_off = v != 0 && !s_en;
     if (nvs_get_u8(h, "nmode", &v) == ESP_OK && v < 2) s_cfg.nmode = v;
     if (nvs_get_u8(h, "nsnd", &v) == ESP_OK) s_cfg.nsnd = v;
     if (nvs_get_u8(h, "pstyle", &v) == ESP_OK && v < 3) s_cfg.pstyle = v;
@@ -119,9 +121,22 @@ static void cfg_load(void)
 
 bool ble_enabled(void) { return s_en; }
 
+bool ble_auto_off(void) { return s_auto_off && !s_en; }
+
+static void auto_off_save(nvs_handle_t h, bool v)
+{
+    s_auto_off = v;
+    nvs_set_u8(h, "aoff", v ? 1 : 0);
+}
+
 void ble_set_enabled(bool on)
 {
-    LOCK(); s_en = on; cfg_save(); UNLOCK();
+    LOCK();
+    s_en = on;
+    cfg_save();
+    nvs_handle_t h;                                  // человек решил сам — пометку «выключил кубик» снимаем
+    if (nvs_open("ble", NVS_READWRITE, &h) == ESP_OK) { auto_off_save(h, false); nvs_commit(h); nvs_close(h); }
+    UNLOCK();
 }
 
 void ble_cfg_get(ble_cfg_t *c) { LOCK(); *c = s_cfg; UNLOCK(); }
@@ -661,7 +676,7 @@ static void ble_wifi_check(void *arg)
     if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) return;                                // подключён — всё хорошо
     ESP_LOGW(TAG, "Wi-Fi not connected with Bluetooth on: turning Bluetooth off and restarting");
     nvs_handle_t h;
-    if (nvs_open("ble", NVS_READWRITE, &h) == ESP_OK) { nvs_set_u8(h, "on", 0); nvs_commit(h); nvs_close(h); }
+    if (nvs_open("ble", NVS_READWRITE, &h) == ESP_OK) { nvs_set_u8(h, "on", 0); auto_off_save(h, true); nvs_commit(h); nvs_close(h); }
     esp_restart();
 }
 
@@ -672,7 +687,7 @@ static bool ble_boot_guard(void)
     uint8_t boots = 0;
     nvs_get_u8(h, "boots", &boots);
     bool ok = boots < 2;
-    if (!ok) { s_en = false; nvs_set_u8(h, "on", 0); boots = 0; }
+    if (!ok) { s_en = false; nvs_set_u8(h, "on", 0); auto_off_save(h, true); boots = 0; }
     else boots++;
     nvs_set_u8(h, "boots", boots);
     nvs_commit(h);
@@ -699,7 +714,7 @@ void ble_start(void)
     ESP_LOGI(TAG, "Before Bluetooth: free internal %u B, largest %u B",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-    if (nimble_port_init() != ESP_OK) { ESP_LOGE(TAG, "Bluetooth init failed"); s_en = false; return; }
+    if (nimble_port_init() != ESP_OK) { ESP_LOGE(TAG, "Bluetooth init failed"); s_en = false; s_auto_off = true; return; }
     ESP_LOGI(TAG, "Bluetooth OK, free internal %u B", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.reset_cb = on_reset;

@@ -71,6 +71,8 @@ static volatile int s_acc = 0;
 static const uint32_t ACC_D[10] = { 0xFF453A, 0xFF9F0A, 0xFFD60A, 0x30D158, 0x63E6E2, 0x40C8E0, 0x0A84FF, 0x5E5CE6, 0xBF5AF2, 0xF2F2F7 };
 static const uint32_t ACC_L[10] = { 0xFF3B30, 0xFF9500, 0xFFCC00, 0x34C759, 0x00C7BE, 0x30B0C7, 0x007AFF, 0x5856D6, 0xAF52DE, 0x1C1C1E };
 #define C_IOS_RED TH(ACC_D[s_acc], ACC_L[s_acc])
+static volatile bool s_ctime = false;   // «Colour the time»: цифры часов в цвете темы
+#define C_TIME    (s_ctime ? C_IOS_RED : C_TEXT)
 #define C_ON_ACC  (s_acc == 2 || s_acc == 4 || (s_acc == 9 && !s_light) ? lv_color_black() : lv_color_white())   // текст на кружке цвета темы
 #define C_CARD    TH(0x1C1C1E, 0xEDEDF2)
 #define C_FLAP    TH(0x2C2C2E, 0xE0E0E6)
@@ -120,6 +122,7 @@ static void settings_load(void)
     if (nvs_get_u8(h, "saver", &u8) == ESP_OK) s_saver = u8 != 0;
     if (nvs_get_u8(h, "ssbr", &u8) == ESP_OK && u8 < 3) s_ssbr = u8;
     if (nvs_get_u8(h, "acc", &u8) == ESP_OK && u8 < 10) s_acc = u8;
+    if (nvs_get_u8(h, "ctime", &u8) == ESP_OK) s_ctime = u8 != 0;
     if (nvs_get_u8(h, "sch", &u8) == ESP_OK) s_sch = u8 != 0;
     if (nvs_get_u16(h, "schf", &u16) == ESP_OK && u16 < 1440) s_sch_from = u16;
     if (nvs_get_u16(h, "scht", &u16) == ESP_OK && u16 < 1440) s_sch_to = u16;
@@ -144,6 +147,7 @@ static void settings_save(void)
     nvs_set_u8(h, "saver", s_saver ? 1 : 0);
     nvs_set_u8(h, "ssbr", (uint8_t)s_ssbr);
     nvs_set_u8(h, "acc", (uint8_t)s_acc);
+    nvs_set_u8(h, "ctime", s_ctime ? 1 : 0);
     nvs_set_u8(h, "sch", s_sch ? 1 : 0);
     nvs_set_u16(h, "schf", (uint16_t)s_sch_from);
     nvs_set_u16(h, "scht", (uint16_t)s_sch_to);
@@ -208,6 +212,8 @@ int ui_saver_br_get(void) { return s_ssbr; }
 bool ui_saver_br_set(int v) { if (v < 0 || v > 2) return false; s_ssbr = v; settings_save(); return true; }
 int ui_accent_get(void) { return s_acc; }
 bool ui_accent_set(int v) { if (v < 0 || v > 9) return false; s_acc = v; settings_save(); return true; }
+bool ui_ctime_get(void) { return s_ctime; }
+void ui_ctime_set(bool on) { s_ctime = on; settings_save(); }
 void ui_sched_get(bool *on, int *from_min, int *to_min) { *on = s_sch; *from_min = s_sch_from; *to_min = s_sch_to; }
 bool ui_sched_set(bool on, int from_min, int to_min)
 {
@@ -395,7 +401,7 @@ static void face0_build(lv_obj_t *p)
     lv_obj_set_style_text_letter_space(F0.month, 3, 0);
     lv_obj_align(F0.month, LV_ALIGN_TOP_MID, 0, 130);
     // цифры (высота 98 px от верха строки) — точно по центру экрана, на уровне рисок «3» и «9»
-    lv_obj_t *row = mk_digits(p, &F0.dg, &font_clk_thin, 82, 36, 104, C_TEXT, C_TEXT);
+    lv_obj_t *row = mk_digits(p, &F0.dg, &font_clk_thin, 82, 36, 104, C_TIME, C_TIME);
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 240 - 49);
 
     // день недели и число — под временем
@@ -454,7 +460,7 @@ static struct { lv_obj_t *date, *utc; digits_t dg; } F1;
 static void face1_build(lv_obj_t *p)
 {
     memset(&F1, 0, sizeof(F1));
-    lv_obj_t *row = mk_digits(p, &F1.dg, &font_clk_light, 100, 47, 130, C_TEXT, C_TEXT);
+    lv_obj_t *row = mk_digits(p, &F1.dg, &font_clk_light, 100, 47, 130, C_TIME, C_TIME);
     lv_obj_align(row, LV_ALIGN_CENTER, 0, -26);
     F1.date = mk_label(p, &font_cube_28, C_GREY);
     lv_obj_align(F1.date, LV_ALIGN_CENTER, 0, 68);
@@ -563,9 +569,9 @@ static void face2_build(lv_obj_t *p)
     int x0 = (480 - 446) / 2, y = 240 - 75;
     for (int i = 0; i < 4; i++) {
         int x = i < 2 ? x0 + i * 106 : x0 + 244 + (i - 2) * 106;
-        flip_build(&F2.big[i], p, x, y, 96, 150, 14, &font_clk_flip, C_TEXT);
+        flip_build(&F2.big[i], p, x, y, 96, 150, 14, &font_clk_flip, C_TIME);
     }
-    F2.colon = mk_label(p, &font_clk_flip_s, lv_color_hex(0x8E8E93));     // мигает раз в секунду
+    F2.colon = mk_label(p, &font_clk_flip_s, s_ctime ? C_IOS_RED : lv_color_hex(0x8E8E93));   // мигает раз в секунду
     lv_label_set_text(F2.colon, ":");
     lv_obj_set_width(F2.colon, 22);
     lv_obj_set_pos(F2.colon, x0 + 2 * 106, y + 150 / 2 - 22);
@@ -908,6 +914,50 @@ static void wsig_build(lv_obj_t *p)
     s_wsig_arc[2] = wsig_arc(s_wsig, 18);
     lv_obj_add_flag(s_wsig, LV_OBJ_FLAG_HIDDEN);
     s_wlvl = -1;
+}
+
+// Bluetooth справа от Wi-Fi: iPhone подключён — обычный значок (цвет как у Wi-Fi); Bluetooth включён, а
+// iPhone нет (или кубик сам выключил Bluetooth после сбоев) — перечёркнутый; выключил сам — значка нет.
+static lv_obj_t *s_bt, *l_bt_sym, *s_bt_cut, *s_bt_slash;
+static int s_bt_st = -1;
+static const lv_point_precise_t s_bt_pts[2] = { { 3, 3 }, { 21, 23 } };
+
+static lv_obj_t *bt_line(lv_obj_t *p, int w)
+{
+    lv_obj_t *l = lv_line_create(p);
+    lv_line_set_points(l, s_bt_pts, 2);
+    lv_obj_set_style_line_width(l, w, 0);
+    lv_obj_set_style_line_rounded(l, true, 0);
+    lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    return l;
+}
+
+static void bt_build(lv_obj_t *p)
+{
+    s_bt = mk_box(p);
+    lv_obj_set_size(s_bt, 24, 26);
+    lv_obj_align(s_bt, LV_ALIGN_TOP_LEFT, 40 + 36 + 6, 39);   // сразу за значком Wi-Fi
+    l_bt_sym = mk_label(s_bt, &font_cube_20, C_MUTED);
+    lv_label_set_text(l_bt_sym, LV_SYMBOL_BLUETOOTH);
+    lv_obj_center(l_bt_sym);
+    s_bt_cut = bt_line(s_bt, 7);                       // зазор вокруг черты, как у iPhone
+    s_bt_slash = bt_line(s_bt, 3);
+    lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);
+    s_bt_st = -1;
+}
+
+// 0 — не показывать, 1 — iPhone подключён, 2 — перечёркнутый
+static void bt_set(int v)
+{
+    if (!s_bt || v == s_bt_st) return;
+    s_bt_st = v;
+    if (!v) { lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_obj_remove_flag(s_bt, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_text_color(l_bt_sym, C_MUTED, 0);
+    lv_obj_set_style_line_color(s_bt_cut, C_BG, 0);
+    lv_obj_set_style_line_color(s_bt_slash, C_MUTED, 0);
+    if (v == 2) { lv_obj_remove_flag(s_bt_cut, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s_bt_slash, LV_OBJ_FLAG_HIDDEN); }
+    else { lv_obj_add_flag(s_bt_cut, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(s_bt_slash, LV_OBJ_FLAG_HIDDEN); }
 }
 
 // 3 — отлично/хорошо (от -60 dBm), 2 — средне (от -70), 1 — слабо; 0 — значок не нужен
@@ -1498,7 +1548,7 @@ static void shade_switch_cb(lv_event_t *e)
 static void shade_usb_cb(lv_event_t *e)
 {
     usb_mtp_reconnect();
-    if (l_shade_usb) lv_label_set_text(l_shade_usb, LV_SYMBOL_USB "  Reconnecting\u2026");
+    if (l_shade_usb) lv_label_set_text(l_shade_usb, LV_SYMBOL_USB " Reconnecting\u2026");
 }
 
 static void shade_open(void)
@@ -1551,7 +1601,7 @@ static void shade_open(void)
     lv_obj_set_style_bg_color(line, C_LINE, 0);
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
     lv_obj_t *row = mk_box(s_shade);                   // вся строка — кнопка, палец не промахнётся
-    lv_obj_set_size(row, 400, 72);
+    lv_obj_set_size(row, 424, 72);                      // широкая: текст не обрезается
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 212);
     lv_obj_set_style_radius(row, 18, 0);
     lv_obj_set_style_bg_color(row, C_LINE, LV_STATE_PRESSED);
@@ -1559,8 +1609,8 @@ static void shade_open(void)
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);       // свайп вверх по строке закрывает шторку, как везде
     lv_obj_add_event_cb(row, shade_usb_cb, LV_EVENT_CLICKED, NULL);
     l_shade_usb = mk_label(row, &font_cube_28, C_TEXT);
-    lv_label_set_text(l_shade_usb, LV_SYMBOL_USB "  Reconnect to computer");
-    lv_obj_align(l_shade_usb, LV_ALIGN_LEFT_MID, 12, 0);
+    lv_label_set_text(l_shade_usb, LV_SYMBOL_USB " Reconnect to computer");
+    lv_obj_align(l_shade_usb, LV_ALIGN_LEFT_MID, 32 - 8, 0);    // ровно под «Sound on» (строка начинается на 8 px)
 }
 
 // ---------------------------------------------------------------- список уведомлений (свайп вверх)
@@ -1629,7 +1679,7 @@ static void nl_fill(void)
     int n = ble_ntf_recent(rec, NL_SHOW);
     if (n == 0) {
         lv_obj_t *e = mk_label(s_nl_box, &font_cube_28, C_GREY);
-        lv_label_set_text(e, ble_enabled() ? "No notifications" : "Bluetooth is off");
+        lv_label_set_text(e, "No notifications");
         lv_obj_add_flag(e, LV_OBJ_FLAG_IGNORE_LAYOUT);
         lv_obj_align(e, LV_ALIGN_CENTER, 0, -60);
         heap_caps_free(rec);
@@ -1934,6 +1984,7 @@ void ui_init(void)
     lv_obj_align(l_bell, LV_ALIGN_TOP_RIGHT, -40, 40);
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от будильника
     wsig_build(s_main);                                        // уровень Wi-Fi вместо значка, когда подключены
+    bt_build(s_main);                                          // Bluetooth — справа от Wi-Fi
     s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под кольцом
     lv_obj_set_size(s_miss_row, 440, 32);
     lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 96);
@@ -2081,6 +2132,7 @@ static void theme_apply(bool light)
     s_light = light;
     s_miss_dirty = true;                                // ряд пропущенных и значок Wi-Fi — в новых цветах
     s_wlvl = -1;
+    s_bt_st = -1;
     lv_obj_set_style_bg_color(s_scr, C_BG, 0);
     lv_obj_set_style_text_color(l_wifi, C_MUTED, 0);
     lv_obj_set_style_text_color(l_batt, C_MUTED, 0);
@@ -2124,6 +2176,12 @@ void ui_update(void)
         break;
     }
     wsig_set(st.mode != NET_CONNECTED ? 0 : st.rssi >= -60 ? 3 : st.rssi >= -70 ? 2 : 1);
+    {
+        ble_music_t bm;
+        ble_music_get(&bm);
+        // пока Wi-Fi не подключён, на его месте текст — значок Bluetooth не показываем
+        bt_set(st.mode != NET_CONNECTED ? 0 : ble_enabled() ? (bm.connected ? 1 : 2) : ble_auto_off() ? 2 : 0);
+    }
     if (s_miss_dirty) missed_draw();
 
     batt_update(&st);                                  // кольцо батареи
@@ -2135,9 +2193,10 @@ void ui_update(void)
     {
         bool want = s_theme == 1 || (s_theme == 2 && time_ok && !is_night(&tm, time_ok));   // авто: светлая днём
         if (want != s_light) theme_apply(want);
-        static int acc_shown = -1;                      // сменили цвет темы в веб-меню — перерисовать
-        if (acc_shown < 0) acc_shown = s_acc;
-        else if (acc_shown != s_acc) { acc_shown = s_acc; theme_apply(s_light); }
+        static int acc_shown = -1;                      // сменили цвет темы (или «цветное время») в веб-меню — перерисовать
+        int acc_now = s_acc + (s_ctime ? 100 : 0);
+        if (acc_shown < 0) acc_shown = acc_now;
+        else if (acc_shown != acc_now) { acc_shown = acc_now; theme_apply(s_light); }
     }
     bool awake = ui_is_awake();
     if (s_face_built == 0) face0_update(&tm, time_ok);

@@ -45,5 +45,7 @@ bool ui_saver_br_set(int v);
 // цвет темы (акцент): 0 красный … 9 розовый
 int  ui_accent_get(void);
 bool ui_accent_set(int v);
+bool ui_ctime_get(void);          // «Colour the time»: цифры часов в цвете темы
+void ui_ctime_set(bool on);
 void ui_sched_get(bool *on, int *from_min, int *to_min);
 bool ui_sched_set(bool on, int from_min, int to_min);

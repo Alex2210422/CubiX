@@ -315,6 +315,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddBoolToObject(sc, "saver", ui_saver_get());
     cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
     cJSON_AddNumberToObject(sc, "acc", ui_accent_get());
+    cJSON_AddBoolToObject(sc, "ctime", ui_ctime_get());
     {
         bool son; int sf, stt;
         ui_sched_get(&son, &sf, &stt);
@@ -345,6 +346,7 @@ static esp_err_t h_status(httpd_req_t *req)
         ble_music_get(&m);
         cJSON *bo = cJSON_AddObjectToObject(r, "ble");
         cJSON_AddBoolToObject(bo, "en", ble_enabled());
+        cJSON_AddBoolToObject(bo, "aoff", ble_auto_off());
         cJSON_AddBoolToObject(bo, "conn", m.connected);
         cJSON_AddBoolToObject(bo, "ams", m.ams);
         cJSON_AddStringToObject(bo, "name", ble_name());
@@ -924,6 +926,7 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "saver", v, sizeof(v))) ui_saver_set(atoi(v) != 0);
     if (get_param(req, "ssbr", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "acc", v, sizeof(v)) && !ui_accent_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "ctime", v, sizeof(v))) ui_ctime_set(atoi(v) != 0);
     {
         bool son; int sf, stt;
         ui_sched_get(&son, &sf, &stt);
