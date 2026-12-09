@@ -33,6 +33,8 @@ void ui_text_received(bool phone);                    // «Send text» — та 
 // Тема экрана: 0 тёмная, 1 светлая, 2 авто (светлая с 07 до 22)
 int  ui_theme_get(void);
 bool ui_theme_set(int t);
+void ui_theme_hours_get(int *from_min, int *to_min);   // «Авто»: тёмная тема с … до … (минуты от полуночи)
+bool ui_theme_hours_set(int from_min, int to_min);
 // Значок новых файлов на часах: сбросить (открыли список файлов на странице)
 void ui_newfiles_clear(void);
 // Строка UTC на циферблатах, часы при погасшем экране, гасить экран по расписанию (минуты от полуночи)

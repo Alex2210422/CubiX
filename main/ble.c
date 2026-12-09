@@ -584,6 +584,16 @@ static void step(void)
 // ---------------------------------------------------------------- GAP: объявление и подключение
 static int gap_event(struct ble_gap_event *ev, void *arg);
 
+// Объявление не запустилось (бывает сразу после обрыва: «нет памяти» у контроллера) — пробуем снова
+// через 3 с, пока не получится, иначе iPhone не найдёт кубик до перезапуска
+static esp_timer_handle_t s_adv_retry;
+static int s_adv_fails;
+static void advertise(void);
+static void adv_retry_cb(void *arg)
+{
+    if (s_conn == BLE_HS_CONN_HANDLE_NONE) advertise();
+}
+
 static void advertise(void)
 {
     // флаги + «ищу сервис уведомлений Apple» (так iPhone показывает кубик в «Настройки → Bluetooth»)
@@ -604,7 +614,17 @@ static void advertise(void)
     p.itvl_min = 160;          // 100 мс
     p.itvl_max = 320;          // 200 мс
     int rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &p, gap_event, NULL);
-    if (rc && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "Advertising failed: %d", rc);
+    if (rc && rc != BLE_HS_EALREADY) {
+        if (s_adv_fails++ == 0) ESP_LOGW(TAG, "Advertising failed: %d, will retry every 3 s", rc);
+        if (!s_adv_retry) {
+            const esp_timer_create_args_t ta = { .callback = adv_retry_cb, .name = "ble_adv" };
+            if (esp_timer_create(&ta, &s_adv_retry) != ESP_OK) s_adv_retry = NULL;
+        }
+        if (s_adv_retry) { esp_timer_stop(s_adv_retry); esp_timer_start_once(s_adv_retry, 3 * 1000000ULL); }
+    } else if (s_adv_fails) {
+        ESP_LOGW(TAG, "Advertising works again after %d tries", s_adv_fails + 1);
+        s_adv_fails = 0;
+    }
 }
 
 static void conn_reset(void)

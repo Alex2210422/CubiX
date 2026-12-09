@@ -311,6 +311,12 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddNumberToObject(sc, "dimp", ui_dimp_get());
     cJSON_AddBoolToObject(sc, "frcv", ui_frcv_get());
     cJSON_AddNumberToObject(sc, "theme", ui_theme_get());
+    {
+        int tf, tt;
+        ui_theme_hours_get(&tf, &tt);
+        cJSON_AddNumberToObject(sc, "thf", tf);
+        cJSON_AddNumberToObject(sc, "tht", tt);
+    }
     cJSON_AddBoolToObject(sc, "utc", ui_utc_get());
     cJSON_AddBoolToObject(sc, "saver", ui_saver_get());
     cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
@@ -929,6 +935,14 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "dimp", v, sizeof(v)) && !ui_dimp_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "frcv", v, sizeof(v))) ui_frcv_set(atoi(v) != 0);
     if (get_param(req, "theme", v, sizeof(v)) && !ui_theme_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    {
+        int tf, tt;
+        ui_theme_hours_get(&tf, &tt);
+        bool tchg = false;
+        if (get_param(req, "thf", v, sizeof(v))) { tf = atoi(v); tchg = true; }
+        if (get_param(req, "tht", v, sizeof(v))) { tt = atoi(v); tchg = true; }
+        if (tchg && !ui_theme_hours_set(tf, tt)) return send_err(req, "400 Bad Request", "bad value");
+    }
     if (get_param(req, "utc", v, sizeof(v))) ui_utc_set(atoi(v) != 0);
     if (get_param(req, "saver", v, sizeof(v))) ui_saver_set(atoi(v) != 0);
     if (get_param(req, "ssbr", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");

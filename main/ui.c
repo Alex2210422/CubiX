@@ -103,6 +103,7 @@ static volatile bool s_saver = true;     // погас по таймеру — �
 static volatile int s_ssbr = 1;          // яркость этих часов: 0 Low, 1 Medium, 2 High
 static volatile bool s_sch = false;      // гасить экран по расписанию
 static volatile int s_sch_from = 23 * 60, s_sch_to = 7 * 60;   // минуты от полуночи
+static volatile int s_thf = 22 * 60, s_tht = 7 * 60;            // тема «Авто»: тёмная с … до … (минуты)
 static volatile int s_br_day = 70;       // % яркости днём
 static volatile int s_dimp = 50;         // в простое: % от обычной яркости (25/50/75)
 static volatile bool s_frcv = true;      // показывать «Файл получен»
@@ -128,6 +129,8 @@ static void settings_load(void)
     if (nvs_get_u8(h, "sch", &u8) == ESP_OK) s_sch = u8 != 0;
     if (nvs_get_u16(h, "schf", &u16) == ESP_OK && u16 < 1440) s_sch_from = u16;
     if (nvs_get_u16(h, "scht", &u16) == ESP_OK && u16 < 1440) s_sch_to = u16;
+    if (nvs_get_u16(h, "thf", &u16) == ESP_OK && u16 < 1440) s_thf = u16;
+    if (nvs_get_u16(h, "tht", &u16) == ESP_OK && u16 < 1440) s_tht = u16;
     if (nvs_get_u16(h, "dim", &u16) == ESP_OK && dim_ok(u16)) s_dim_s = u16;
     if (nvs_get_u16(h, "off", &u16) == ESP_OK && off_ok(u16)) s_off_s = u16;
     if (nvs_get_u8(h, "theme", &u8) == ESP_OK && u8 < 3) s_theme = u8;
@@ -152,6 +155,8 @@ static void settings_save(void)
     nvs_set_u8(h, "ctime", s_ctime ? 1 : 0);
     nvs_set_u8(h, "sch", s_sch ? 1 : 0);
     nvs_set_u16(h, "schf", (uint16_t)s_sch_from);
+    nvs_set_u16(h, "thf", (uint16_t)s_thf);
+    nvs_set_u16(h, "tht", (uint16_t)s_tht);
     nvs_set_u16(h, "scht", (uint16_t)s_sch_to);
     nvs_set_u8(h, "br", (uint8_t)s_br_day);
     nvs_set_u8(h, "dimp", (uint8_t)s_dimp);
@@ -198,6 +203,14 @@ bool ui_dimp_set(int pct)
 }
 
 int ui_theme_get(void) { return s_theme; }
+void ui_theme_hours_get(int *from_min, int *to_min) { *from_min = s_thf; *to_min = s_tht; }
+bool ui_theme_hours_set(int from_min, int to_min)
+{
+    if (from_min < 0 || from_min >= 1440 || to_min < 0 || to_min >= 1440) return false;
+    s_thf = from_min; s_tht = to_min;
+    settings_save();
+    return true;
+}
 bool ui_theme_set(int t)
 {
     if (t < 0 || t > 2) return false;
@@ -881,9 +894,12 @@ static void usb_btn_cb(lv_event_t *e)
     lv_display_trigger_activity(NULL);
 }
 
+// Тема «Авто»: тёмная с s_thf до s_tht (время задаётся на сайте, по умолчанию 22:00–07:00)
 static bool is_night(const struct tm *tm, bool ok)
 {
-    return ok && (tm->tm_hour >= 22 || tm->tm_hour < 7);
+    if (!ok || s_thf == s_tht) return false;
+    int m = tm->tm_hour * 60 + tm->tm_min;
+    return s_thf < s_tht ? (m >= s_thf && m < s_tht) : (m >= s_thf || m < s_tht);
 }
 
 static int bright_normal(void)
@@ -2602,7 +2618,7 @@ void ui_update(void)
             s_fr_count = first ? fn : s_fr_count + fn;
             fr_show(phone);
             s_fr_ms = now;
-            if (first && !is_night(&tm, time_ok) && !audio_busy() && !audio_muted()) {
+            if (first && !audio_busy() && !audio_muted()) {         // ночью тоже: тишина — «Sound off» в шторке
                 ble_cfg_t cfg;
                 ble_cfg_get(&cfg);
                 audio_play_file(cfg.nsf, AUDIO_BELL, false);
@@ -2625,7 +2641,7 @@ void ui_update(void)
                 nt_show(&n, cfg.nmode);
             }
             s_nt_ms = now;
-            if (cfg.nsnd && !is_night(&tm, time_ok) && !audio_busy() && !audio_muted())
+            if (cfg.nsnd && !audio_busy() && !audio_muted())
                 audio_play_file(cfg.nsf, AUDIO_BELL, false);
         }
         if (s_nt) lv_obj_move_foreground(s_nt);
