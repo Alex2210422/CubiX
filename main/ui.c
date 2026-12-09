@@ -286,7 +286,7 @@ static bool s_gesture = false;           // был свайп — следующ
 static int s_brightness = -1;
 static int s_shift_min = -1;
 static int s_cal_month = -1, s_cal_year = 0;
-// Перекрестие в календаре: касание числа подсвечивает его, его неделю (строку) и день недели (столбец)
+// Уголок в календаре: касание числа подсвечивает его, путь от номера недели и от дня недели до него
 static lv_obj_t *s_cal_hb, *s_cal_vb, *s_cal_sel;   // полоса строки, полоса столбца, кружок числа
 static lv_obj_t *s_cal_hd[7], *s_cal_wk[6];         // подписи дней недели и номера недель
 static int s_cal_col0, s_cal_days, s_cal_rows, s_cal_today, s_cal_pick;
@@ -772,10 +772,11 @@ static void cal_pick(int d)
     }
     int i = s_cal_col0 + d - 1, c = i % 7, r = i / 7;
     int x = CAL_X0 + c * CAL_CW, y = CAL_Y0 + r * CAL_CH;
-    lv_obj_set_pos(s_cal_hb, CAL_XW - 4, y + 2);        // вся неделя, вместе с её номером
-    lv_obj_set_size(s_cal_hb, CAL_WW + 7 * CAL_CW + 8, CAL_CH - 4);
-    lv_obj_set_pos(s_cal_vb, x + 2, CAL_HY - 8);        // день недели — от подписи до последней строки
-    lv_obj_set_size(s_cal_vb, CAL_CW - 4, CAL_Y0 + s_cal_rows * CAL_CH - (CAL_HY - 8));
+    // уголок: от номера недели вправо до числа и от дня недели вниз до числа — сходятся на нём
+    lv_obj_set_pos(s_cal_hb, CAL_XW - 4, y + 2);
+    lv_obj_set_size(s_cal_hb, x + CAL_CW - 2 - (CAL_XW - 4), CAL_CH - 4);
+    lv_obj_set_pos(s_cal_vb, x + 2, CAL_HY - 8);
+    lv_obj_set_size(s_cal_vb, CAL_CW - 4, y + CAL_CH - 2 - (CAL_HY - 8));
     lv_obj_remove_flag(s_cal_hb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(s_cal_vb, LV_OBJ_FLAG_HIDDEN);
     if (d == s_cal_today) lv_obj_add_flag(s_cal_sel, LV_OBJ_FLAG_HIDDEN);   // у сегодня уже свой кружок

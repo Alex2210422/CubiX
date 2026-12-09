@@ -779,6 +779,9 @@ static bool ble_boot_guard(void)
     if (nvs_open("ble", NVS_READWRITE, &h) != ESP_OK) return true;
     uint8_t boots = 0;
     nvs_get_u8(h, "boots", &boots);
+    // Включили кнопкой / подали питание — это человек, а не сбой: счёт перезапусков начинаем заново
+    esp_reset_reason_t why = esp_reset_reason();
+    if (why == ESP_RST_POWERON || why == ESP_RST_EXT || why == ESP_RST_USB) boots = 0;
     bool ok = boots < 2;
     if (!ok) { s_en = false; nvs_set_u8(h, "on", 0); auto_off_save(h, true); boots = 0; }
     else boots++;
