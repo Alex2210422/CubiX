@@ -61,7 +61,11 @@ static struct {
     uint16_t ns, cp, ds, rc, eu;
     uint16_t ns_c, ds_c, eu_c;          // описатели подписки (CCCD) — ищем, а не угадываем
     uint8_t eu_bad;                     // подписка на музыку не удалась
+    uint16_t bat_s, bat_e, bat, bat_c;  // сервис заряда iPhone (0x180F), уровень (0x2A19) и его CCCD
 } H;
+
+static volatile int s_pbat = -1;        // заряд iPhone, %
+static volatile uint32_t s_call_uid;    // входящий звонок (0 — нет)
 
 static ble_music_t s_music;
 static ble_ntf_t s_recent[BLE_NTF_KEEP];
@@ -240,6 +244,32 @@ bool ble_music_cmd(int cmd)
     return ble_gattc_write_flat(s_conn, H.rc, &v, 1, NULL, NULL) == 0;
 }
 
+// ---------------------------------------------------------------- звонок и заряд iPhone
+static int act_cb(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
+{
+    if (err->status != 0) ESP_LOGW(TAG, "Call action failed: %d", err->status);
+    return 0;
+}
+
+bool ble_call_action(uint32_t uid, bool accept)
+{
+    if (s_conn == BLE_HS_CONN_HANDLE_NONE || !H.cp || !uid) return false;
+    // Perform Notification Action: команда 2, номер уведомления, действие 0 — «принять», 1 — «отклонить»
+    uint8_t c[6] = { 2, (uint8_t)uid, (uint8_t)(uid >> 8), (uint8_t)(uid >> 16), (uint8_t)(uid >> 24), accept ? 0 : 1 };
+    ESP_LOGI(TAG, "Call: %s", accept ? "answer" : "decline");
+    return ble_gattc_write_flat(s_conn, H.cp, c, sizeof(c), act_cb, NULL) == 0;
+}
+
+bool ble_call_active(uint32_t uid)
+{
+    return uid && s_call_uid == uid && s_conn != BLE_HS_CONN_HANDLE_NONE;
+}
+
+int ble_phone_battery(void)
+{
+    return s_conn != BLE_HS_CONN_HANDLE_NONE ? s_pbat : -1;
+}
+
 // Громкость шагами: очередь шагов, следующий — после ответа iPhone
 static portMUX_TYPE s_vol_mux = portMUX_INITIALIZER_UNLOCKED;
 static int s_vol_left;           // сколько шагов ещё отправить (+ громче, − тише)
@@ -366,9 +396,16 @@ static void ancs_request_next(void)
 static void ancs_source(const uint8_t *d, int len)
 {
     if (len < 8) return;
-    int event = d[0], flags = d[1];
+    int event = d[0], flags = d[1], cat = d[2];
     uint32_t uid = d[4] | d[5] << 8 | d[6] << 16 | (uint32_t)d[7] << 24;
+    if (event == 2 && uid == s_call_uid) {             // звонок закончился (ответили, сбросили, пропущен)
+        s_call_uid = 0;
+        ESP_LOGI(TAG, "Call ended");
+        return;
+    }
     if (event != 0 || (flags & 0x04)) return;          // только новые (не те, что висели до подключения)
+    // категория 1 — входящий звонок; флаги 0x08/0x10 — iPhone разрешает «принять» и «отклонить»
+    if (cat == 1 && (flags & 0x18) == 0x18) s_call_uid = uid;
     if (s_uidq_n == UIDQ) { memmove(&s_uidq[0], &s_uidq[1], sizeof(uint32_t) * (UIDQ - 1)); s_uidq_n--; }
     s_uidq[s_uidq_n++] = uid;
     if (s_req_busy && app_millis() - s_req_ms > 3000) s_req_busy = false;   // ответ потерялся
@@ -405,6 +442,8 @@ static void ancs_data(const uint8_t *d, int len)
         snprintf(n.title, sizeof(n.title), "%s", vals[1]);
         snprintf(n.msg, sizeof(n.msg), "%s", vals[2]);
         n.ms = app_millis();
+        n.uid = s_req_uid;
+        n.call = s_call_uid != 0 && s_req_uid == s_call_uid;
         memmove(&s_recent[1], &s_recent[0], sizeof(ble_ntf_t) * (BLE_NTF_KEEP - 1));
         s_recent[0] = n;
         if (s_recent_n < BLE_NTF_KEEP) s_recent_n++;
@@ -424,7 +463,8 @@ static int svc_cb(uint16_t conn, const struct ble_gatt_error *err, const struct 
 {
     if (err->status == 0 && svc) {
         if (s_step == 0) { H.ancs_s = svc->start_handle; H.ancs_e = svc->end_handle; }
-        else { H.ams_s = svc->start_handle; H.ams_e = svc->end_handle; }
+        else if (s_step == 1) { H.ams_s = svc->start_handle; H.ams_e = svc->end_handle; }
+        else { H.bat_s = svc->start_handle; H.bat_e = svc->end_handle; }
         return 0;
     }
     s_step++;
@@ -441,6 +481,7 @@ static int chr_cb(uint16_t conn, const struct ble_gatt_error *err, const struct 
         else if (!ble_uuid_cmp(u, &U_DS.u)) H.ds = c->val_handle;
         else if (!ble_uuid_cmp(u, &U_RC.u)) H.rc = c->val_handle;
         else if (!ble_uuid_cmp(u, &U_EU.u)) H.eu = c->val_handle;
+        else if (u->type == BLE_UUID_TYPE_16 && ble_uuid_u16(u) == 0x2A19) H.bat = c->val_handle;
         return 0;
     }
     s_step++;
@@ -459,6 +500,7 @@ static int dsc_cb(uint16_t conn, const struct ble_gatt_error *err, uint16_t chr_
         if (h == H.ns) s_dsc_cur = &H.ns_c;
         else if (h == H.ds) s_dsc_cur = &H.ds_c;
         else if (h == H.eu) s_dsc_cur = &H.eu_c;
+        else if (h == H.bat) s_dsc_cur = &H.bat_c;
         else if (u16 == 0x2803) s_dsc_cur = NULL;               // началась следующая характеристика
         else if (u16 == 0x2902 && s_dsc_cur) { *s_dsc_cur = h; s_dsc_cur = NULL; }
         return 0;
@@ -472,7 +514,20 @@ static int wr_cb(uint16_t conn, const struct ble_gatt_error *err, struct ble_gat
 {
     if (err->status != 0) {
         ESP_LOGW(TAG, "Step %d write failed: %d", s_step, err->status);
-        if (s_step >= 8) H.eu_bad = 1;
+        if (s_step >= 8 && s_step <= 10) H.eu_bad = 1;
+    }
+    s_step++;
+    step();
+    return 0;
+}
+
+static int bat_read_cb(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
+{
+    if (err->status == 0 && attr && attr->om && OS_MBUF_PKTLEN(attr->om) >= 1) {
+        uint8_t v = 0;
+        os_mbuf_copydata(attr->om, 0, 1, &v);
+        if (v <= 100) s_pbat = v;
+        ESP_LOGI(TAG, "iPhone battery %d%%", s_pbat);
     }
     s_step++;
     step();
@@ -482,6 +537,7 @@ static int wr_cb(uint16_t conn, const struct ble_gatt_error *err, struct ble_gat
 static void step(void)
 {
     static const uint8_t on[2] = { 1, 0 };
+    static const ble_uuid16_t u_bat = BLE_UUID16_INIT(0x180F);
     static const uint8_t eu_player[] = { 0, 0, 1, 2 };      // имя плеера, состояние, громкость
     static const uint8_t eu_track[] = { 2, 0, 2, 3 };       // исполнитель, название, длительность
     while (true) {
@@ -505,8 +561,18 @@ static void step(void)
         case 8: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu_c, on, 2, wr_cb, NULL); break;
         case 9: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu, eu_player, sizeof(eu_player), wr_cb, NULL); break;
         case 10: if (H.eu) rc = ble_gattc_write_flat(s_conn, H.eu, eu_track, sizeof(eu_track), wr_cb, NULL); break;
+        // заряд iPhone: найти сервис, уровень, подписку; прочитать сразу и подписаться на изменения
+        case 11: rc = ble_gattc_disc_svc_by_uuid(s_conn, &u_bat.u, svc_cb, NULL); break;
+        case 12: if (H.bat_s) rc = ble_gattc_disc_all_chrs(s_conn, H.bat_s, H.bat_e, chr_cb, NULL); break;
+        case 13: s_dsc_cur = NULL; if (H.bat) rc = ble_gattc_disc_all_dscs(s_conn, H.bat_s, H.bat_e, dsc_cb, NULL); break;
+        case 14: if (H.bat) rc = ble_gattc_read(s_conn, H.bat, bat_read_cb, NULL); break;
+        case 15:
+            if (H.bat && !H.bat_c) H.bat_c = H.bat + 1;
+            if (H.bat) rc = ble_gattc_write_flat(s_conn, H.bat_c, on, 2, wr_cb, NULL);
+            break;
         default:
-            ESP_LOGI(TAG, "iPhone ready: notifications %s, music %s", H.ns ? "yes" : "no", H.eu && !H.eu_bad ? "yes" : "no");
+            ESP_LOGI(TAG, "iPhone ready: notifications %s, music %s, battery %s", H.ns ? "yes" : "no",
+                     H.eu && !H.eu_bad ? "yes" : "no", H.bat ? "yes" : "no");
             LOCK(); s_music.ams = H.eu != 0 && !H.eu_bad; UNLOCK();
             return;
         }
@@ -549,6 +615,8 @@ static void conn_reset(void)
     memset(&H, 0, sizeof(H));
     s_uidq_n = 0;
     s_req_busy = false;
+    s_pbat = -1;
+    s_call_uid = 0;
     LOCK();
     memset(&s_music, 0, sizeof(s_music));
     s_music.volume = -1;
@@ -605,6 +673,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         if (h == H.ns) ancs_source(buf, len);
         else if (h == H.ds) ancs_data(buf, len);
         else if (h == H.eu) ams_update(buf, len);
+        else if (h == H.bat && buf[0] <= 100) s_pbat = buf[0];
         break;
     }
     case BLE_GAP_EVENT_ADV_COMPLETE:

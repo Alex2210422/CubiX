@@ -8,6 +8,7 @@
 #define ALARM_COUNT 3
 #define ALARM_SNOOZE_MIN 5
 #define ALARM_RING_MAX_S 120
+#define ALARM_LABEL_MAX 64     // подпись будильника (UTF-8, ~30 русских букв)
 
 typedef struct {
     bool on;
@@ -24,6 +25,10 @@ bool alarm_master(void);
 void alarm_get_files(char out[ALARM_COUNT][AUDIO_NAME_MAX]);
 bool alarm_set_file(int i, const char *name);
 void alarm_set_master(bool on);
+// Подписи будильников («Вахта», «Таблетки»…): показываются под временем, когда будильник звонит
+void alarm_get_labels(char out[ALARM_COUNT][ALARM_LABEL_MAX]);
+bool alarm_set_label(int i, const char *label);
+bool alarm_ring_label(char *buf, int len);     // подпись звонящего будильника (false — нет)
 // Ближайший включённый будильник: true и время "HH:MM" в buf
 bool alarm_next(char *buf, int len);
 

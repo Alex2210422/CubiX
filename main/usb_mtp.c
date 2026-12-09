@@ -11,7 +11,8 @@ static const char *TAG = "usb";
 
 #define VID_ESPRESSIF 0x303A
 #define PID_FLASH     0x4002   // тот же номер, что был у режима флешки раньше
-#define PID_MTP       0x4041   // свой номер: Windows не путает режимы между собой (0x4040 — без HID, до 1.0.149)
+#define PID_MTP       0x4042   // свой номер: Windows не путает режимы между собой (0x4040 — без HID, до 1.0.149;
+                               // 0x4041 — без значка, 1.0.151; новый номер — чтобы Windows заново прочла описание)
 
 static const char *s_strings[] = {
     "\x09\x04",   // язык: английский
@@ -233,12 +234,13 @@ static void wr32(uint8_t *b, uint32_t v) { b[0] = v; b[1] = v >> 8; b[2] = v >> 
 
 // Пустой список в конфиге esp_tinyusb превращается в «1 событие с кодом 0» (особенность макроса
 // TU_ARGS_NUM), поэтому обрабатываем оба случая: 0 событий и одно нулевое.
+// Заодно дописываем в список свойств устройства значок (0xD405) и тип устройства (0xD407) — см. ниже.
 static bool patch_device_info(uint8_t *b)
 {
     // заголовок контейнера: len(4) type(2) code(2) tid(4); код 0x1001 = GetDeviceInfo
     uint32_t total = rd32(b);
     if (total < 12 || rd16(b + 6) != 0x1001) return false;
-    if (total + 4 > CFG_TUD_MTP_EP_BUFSIZE) return false;
+    if (total + 8 > CFG_TUD_MTP_EP_BUFSIZE) return false;
     uint32_t off = 12 + 2 + 4 + 2;                  // StandardVersion, VendorExtensionID, MTPVersion
     if (off >= total) return false;
     off += 1 + 2u * b[off];                         // MTPExtensions (строка)
@@ -259,6 +261,18 @@ static bool patch_device_info(uint8_t *b)
     wr32(b + off, 2);
     wr16(b + off + 4, 0x4002);                      // ObjectAdded
     wr16(b + off + 6, 0x4003);                      // ObjectRemoved
+    off += 8;                                       // DevicePropertiesSupported
+    if (off + 4 <= total) {
+        uint32_t pn = rd32(b + off);
+        uint32_t end = off + 4 + 2u * pn;
+        if (pn < 16 && end <= total) {
+            memmove(b + end + 4, b + end, total - end);
+            wr16(b + end, 0xD405);                  // DeviceIcon
+            wr16(b + end + 2, 0xD407);              // PerceivedDeviceType
+            wr32(b + off, pn + 2);
+            total += 4;
+        }
+    }
     wr32(b, total);
     return true;
 }
@@ -272,6 +286,41 @@ bool __wrap_tud_mtp_data_send(mtp_container_info_t *c)
         ESP_LOGD(TAG, "MTP DeviceInfo: events %s", ok ? "added" : "NOT added");
     }
     return __real_tud_mtp_data_send(c);
+}
+
+// 4) Свой значок CubiX в Проводнике Windows. Драйвер esp_tinyusb знает только свойство «имя» (0xD402),
+// остальные отвечает «не поддерживается». Добавляем «значок устройства» (0xD405, файл ICO — массив байтов)
+// и «тип устройства» (0xD407 = 3, телефон) — тип берётся, если Windows не покажет значок.
+extern const uint8_t s_ico_start[] asm("_binary_cubix_ico_start");
+extern const uint8_t s_ico_end[] asm("_binary_cubix_ico_end");
+int32_t __real_mtp_op_get_device_property(tud_mtp_cb_data_t *cb);
+int32_t __wrap_mtp_op_get_device_property(tud_mtp_cb_data_t *cb)
+{
+    const mtp_container_command_t *cmd = cb->command_container;
+    uint16_t code = (uint16_t)cmd->params[0];
+    if (code != 0xD405 && code != 0xD407) return __real_mtp_op_get_device_property(cb);
+    mtp_container_info_t *c = &cb->io_container;
+    bool desc = cmd->header.code == MTP_OP_GET_DEVICE_PROP_DESC;
+    if (code == 0xD405) {
+        uint32_t n = (uint32_t)(s_ico_end - s_ico_start);
+        if (desc) {
+            const uint8_t h[5] = { 0x05, 0xD4, 0x02, 0x40, 0x00 };   // код, тип AUINT8 (0x4002), только чтение
+            mtp_container_add_raw(c, h, sizeof(h));
+            mtp_container_add_uint32(c, 0);                          // значение по умолчанию — пустой массив
+        }
+        mtp_container_add_uint32(c, n);                              // текущее значение: длина + файл ICO
+        mtp_container_add_raw(c, s_ico_start, n);
+    } else {
+        if (desc) {
+            const uint8_t h[5] = { 0x07, 0xD4, 0x06, 0x00, 0x00 };   // код, тип UINT32, только чтение
+            mtp_container_add_raw(c, h, sizeof(h));
+            mtp_container_add_uint32(c, 3);
+        }
+        mtp_container_add_uint32(c, 3);                              // 3 = телефон
+    }
+    if (desc) mtp_container_add_uint8(c, 0);                         // без списка/диапазона значений
+    ESP_LOGI(TAG, "MTP: the computer asked for device property %04X", code);
+    return tud_mtp_data_send(c) ? 0 : MTP_RESP_DEVICE_BUSY;
 }
 
 static uint8_t *s_out_buf;                          // буфер, в который придёт следующая команда

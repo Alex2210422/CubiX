@@ -88,6 +88,11 @@ static void planned_restart(const char *why)
     esp_restart();
 }
 
+bool health_planned_start(void)
+{
+    return esp_reset_reason() == ESP_RST_SW && s_planned_magic == PLANNED_MAGIC;
+}
+
 void health_init(void)
 {
     nvs_handle_t h;

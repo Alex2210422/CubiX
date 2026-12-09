@@ -10,6 +10,7 @@ void health_init(void);                       // после storage_init(): за
 void health_log(const char *fmt, ...);        // строка в журнал .cube/log.txt (с местным временем)
 void health_poll(bool screen_awake);          // из главного цикла, раз в 0.5 с
 const char *health_last_reset(void);          // причина последнего перезапуска (для страницы)
+bool health_planned_start(void);              // кубик сам перезапустился по плану (ночью, мало памяти) — до health_init()
 
 // Ночная перезагрузка: включена ли и во сколько (минуты от полуночи, местное время)
 void health_night_get(bool *on, int *minute);

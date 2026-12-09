@@ -20,6 +20,8 @@
 #include "ble.h"
 #include "audio.h"
 #include "usb_mtp.h"
+#include "health.h"
+#include "esp_app_desc.h"
 #include <sys/time.h>
 #include <time.h>
 
@@ -85,6 +87,7 @@ static volatile bool s_ctime = false;   // «Colour the time»: цифры ча�
 #define BRIGHT_MIN      2       // % — тусклее не бывает
 #define SHADE_AUTOCLOSE_MS (8 * 1000)
 #define NTF_SHOW_MS (5 * 1000)
+#define CALL_SHOW_MS (60 * 1000)                  // входящий звонок — пока iPhone звонит, но не дольше минуты
 #define PLAYER_AUTOCLOSE_MS (120 * 1000)
 #define PLAYER_AUTOCLOSE_AUTO_MS (60 * 1000)
 #define QR_AUTOCLOSE_MS (30 * 1000)
@@ -940,6 +943,8 @@ static void wsig_build(lv_obj_t *p)
 // Bluetooth справа от Wi-Fi: iPhone подключён — обычный значок (цвет как у Wi-Fi); Bluetooth включён, а
 // iPhone нет (или кубик сам выключил Bluetooth после сбоев) — перечёркнутый; выключил сам — значка нет.
 static lv_obj_t *s_bt, *l_bt_sym, *s_bt_cut, *s_bt_slash;
+static lv_obj_t *l_pbat;                           // заряд iPhone — сразу за значком Bluetooth
+static int s_pbat_shown = -2;
 static int s_bt_st = -1;
 static const lv_point_precise_t s_bt_pts[2] = { { 3, 3 }, { 21, 23 } };
 
@@ -993,15 +998,85 @@ static void wsig_set(int lvl)
 }
 
 // ---------------------------------------------------------------- уведомление на весь экран
+static uint32_t s_nt_call;                    // входящий звонок на экране (номер уведомления iPhone), 0 — нет
+
 static void nt_close(void)
 {
     if (!s_nt) return;
     lv_obj_delete(s_nt);
     s_nt = NULL;
+    s_nt_call = 0;
 }
 
 static void missed_sub(const char *app);
 static void nt_tap_cb(lv_event_t *e) { missed_sub(s_nt_app); nt_close(); s_back = 0; }
+
+static void call_btn_cb(lv_event_t *e)        // «Принять» / «Отклонить» — команда iPhone, экран закрывается
+{
+    ble_call_action(s_nt_call, lv_event_get_user_data(e) != NULL);
+    nt_close();
+    s_back = 0;
+}
+
+static void call_btn(lv_obj_t *p, bool accept)
+{
+    lv_obj_t *b = mk_box(p);
+    lv_obj_set_size(b, 104, 104);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(accept ? 0x34C759 : 0xFF3B30), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(b, 16);
+    lv_obj_add_event_cb(b, call_btn_cb, LV_EVENT_CLICKED, accept ? (void *)1 : NULL);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, accept ? 110 : -110, -76);
+    lv_obj_t *ic = mk_label(b, &font_sym_56, lv_color_white());
+    lv_label_set_text(ic, SYM_PHONE);
+    lv_obj_center(ic);
+    if (!accept) {                                // трубка «положена» — как на iPhone
+        lv_obj_set_style_transform_pivot_x(ic, LV_PCT(50), 0);
+        lv_obj_set_style_transform_pivot_y(ic, LV_PCT(50), 0);
+        lv_obj_set_style_transform_rotation(ic, 2250, 0);
+    }
+    lv_obj_t *l = mk_label(p, &font_cube_20, C_GREY);
+    lv_label_set_text(l, accept ? "Accept" : "Decline");
+    lv_obj_align_to(l, b, LV_ALIGN_OUT_BOTTOM_MID, 0, 10);
+}
+
+// Входящий звонок: значок, «Incoming call», имя звонящего и две кнопки. Висит, пока звонок идёт
+// (до CALL_SHOW_MS); тап мимо кнопок окно не закрывает, чтобы случайно не потерять кнопки.
+static void call_show(const ble_ntf_t *n)
+{
+    nt_close();
+    strlcpy(s_nt_app, n->app, sizeof(s_nt_app));
+    s_nt_call = n->uid;
+    s_nt = lv_obj_create(s_scr);
+    lv_obj_remove_style_all(s_nt);
+    lv_obj_set_size(s_nt, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_nt, C_BG, 0);
+    lv_obj_set_style_bg_opa(s_nt, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_nt, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_nt, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *c = mk_box(s_nt);
+    lv_obj_set_size(c, 96, 96);
+    lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(c, lv_color_hex(0x34C759), 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 40);
+    lv_obj_t *ic = mk_label(c, &font_sym_56, lv_color_white());
+    lv_label_set_text(ic, SYM_PHONE);
+    lv_obj_center(ic);
+    lv_obj_t *an = mk_label(s_nt, &font_cube_20, C_GREY);
+    lv_label_set_text(an, "Incoming call");
+    lv_obj_align(an, LV_ALIGN_TOP_MID, 0, 150);
+    lv_obj_t *t = mk_label(s_nt, &font_cube_28, C_TEXT);          // с русскими буквами (34 — только латиница)
+    lv_label_set_text(t, n->title[0] ? n->title : "Unknown");
+    lv_obj_set_width(t, 420);
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 186);
+    call_btn(s_nt, false);
+    call_btn(s_nt, true);
+}
 
 // ---------------------------------------------------------------- экран до/после уведомления
 // Уведомление или «Файл получен» будят экран (и ночью, только тусклее). Если до этого экран спал
@@ -1886,11 +1961,21 @@ static void ring_show(bool on)
     lv_obj_set_style_text_letter_space(t, 3, 0);
     lv_label_set_text(t, LV_SYMBOL_BELL "  ALARM");
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 96);
+    char lbl[ALARM_LABEL_MAX];
+    bool has = alarm_ring_label(lbl, sizeof(lbl));           // подпись с сайта («Вахта», «Таблетки»…)
     l_ring_time = mk_label(s_ring, &font_clk_light, C_TEXT);
-    lv_obj_align(l_ring_time, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_align(l_ring_time, LV_ALIGN_CENTER, 0, has ? -16 : 0);
+    if (has) {
+        lv_obj_t *l = mk_label(s_ring, &font_cube_28, C_TEXT);
+        lv_label_set_text(l, lbl);
+        lv_obj_set_width(l, 420);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_align(l, LV_ALIGN_CENTER, 0, 78);
+    }
     lv_obj_t *h = mk_label(s_ring, &font_cube_20, C_GREY);
     lv_label_set_text(h, "Tap to stop\nKEY: snooze 5 min");
-    lv_obj_align(h, LV_ALIGN_BOTTOM_MID, 0, -70);
+    lv_obj_align(h, LV_ALIGN_BOTTOM_MID, 0, has ? -60 : -70);
 }
 
 static void tap_cb(lv_event_t *e)
@@ -2013,6 +2098,45 @@ static void batt_update(const app_state_t *st)
     lv_obj_set_style_text_color(l_bolt, C_MUTED, 0);
 }
 
+// ---------------------------------------------------------------- заставка при включении
+// Белый кубик с QR (как логотип на сайте) на чёрном и версия под ним — ~1 с, пока запускаются BT и Wi-Fi.
+// Картинка 200×200 в оттенках серого (L8) лежит во флеше, в память не копируется.
+extern const uint8_t s_splash_l8[] asm("_binary_splash_l8_start");
+static lv_obj_t *s_splash;
+
+static void splash_end(lv_timer_t *t)
+{
+    if (s_splash) { lv_obj_delete(s_splash); s_splash = NULL; }
+}
+
+static void splash_show(void)
+{
+    static lv_image_dsc_t dsc;
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_L8;
+    dsc.header.w = 200;
+    dsc.header.h = 200;
+    dsc.header.stride = 200;
+    dsc.data_size = 200 * 200;
+    dsc.data = s_splash_l8;
+    s_splash = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_splash);
+    lv_obj_set_size(s_splash, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s_splash, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_splash, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s_splash, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *img = lv_image_create(s_splash);
+    lv_image_set_src(img, &dsc);
+    lv_obj_align(img, LV_ALIGN_CENTER, 0, -20);
+    lv_obj_t *v = lv_label_create(s_splash);
+    lv_obj_set_style_text_font(v, &font_cube_20, 0);
+    lv_obj_set_style_text_color(v, lv_color_hex(0x8E8E93), 0);
+    lv_label_set_text(v, esp_app_get_description()->version);
+    lv_obj_align_to(v, img, LV_ALIGN_OUT_BOTTOM_MID, 0, 16);
+    lv_timer_t *t = lv_timer_create(splash_end, 1000, NULL);
+    lv_timer_set_repeat_count(t, 1);
+}
+
 void ui_init(void)
 {
     settings_load();
@@ -2047,6 +2171,8 @@ void ui_init(void)
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от будильника
     wsig_build(s_srow);                                        // уровень Wi-Fi вместо значка, когда подключены
     bt_build(s_srow);                                          // Bluetooth — справа от Wi-Fi
+    l_pbat = mk_label(s_srow, &font_cube_20, C_MUTED);        // заряд iPhone, пока он подключён
+    lv_obj_add_flag(l_pbat, LV_OBJ_FLAG_HIDDEN);
     l_usbi = mk_label(s_srow, &font_cube_20, C_MUTED);        // USB — компьютер открыл кубик (режим «Телефон»)
     lv_label_set_text(l_usbi, LV_SYMBOL_USB);
     lv_obj_add_flag(l_usbi, LV_OBJ_FLAG_HIDDEN);
@@ -2120,6 +2246,7 @@ void ui_init(void)
     lv_bar_set_range(s_ota_bar, 0, 100);
 
     lv_timer_create(blink_timer_cb, 100, NULL);
+    if (!health_planned_start()) splash_show();    // после ночного / «мало памяти» перезапуска — без заставки
     set_brightness(bright_normal());
     ui_update();
 }
@@ -2204,6 +2331,7 @@ static void theme_apply(bool light)
     lv_obj_set_style_text_color(l_wifi, C_MUTED, 0);
     lv_obj_set_style_text_color(l_batt, C_MUTED, 0);
     lv_obj_set_style_text_color(l_bell, C_MUTED, 0);
+    lv_obj_set_style_text_color(l_pbat, C_MUTED, 0);
     lv_obj_set_style_bg_color(s_ota_layer, C_BG, 0);
     lv_obj_set_style_text_color(l_ota, C_TEXT, 0);
     lv_obj_set_style_bg_color(s_ota_bar, C_LINE, LV_PART_MAIN);
@@ -2248,6 +2376,15 @@ void ui_update(void)
         ble_music_get(&bm);
         // пока Wi-Fi не подключён, на его месте текст — значок Bluetooth не показываем
         bt_set(st.mode != NET_CONNECTED ? 0 : ble_enabled() ? (bm.connected ? 1 : 2) : ble_auto_off() ? 2 : 0);
+        int pb = s_bt_st == 1 ? ble_phone_battery() : -1;
+        if (pb != s_pbat_shown) {
+            s_pbat_shown = pb;
+            if (pb < 0) lv_obj_add_flag(l_pbat, LV_OBJ_FLAG_HIDDEN);
+            else {
+                lv_label_set_text_fmt(l_pbat, "%d%%", pb);
+                lv_obj_remove_flag(l_pbat, LV_OBJ_FLAG_HIDDEN);
+            }
+        }
     }
     {
         bool empty = !lv_label_get_text(l_wifi)[0];       // пустая подпись Wi-Fi не занимает место в строке
@@ -2388,15 +2525,20 @@ void ui_update(void)
         if (ble_ntf_pop(&n) && !ringing && !st.ota_running) {
             ble_cfg_t cfg;
             ble_cfg_get(&cfg);
-            missed_add(n.app);
             overlay_wake();
-            nt_show(&n, cfg.nmode);
+            if (n.call && ble_call_active(n.uid)) {
+                call_show(&n);                            // пропущенный звонок iPhone пришлёт отдельным уведомлением
+            } else {
+                missed_add(n.app);
+                nt_show(&n, cfg.nmode);
+            }
             s_nt_ms = now;
             if (cfg.nsnd && !is_night(&tm, time_ok) && !audio_busy() && !audio_muted())
                 audio_play_file(cfg.nsf, AUDIO_BELL, false);
         }
         if (s_nt) lv_obj_move_foreground(s_nt);
-        if (s_nt && now - s_nt_ms > NTF_SHOW_MS) { nt_close(); overlay_done(); }
+        if (s_nt && (s_nt_call ? now - s_nt_ms > CALL_SHOW_MS || !ble_call_active(s_nt_call)
+                               : now - s_nt_ms > NTF_SHOW_MS)) { nt_close(); overlay_done(); }
     }
     if (s_pl) {
         ble_cfg_t cfg;

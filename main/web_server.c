@@ -328,6 +328,8 @@ static esp_err_t h_status(httpd_req_t *req)
     alarm_get(al, &master);
     static char afiles[ALARM_COUNT][AUDIO_NAME_MAX];
     alarm_get_files(afiles);
+    static char alabels[ALARM_COUNT][ALARM_LABEL_MAX];
+    alarm_get_labels(alabels);
     cJSON *ao = cJSON_AddObjectToObject(r, "alarm");
     cJSON_AddBoolToObject(ao, "on", master);
     cJSON_AddBoolToObject(ao, "ringing", alarm_ringing());
@@ -340,6 +342,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddNumberToObject(it, "m", al[i].m);
         cJSON_AddNumberToObject(it, "days", al[i].days);
         cJSON_AddStringToObject(it, "file", afiles[i]);
+        cJSON_AddStringToObject(it, "label", alabels[i]);
         cJSON_AddItemToArray(aa, it);
     }
     {
@@ -351,6 +354,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddBoolToObject(bo, "en", ble_enabled());
         cJSON_AddBoolToObject(bo, "aoff", ble_auto_off());
         cJSON_AddBoolToObject(bo, "conn", m.connected);
+        cJSON_AddNumberToObject(bo, "pbat", ble_phone_battery());
         cJSON_AddBoolToObject(bo, "ams", m.ams);
         cJSON_AddStringToObject(bo, "name", ble_name());
         cJSON_AddStringToObject(bo, "title", m.title);
@@ -973,6 +977,10 @@ static esp_err_t h_alarm(httpd_req_t *req)
     for (int i = 0; i < ALARM_COUNT; i++) {             // f0..f2 — звук из прошивки (Timer, Argon), пусто — Classic
         char key[4] = { 'f', (char)('0' + i), 0 }, f[160];
         if (get_param(req, key, f, sizeof(f)) && !alarm_set_file(i, f)) return send_err(req, "400 Bad Request", "bad sound name");
+    }
+    for (int i = 0; i < ALARM_COUNT; i++) {             // l0..l2 — подпись будильника
+        char key[4] = { 'l', (char)('0' + i), 0 }, l[200];
+        if (get_param(req, key, l, sizeof(l)) && !alarm_set_label(i, l)) return send_err(req, "400 Bad Request", "label too long");
     }
     return send_ok(req);
 }

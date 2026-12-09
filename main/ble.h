@@ -12,6 +12,8 @@ typedef struct {
     char title[64];              // от кого
     char msg[160];               // текст
     uint32_t ms;                 // когда пришло (app_millis)
+    uint32_t uid;                // номер уведомления на iPhone
+    bool call;                   // входящий звонок, который можно принять или сбросить с кубика
 } ble_ntf_t;
 
 typedef struct {
@@ -43,6 +45,13 @@ bool ble_music_cmd(int cmd);     // 0 play, 1 pause, 2 play/pause, 3 next, 4 pre
 // Громкость iPhone: точно выставить нельзя, только шагами (16 шагов). +n — громче на n шагов, −n — тише.
 // Шаги отправляются по одному, каждый после ответа iPhone на предыдущий.
 void ble_music_vol_steps(int n);
+
+// Входящий звонок: ответить (true) или сбросить (false). Разговор — на iPhone (у кубика только BLE).
+bool ble_call_action(uint32_t uid, bool accept);
+bool ble_call_active(uint32_t uid);             // звонок ещё идёт (iPhone не убрал уведомление о нём)
+
+// Заряд iPhone (Battery Service), 0..100; -1 — неизвестно / не подключён
+int  ble_phone_battery(void);
 
 // Новое уведомление для показа на экране: true и копия, если есть непоказанное
 bool ble_ntf_pop(ble_ntf_t *out);

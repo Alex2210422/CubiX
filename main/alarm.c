@@ -16,6 +16,8 @@ static alarm_t s_al[ALARM_COUNT] = {
 };
 static char s_files[ALARM_COUNT][AUDIO_NAME_MAX];   // звук будильника из прошивки (пусто — Classic)
 static char s_snooze_file[AUDIO_NAME_MAX];
+static char s_labels[ALARM_COUNT][ALARM_LABEL_MAX];   // подписи (пусто — без подписи)
+static int s_snooze_idx = -1;                         // какой будильник отложен (для подписи)
 static bool s_master = true;
 static SemaphoreHandle_t s_mx;
 static int s_last_min = -1;            // минута, в которую уже проверяли (чтобы не звонить дважды)
@@ -30,6 +32,7 @@ static void save(void)
     if (nvs_open("alarm", NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_blob(h, "list", s_al, sizeof(s_al));
     nvs_set_blob(h, "files", s_files, sizeof(s_files));
+    nvs_set_blob(h, "labels", s_labels, sizeof(s_labels));
     nvs_set_u8(h, "master", s_master ? 1 : 0);
     nvs_commit(h);
     nvs_close(h);
@@ -52,9 +55,50 @@ void alarm_init(void)
         s_files[i][AUDIO_NAME_MAX - 1] = 0;
         if (!audio_name_ok(s_files[i])) s_files[i][0] = 0;
     }
+    len = sizeof(s_labels);
+    if (nvs_get_blob(h, "labels", s_labels, &len) != ESP_OK || len != sizeof(s_labels)) memset(s_labels, 0, sizeof(s_labels));
+    for (int i = 0; i < ALARM_COUNT; i++) s_labels[i][ALARM_LABEL_MAX - 1] = 0;
     uint8_t u8;
     if (nvs_get_u8(h, "master", &u8) == ESP_OK) s_master = u8 != 0;
     nvs_close(h);
+}
+
+void alarm_get_labels(char out[ALARM_COUNT][ALARM_LABEL_MAX])
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    memcpy(out, s_labels, sizeof(s_labels));
+    xSemaphoreGive(s_mx);
+}
+
+bool alarm_set_label(int i, const char *label)
+{
+    if (i < 0 || i >= ALARM_COUNT || !label || strlen(label) >= ALARM_LABEL_MAX) return false;
+    char t[ALARM_LABEL_MAX];
+    int n = 0;
+    for (const char *p = label; *p; p++)
+        if ((unsigned char)*p >= 0x20 && *p != 0x7F) t[n++] = *p;     // без переводов строк и управляющих
+    t[n] = 0;
+    while (n > 0 && t[n - 1] == ' ') t[--n] = 0;
+    const char *b = t;
+    while (*b == ' ') b++;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    if (strcmp(s_labels[i], b) != 0) {
+        snprintf(s_labels[i], ALARM_LABEL_MAX, "%s", b);
+        save();
+    }
+    xSemaphoreGive(s_mx);
+    return true;
+}
+
+bool alarm_ring_label(char *buf, int len)
+{
+    buf[0] = 0;
+    int i = s_ring_idx;
+    if (!s_ringing || i < 0 || i >= ALARM_COUNT) return false;
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    snprintf(buf, len, "%s", s_labels[i]);
+    xSemaphoreGive(s_mx);
+    return buf[0] != 0;
 }
 
 void alarm_get(alarm_t out[ALARM_COUNT], bool *master)
@@ -152,7 +196,7 @@ void alarm_poll(const struct tm *tm, bool time_ok)
     if (s_ringing) return;
     if (s_snooze_min >= 0 && min == s_snooze_min) {
         s_snooze_min = -1;
-        if (s_master) { ring(s_snooze_file, -1); return; }
+        if (s_master) { ring(s_snooze_file, s_snooze_idx); return; }
     }
     int wd = (tm->tm_wday + 6) % 7;
     xSemaphoreTake(s_mx, portMAX_DELAY);
@@ -184,6 +228,7 @@ void alarm_snooze(void)
     if (clock_local(&tm)) {
         s_snooze_min = (tm.tm_hour * 60 + tm.tm_min + ALARM_SNOOZE_MIN) % 1440;
         if (s_ring_idx >= 0) memcpy(s_snooze_file, s_files[s_ring_idx], AUDIO_NAME_MAX);
+        s_snooze_idx = s_ring_idx;
     }
     s_ringing = false;
     audio_stop();
