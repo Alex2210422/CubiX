@@ -21,7 +21,6 @@
 #include "audio.h"
 #include "usb_mtp.h"
 #include "health.h"
-#include "esp_app_desc.h"
 #include <sys/time.h>
 #include <time.h>
 
@@ -274,6 +273,10 @@ static bool s_gesture = false;           // был свайп — следующ
 static int s_brightness = -1;
 static int s_shift_min = -1;
 static int s_cal_month = -1, s_cal_year = 0;
+// Перекрестие в календаре: касание числа подсвечивает его, его неделю (строку) и день недели (столбец)
+static lv_obj_t *s_cal_hb, *s_cal_vb, *s_cal_sel;   // полоса строки, полоса столбца, кружок числа
+static lv_obj_t *s_cal_hd[7], *s_cal_wk[6];         // подписи дней недели и номера недель
+static int s_cal_col0, s_cal_days, s_cal_rows, s_cal_today, s_cal_pick;
 
 static const char *WDAY_FULL[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
 static const char *WDAY[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
@@ -702,7 +705,7 @@ static void cal_arrow_cb(lv_event_t *e)      // стрелки ‹ › у наз
 }
 
 // Месяц листается только стрелками. Стрелка та же, а нажимать можно весь верхний угол (150×130,
-// невидимо); касание в любом другом месте календаря — назад к часам.
+// невидимо). Касание числа — перекрестие (см. cal_tap_cb), назад к часам — свайпом.
 #define CAL_ZW 150
 #define CAL_ZH 130
 static void cal_arrow(bool right, const char *sym, int d)
@@ -720,6 +723,75 @@ static void cal_arrow(bool right, const char *sym, int d)
     lv_obj_align(l, LV_ALIGN_CENTER, right ? CAL_ZW / 2 - 50 : 50 - CAL_ZW / 2, 52 - CAL_ZH / 2);
 }
 
+// Сетка: слева колонка номеров недель, 7 столбцов по 56, строки по 52 от y 132, подписи дней на y 92
+#define CAL_WW 36
+#define CAL_CW 56
+#define CAL_CH 52
+#define CAL_XW ((480 - CAL_WW - 7 * CAL_CW) / 2)
+#define CAL_X0 (CAL_XW + CAL_WW)
+#define CAL_Y0 132
+#define CAL_HY 92
+
+static lv_obj_t *cal_band(void)
+{
+    lv_obj_t *b = mk_box(s_cal);
+    lv_obj_set_style_radius(b, 14, 0);
+    lv_obj_set_style_bg_color(b, C_IOS_RED, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_20, 0);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    return b;
+}
+
+// Показать перекрестие для числа d (0 — убрать)
+static void cal_pick(int d)
+{
+    if (s_cal_pick) {                                   // вернуть прежние цвета подписям
+        int i = s_cal_col0 + s_cal_pick - 1, c = i % 7, r = i / 7;
+        lv_obj_set_style_text_color(s_cal_hd[c], c >= 5 ? C_DIM2 : C_GREY, 0);
+        if (r < 6 && s_cal_wk[r]) lv_obj_set_style_text_color(s_cal_wk[r], C_DIM2, 0);
+    }
+    s_cal_pick = d;
+    if (!d) {
+        lv_obj_add_flag(s_cal_hb, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_cal_vb, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_cal_sel, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    int i = s_cal_col0 + d - 1, c = i % 7, r = i / 7;
+    int x = CAL_X0 + c * CAL_CW, y = CAL_Y0 + r * CAL_CH;
+    lv_obj_set_pos(s_cal_hb, CAL_XW - 4, y + 2);        // вся неделя, вместе с её номером
+    lv_obj_set_size(s_cal_hb, CAL_WW + 7 * CAL_CW + 8, CAL_CH - 4);
+    lv_obj_set_pos(s_cal_vb, x + 2, CAL_HY - 8);        // день недели — от подписи до последней строки
+    lv_obj_set_size(s_cal_vb, CAL_CW - 4, CAL_Y0 + s_cal_rows * CAL_CH - (CAL_HY - 8));
+    lv_obj_remove_flag(s_cal_hb, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(s_cal_vb, LV_OBJ_FLAG_HIDDEN);
+    if (d == s_cal_today) lv_obj_add_flag(s_cal_sel, LV_OBJ_FLAG_HIDDEN);   // у сегодня уже свой кружок
+    else {
+        lv_obj_set_pos(s_cal_sel, x + (CAL_CW - 46) / 2, y + (CAL_CH - 46) / 2);
+        lv_obj_remove_flag(s_cal_sel, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_set_style_text_color(s_cal_hd[c], C_IOS_RED, 0);
+    if (r < 6 && s_cal_wk[r]) lv_obj_set_style_text_color(s_cal_wk[r], C_IOS_RED, 0);
+}
+
+// Касание в календаре: число — перекрестие (то же число ещё раз — убрать), мимо чисел — убрать.
+// Календарь касанием не закрывается: только свайпом или сам, если его не трогать.
+static void cal_tap_cb(lv_event_t *e)
+{
+    if (s_gesture) { s_gesture = false; return; }       // это был свайп
+    if (alarm_ringing()) { alarm_dismiss(); return; }
+    if (!ui_is_awake()) { ui_wake(); return; }
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    int d = 0;
+    if (p.x >= CAL_X0 && p.x < CAL_X0 + 7 * CAL_CW && p.y >= CAL_Y0 && p.y < CAL_Y0 + s_cal_rows * CAL_CH) {
+        int i = (p.y - CAL_Y0) / CAL_CH * 7 + (p.x - CAL_X0) / CAL_CW;
+        d = i - s_cal_col0 + 1;
+        if (d < 1 || d > s_cal_days) d = 0;
+    }
+    cal_pick(d == s_cal_pick ? 0 : d);
+}
+
 static void cal_open(int year, int month)
 {
     cal_close(false);
@@ -734,7 +806,8 @@ static void cal_open(int year, int month)
     lv_obj_set_style_bg_opa(s_cal, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_cal, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_cal, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(s_cal, tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
+    lv_obj_add_event_cb(s_cal, press_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(s_cal, cal_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
 
     char buf[40];
     lv_obj_t *t = mk_label(s_cal, &font_cube_28, C_IOS_RED);
@@ -747,16 +820,32 @@ static void cal_open(int year, int month)
 
     static const char *HDR[] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
     // слева узкая колонка с номерами недель
-    const int ww = 36, cw = 56, ch = 52, xw = (480 - ww - 7 * cw) / 2, x0 = xw + ww, y0 = 132;
+    const int ww = CAL_WW, cw = CAL_CW, ch = CAL_CH, xw = CAL_XW, x0 = CAL_X0, y0 = CAL_Y0;
+    int col = (dow_sun0(year, month, 1) + 6) % 7;       // день недели 1-го числа, понедельник = 0
+    int n = days_in_month(year, month);
+    bool this_month = now.tm_year + 1900 == year && now.tm_mon == month;
+    s_cal_col0 = col;
+    s_cal_days = n;
+    s_cal_rows = (col + n + 6) / 7;
+    s_cal_today = this_month ? now.tm_mday : 0;
+    s_cal_pick = 0;
+    memset(s_cal_wk, 0, sizeof(s_cal_wk));
+    // перекрестие — под числами: создаём раньше них, пока скрыто
+    s_cal_hb = cal_band();
+    s_cal_vb = cal_band();
+    s_cal_sel = mk_box(s_cal);
+    lv_obj_set_size(s_cal_sel, 46, 46);
+    lv_obj_set_style_radius(s_cal_sel, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_cal_sel, C_IOS_RED, 0);
+    lv_obj_set_style_bg_opa(s_cal_sel, LV_OPA_50, 0);
+    lv_obj_add_flag(s_cal_sel, LV_OBJ_FLAG_HIDDEN);
     for (int c = 0; c < 7; c++) {
         lv_obj_t *l = mk_label(s_cal, &font_cube_20, c >= 5 ? C_DIM2 : C_GREY);
         lv_label_set_text(l, HDR[c]);
         lv_obj_set_width(l, cw);
-        lv_obj_set_pos(l, x0 + c * cw, 92);
+        lv_obj_set_pos(l, x0 + c * cw, CAL_HY);
+        s_cal_hd[c] = l;
     }
-    int col = (dow_sun0(year, month, 1) + 6) % 7;       // день недели 1-го числа, понедельник = 0
-    int n = days_in_month(year, month);
-    bool this_month = now.tm_year + 1900 == year && now.tm_mon == month;
     for (int d = 1, row = 0; d <= n; d++) {
         int x = x0 + col * cw, y = y0 + row * ch;
         bool today = this_month && d == now.tm_mday;
@@ -766,6 +855,7 @@ static void cal_open(int year, int month)
             lv_label_set_text(wl, buf);
             lv_obj_set_width(wl, ww);
             lv_obj_set_pos(wl, xw, y + (ch - 22) / 2);
+            if (row < 6) s_cal_wk[row] = wl;
         }
         if (today) {
             lv_obj_t *dot = mk_box(s_cal);
@@ -943,8 +1033,6 @@ static void wsig_build(lv_obj_t *p)
 // Bluetooth справа от Wi-Fi: iPhone подключён — обычный значок (цвет как у Wi-Fi); Bluetooth включён, а
 // iPhone нет (или кубик сам выключил Bluetooth после сбоев) — перечёркнутый; выключил сам — значка нет.
 static lv_obj_t *s_bt, *l_bt_sym, *s_bt_cut, *s_bt_slash;
-static lv_obj_t *l_pbat;                           // заряд iPhone — сразу за значком Bluetooth
-static int s_pbat_shown = -2;
 static int s_bt_st = -1;
 static const lv_point_precise_t s_bt_pts[2] = { { 3, 3 }, { 21, 23 } };
 
@@ -1984,7 +2072,7 @@ static void tap_cb(lv_event_t *e)
     if (alarm_ringing()) { alarm_dismiss(); return; }
     if (!ui_is_awake()) { ui_wake(); return; }        // первое касание погасшего экрана только будит его
     if (s_shade) { shade_close(true); return; }
-    if (s_cal) { cal_close(true); return; }
+    if (s_cal) return;                                // календарь касанием не закрывается (только свайпом)
     if (s_qr_open) ui_toggle_qr();                    // QR открывается кнопкой KEY, касание закрывает
 }
 
@@ -2099,14 +2187,33 @@ static void batt_update(const app_state_t *st)
 }
 
 // ---------------------------------------------------------------- заставка при включении
-// Белый кубик с QR (как логотип на сайте) на чёрном и версия под ним — ~1 с, пока запускаются BT и Wi-Fi.
-// Картинка 200×200 в оттенках серого (L8) лежит во флеше, в память не копируется.
+// Белый кубик с QR (как логотип на сайте) на чёрном: плавно «загорается» яркостью самого экрана
+// (без перерисовки — не дёргается), держится до 2 с, пока запускаются BT и Wi-Fi. Картинка 300×300
+// в оттенках серого (L8) лежит во флеше, в память не копируется.
+#define SPLASH_PX 300
+#define SPLASH_MS 2000
+#define SPLASH_FADE_MS 700
 extern const uint8_t s_splash_l8[] asm("_binary_splash_l8_start");
 static lv_obj_t *s_splash;
+static uint32_t s_splash_t0;
 
-static void splash_end(lv_timer_t *t)
+static void splash_tick(lv_timer_t *t)
 {
-    if (s_splash) { lv_obj_delete(s_splash); s_splash = NULL; }
+    uint32_t e = app_millis() - s_splash_t0;
+    int target = bright_normal();
+    if (e >= SPLASH_MS) {
+        lv_timer_delete(t);
+        lv_obj_delete(s_splash);
+        s_splash = NULL;
+        set_brightness(target);                         // дальше яркостью снова управляет ui_update
+        return;
+    }
+    if (e < SPLASH_FADE_MS) {
+        float k = (float)e / SPLASH_FADE_MS;
+        set_brightness((int)(target * k * k + 0.5f));   // медленно в начале — глаз видит плавнее
+    } else {
+        set_brightness(target);
+    }
 }
 
 static void splash_show(void)
@@ -2114,10 +2221,10 @@ static void splash_show(void)
     static lv_image_dsc_t dsc;
     dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
     dsc.header.cf = LV_COLOR_FORMAT_L8;
-    dsc.header.w = 200;
-    dsc.header.h = 200;
-    dsc.header.stride = 200;
-    dsc.data_size = 200 * 200;
+    dsc.header.w = SPLASH_PX;
+    dsc.header.h = SPLASH_PX;
+    dsc.header.stride = SPLASH_PX;
+    dsc.data_size = SPLASH_PX * SPLASH_PX;
     dsc.data = s_splash_l8;
     s_splash = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_splash);
@@ -2127,14 +2234,11 @@ static void splash_show(void)
     lv_obj_add_flag(s_splash, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *img = lv_image_create(s_splash);
     lv_image_set_src(img, &dsc);
-    lv_obj_align(img, LV_ALIGN_CENTER, 0, -20);
-    lv_obj_t *v = lv_label_create(s_splash);
-    lv_obj_set_style_text_font(v, &font_cube_20, 0);
-    lv_obj_set_style_text_color(v, lv_color_hex(0x8E8E93), 0);
-    lv_label_set_text(v, esp_app_get_description()->version);
-    lv_obj_align_to(v, img, LV_ALIGN_OUT_BOTTOM_MID, 0, 16);
-    lv_timer_t *t = lv_timer_create(splash_end, 1000, NULL);
-    lv_timer_set_repeat_count(t, 1);
+    lv_obj_center(img);
+    s_splash_t0 = app_millis();
+    s_brightness = 0;
+    display_brightness_set(0);                          // экран включён на 100% ещё при запуске — гасим
+    lv_timer_create(splash_tick, 30, NULL);
 }
 
 void ui_init(void)
@@ -2171,8 +2275,6 @@ void ui_init(void)
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от будильника
     wsig_build(s_srow);                                        // уровень Wi-Fi вместо значка, когда подключены
     bt_build(s_srow);                                          // Bluetooth — справа от Wi-Fi
-    l_pbat = mk_label(s_srow, &font_cube_20, C_MUTED);        // заряд iPhone, пока он подключён
-    lv_obj_add_flag(l_pbat, LV_OBJ_FLAG_HIDDEN);
     l_usbi = mk_label(s_srow, &font_cube_20, C_MUTED);        // USB — компьютер открыл кубик (режим «Телефон»)
     lv_label_set_text(l_usbi, LV_SYMBOL_USB);
     lv_obj_add_flag(l_usbi, LV_OBJ_FLAG_HIDDEN);
@@ -2247,7 +2349,7 @@ void ui_init(void)
 
     lv_timer_create(blink_timer_cb, 100, NULL);
     if (!health_planned_start()) splash_show();    // после ночного / «мало памяти» перезапуска — без заставки
-    set_brightness(bright_normal());
+    else set_brightness(bright_normal());
     ui_update();
 }
 
@@ -2331,7 +2433,6 @@ static void theme_apply(bool light)
     lv_obj_set_style_text_color(l_wifi, C_MUTED, 0);
     lv_obj_set_style_text_color(l_batt, C_MUTED, 0);
     lv_obj_set_style_text_color(l_bell, C_MUTED, 0);
-    lv_obj_set_style_text_color(l_pbat, C_MUTED, 0);
     lv_obj_set_style_bg_color(s_ota_layer, C_BG, 0);
     lv_obj_set_style_text_color(l_ota, C_TEXT, 0);
     lv_obj_set_style_bg_color(s_ota_bar, C_LINE, LV_PART_MAIN);
@@ -2376,15 +2477,6 @@ void ui_update(void)
         ble_music_get(&bm);
         // пока Wi-Fi не подключён, на его месте текст — значок Bluetooth не показываем
         bt_set(st.mode != NET_CONNECTED ? 0 : ble_enabled() ? (bm.connected ? 1 : 2) : ble_auto_off() ? 2 : 0);
-        int pb = s_bt_st == 1 ? ble_phone_battery() : -1;
-        if (pb != s_pbat_shown) {
-            s_pbat_shown = pb;
-            if (pb < 0) lv_obj_add_flag(l_pbat, LV_OBJ_FLAG_HIDDEN);
-            else {
-                lv_label_set_text_fmt(l_pbat, "%d%%", pb);
-                lv_obj_remove_flag(l_pbat, LV_OBJ_FLAG_HIDDEN);
-            }
-        }
     }
     {
         bool empty = !lv_label_get_text(l_wifi)[0];       // пустая подпись Wi-Fi не занимает место в строке
@@ -2630,7 +2722,9 @@ void ui_update(void)
     s_sleep = lvl;
     bool saver = !ringing && !s_screen_off && lvl == 2 && s_saver && !sched;
     saver_show(saver, &tm, time_ok);
-    if (ringing) {
+    if (s_splash) {
+        // заставка сама ведёт яркость (плавное появление)
+    } else if (ringing) {
         set_brightness(100);
     } else if (s_screen_off) {
         set_brightness(0);
