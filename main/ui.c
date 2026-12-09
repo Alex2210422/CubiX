@@ -2773,6 +2773,15 @@ void ui_wake(void)
     set_brightness(bright_normal());
 }
 
+bool ui_cal_step(int d)
+{
+    if (!s_cal) return false;
+    if (!ui_is_awake()) { ui_wake(); return true; }   // погасший экран кнопка только будит
+    cal_step(d);
+    lv_display_trigger_activity(NULL);
+    return true;
+}
+
 bool ui_is_awake(void)
 {
     return !s_screen_off && s_sleep == 0;

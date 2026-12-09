@@ -73,6 +73,12 @@ static void on_button(btn_id_t id, btn_event_t ev)
         return;
     }
     if (ev == BTN_REPEAT) return;
+    // Календарь: KEY — следующий месяц, BOOT — предыдущий (как треки в плеере)
+    if ((id == BTN_KEY || id == BTN_BOOT) && (ev == BTN_SHORT || ev == BTN_RELEASE)) {
+        bool done = false;
+        if (LOCK()) { done = ui_cal_step(id == BTN_KEY ? +1 : -1); UNLOCK(); }
+        if (done) return;
+    }
     if (ev == BTN_RELEASE) ev = BTN_SHORT;
     LOCK();
     switch (id) {
