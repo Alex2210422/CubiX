@@ -3,9 +3,12 @@
 // Защита AMOLED от выгорания: картинка понемногу сдвигается, без касаний экран приглушается
 // и может гаснуть, ночью (22:00–07:00) яркость ниже.
 #include "ui.h"
+#include "sensors.h"
 #include "display.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <math.h>
 #include "lvgl.h"
 #include "freertos/FreeRTOS.h"
 #include "bsp/esp-bsp.h"
@@ -108,6 +111,8 @@ static volatile int s_br_day = 70;       // % яркости днём
 static volatile int s_dimp = 50;         // в простое: % от обычной яркости (25/50/75)
 static volatile bool s_frcv = true;      // показывать «Файл получен»
 static volatile bool s_arot = true;      // поворачивать экран по акселерометру
+static volatile bool s_abr = true;       // авто-яркость по датчику света BH1750
+static float s_abr_cur = -1;             // текущая авто-яркость, % (плавно идёт к цели)
 static bool br_ok(int v) { return v >= 5 && v <= 100; }
 
 static bool dim_ok(int v) { return v == 0 || v == 30 || v == 60 || v == 180 || v == 300 || v == 600; }
@@ -139,6 +144,7 @@ static void settings_load(void)
     if (nvs_get_u8(h, "dimp", &u8) == ESP_OK && (u8 == 25 || u8 == 50 || u8 == 75)) s_dimp = u8;
     if (nvs_get_u8(h, "frcv", &u8) == ESP_OK) s_frcv = u8 != 0;
     if (nvs_get_u8(h, "arot", &u8) == ESP_OK) s_arot = u8 != 0;
+    if (nvs_get_u8(h, "abr", &u8) == ESP_OK) s_abr = u8 != 0;
     nvs_close(h);
 }
 
@@ -153,6 +159,7 @@ static void settings_save(void)
     nvs_set_u8(h, "utc", s_utc ? 1 : 0);
     nvs_set_u8(h, "saver", s_saver ? 1 : 0);
     nvs_set_u8(h, "arot", s_arot ? 1 : 0);
+    nvs_set_u8(h, "abr", s_abr ? 1 : 0);
     nvs_set_u8(h, "ssbr", (uint8_t)s_ssbr);
     nvs_set_u8(h, "acc", (uint8_t)s_acc);
     nvs_set_u8(h, "ctime", s_ctime ? 1 : 0);
@@ -228,6 +235,9 @@ bool ui_saver_get(void) { return s_saver; }
 void ui_saver_set(bool on) { s_saver = on; settings_save(); }
 bool ui_arot_get(void) { return s_arot; }
 void ui_arot_set(bool on) { s_arot = on; settings_save(); }
+bool ui_abr_get(void) { return s_abr; }
+void ui_abr_set(bool on) { s_abr = on; settings_save(); }
+int  ui_bright_now(void) { return s_abr && s_abr_cur >= 0 ? (int)(s_abr_cur + 0.5f) : s_br_day; }
 int ui_saver_br_get(void) { return s_ssbr; }
 bool ui_saver_br_set(int v) { if (v < 0 || v > 2) return false; s_ssbr = v; settings_save(); return true; }
 int ui_accent_get(void) { return s_acc; }
@@ -260,6 +270,7 @@ static lv_obj_t *s_srow, *l_usbi;         // верхняя строка сле�
 static int s_usbi_st = -1;
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
+static lv_obj_t *l_env;                  // температура / влажность / давление внизу
 static lv_obj_t *s_batt, *l_bolt;        // кольцо батареи сверху по центру и молния в разрыве кольца
 static lv_obj_t *l_newf;                 // значок новых файлов на часах
 static lv_obj_t *s_wsig, *s_wsig_arc[3];  // уровень Wi-Fi: 3 дуги и точка
@@ -908,9 +919,24 @@ static bool is_night(const struct tm *tm, bool ok)
     return s_thf < s_tht ? (m >= s_thf && m < s_tht) : (m >= s_thf || m < s_tht);
 }
 
+// Авто-яркость: 10 % в темноте, ~40 % при 10 лк, ~70 % при 100 лк (комната), 100 % от 1000 лк.
+// Идём к цели плавно, не больше 3 % за полсекунды, и не дёргаемся из-за мелких колебаний.
+static void abr_step(void)
+{
+    if (!s_abr || !sensors_lux_ok()) { s_abr_cur = -1; return; }
+    float lux = sensors_lux();
+    float tgt = 10.0f + 30.0f * log10f(lux + 1.0f);
+    if (tgt < 8) tgt = 8;
+    if (tgt > 100) tgt = 100;
+    if (s_abr_cur < 0) { s_abr_cur = tgt; return; }
+    float d = tgt - s_abr_cur;
+    if (fabsf(d) < 2.0f) return;
+    s_abr_cur += d > 3 ? 3 : d < -3 ? -3 : d;
+}
+
 static int bright_normal(void)
 {
-    return s_br_day;
+    return ui_bright_now();
 }
 
 // ---------------------------------------------------------------- приложения iPhone: свой значок и цвет
@@ -1769,6 +1795,7 @@ static void shade_slider_cb(lv_event_t *e)
     lv_obj_t *sl = lv_event_get_target(e);
     int v = lv_slider_get_value(sl);
     s_br_day = v;                          // один ползунок; ночью кубик сам светит в 3 раза тусклее
+    if (s_abr) { s_abr = false; s_abr_cur = -1; }   // двинули ползунок руками — авто-яркость выключается
     set_brightness(bright_normal());
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) settings_save();
 }
@@ -1830,7 +1857,7 @@ static void shade_open(void)
     lv_obj_t *t = mk_label(s_shade, &font_cube_20, C_GREY);
     lv_label_set_text(t, "Brightness");
     lv_obj_align(t, LV_ALIGN_TOP_LEFT, 32, 26);
-    lv_obj_t *sl = shade_slider(70, 5, 100, s_br_day);
+    lv_obj_t *sl = shade_slider(70, 5, 100, ui_bright_now());
     lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(sl, shade_slider_cb, LV_EVENT_RELEASED, NULL);
 
@@ -2295,6 +2322,9 @@ void ui_init(void)
     l_bell = mk_label(s_main, &font_cube_20, C_MUTED);       // ближайший будильник и «без звука» — справа
     lv_obj_align(l_bell, LV_ALIGN_TOP_RIGHT, -40, 40);
     lv_label_set_recolor(l_bell, true);                        // «без звука» — красным (#FF3B30 …#)
+    l_env = mk_label(s_main, &font_cube_20, C_GREY);
+    lv_obj_align(l_env, LV_ALIGN_BOTTOM_MID, 0, -66);
+    lv_obj_add_flag(l_env, LV_OBJ_FLAG_HIDDEN);
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от будильника
     wsig_build(s_srow);                                        // уровень Wi-Fi вместо значка, когда подключены
     bt_build(s_srow);                                          // Bluetooth — справа от Wi-Fi
@@ -2456,6 +2486,7 @@ static void theme_apply(bool light)
     lv_obj_set_style_text_color(l_wifi, C_MUTED, 0);
     lv_obj_set_style_text_color(l_batt, C_MUTED, 0);
     lv_obj_set_style_text_color(l_bell, C_MUTED, 0);
+    if (l_env) lv_obj_set_style_text_color(l_env, C_GREY, 0);
     lv_obj_set_style_bg_color(s_ota_layer, C_BG, 0);
     lv_obj_set_style_text_color(l_ota, C_TEXT, 0);
     lv_obj_set_style_bg_color(s_ota_bar, C_LINE, LV_PART_MAIN);
@@ -2578,6 +2609,23 @@ void ui_update(void)
     bool usb_btn = !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
     // строка «°C / hPa» появится, когда подключим датчик BME280 (пока прячем, чтобы не было прочерков)
     if (s_face_built == 0) face0_env_visible(false, !usb_btn);
+    // Температура, влажность, давление — внизу на любом циферблате (если датчик есть и место свободно)
+    {
+        bool show = sensors_env_ok() && !usb_btn && !hint;
+        if (show) {
+            float t = sensors_temp();
+            int tt = (int)lroundf(t * 10);
+            if (sensors_has_hum())
+                snprintf(buf, sizeof(buf), "%d.%d°C     %d%%     %d hPa", tt / 10, abs(tt % 10), (int)lroundf(sensors_hum()), (int)lroundf(sensors_press()));
+            else
+                snprintf(buf, sizeof(buf), "%d.%d°C     %d hPa", tt / 10, abs(tt % 10), (int)lroundf(sensors_press()));
+            if (t < 0 && tt / 10 == 0) memmove(buf + 1, buf, strlen(buf) + 1), buf[0] = '-';
+            if (strcmp(lv_label_get_text(l_env), buf) != 0) lv_label_set_text(l_env, buf);
+            lv_obj_remove_flag(l_env, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(l_env, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
 
     // Новые файлы: значок с числом слева от батареи (пропадает, когда открыли список файлов на странице)
     // Будильник: значок с ближайшим временем, экран звонка; перед ним — перечёркнутый динамик, если «Sound off»
@@ -2728,7 +2776,8 @@ void ui_update(void)
     if (s_shade) shade_fill_sound();
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются
-    int normal = s_br_day;
+    abr_step();
+    int normal = bright_normal();
     if (s_ovr && idle_ms < now - s_ovr_ms) s_ovr = 0;     // после возврата в сон экран тронули
     int lvl = 0;
     if (s_off_s && idle_ms > (uint32_t)s_off_s * 1000) lvl = 2;

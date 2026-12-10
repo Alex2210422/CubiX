@@ -69,14 +69,17 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .panel { padding: 14px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
 .panel .rt { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); }
 .meter { height: 6px; border-radius: 3px; background: var(--card2); margin-top: 8px; overflow: hidden; }
-.qk { display: flex; align-items: center; gap: 12px; }
+.qk { display: flex; align-items: center; gap: 10px; }
 .qk .i { width: 22px; height: 22px; color: var(--muted); flex: none; }
-.qk input[type=range] { flex: 1; min-width: 0; }
-.qk .pct { font-size: 15px; color: var(--muted); width: 40px; text-align: right; }
+.qk input[type=range] { flex: 1 1 0; width: 0; min-width: 0; }
+.qk .pct { font-size: 15px; color: var(--muted); width: 38px; text-align: right; flex: none; }
 .qk .snd { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--card2); display: grid; place-items: center; margin-left: 4px; padding: 0; cursor: pointer; }
 .qk .snd .i { color: var(--text); width: 22px; height: 22px; }
 .qk .snd.off { background: #ff3b30; border-color: #ff3b30; }
 .qk .snd.off .i { color: #fff; }
+.qk .auto { flex: none; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; }
+.qk .auto.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.qk input[type=range]:disabled { opacity: .45; }
 .meter i { display: block; height: 100%; width: 0; background: var(--accent); }
 .recent .head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
 .recent .head b { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--green); display: inline-flex; align-items: center; gap: 6px; }
@@ -416,6 +419,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <svg class="i"><use href="#i-sun"/></svg>
         <input type="range" id="qkBr" min="5" max="100" step="5" value="70" aria-label="brightness">
         <span class="pct" id="qkV">70%</span>
+        <button class="auto hidden" id="qkAuto" data-t="auto"></button>
         <button class="snd" id="qkSnd" aria-label="sound"><svg class="i"><use href="#i-bell"/></svg></button>
       </div>
       <div class="panel">
@@ -476,6 +480,17 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="kv hidden" id="schBox" style="margin-top:4px;gap:8px;justify-content:flex-start"><input class="field" type="time" id="schF" style="width:120px;height:40px"><span>–</span><input class="field" type="time" id="schT" style="width:120px;height:40px"></div>
         <div class="kv" style="margin-top:12px;align-items:center"><span data-t="frcv"></span><button class="sw" id="frcvSw" aria-label="files"></button></div>
         <div class="note" data-t="screenNote"></div>
+        </div>
+      </div>
+      <div class="panel hidden" id="snPanel">
+        <div class="alHead" id="snHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="sensors" style="margin:0"></h4><div class="alSum" id="snSum"></div></div></div>
+        <div id="snBody" class="hidden" style="margin-top:6px">
+          <div class="kv" id="snTr"><span data-t="sTemp"></span><span id="snT"></span></div>
+          <div class="kv" id="snHr"><span data-t="sHum"></span><span id="snH"></span></div>
+          <div class="kv" id="snPr"><span data-t="sPress"></span><span id="snP"></span></div>
+          <div class="kv" id="snLr"><span data-t="sLight"></span><span id="snL"></span></div>
+          <select class="field" id="toffSel" style="margin-top:8px"></select>
+          <div class="note" data-t="toffNote"></div>
         </div>
       </div>
       <div class="panel">
@@ -636,6 +651,7 @@ var T = {
     fwUp: "Загрузка прошивки… {0}%", fwDone: "Готово! Кубик перезагружается…", fwConfirm: "Установить прошивку «{0}»?",
     usbMtp: "Телефон", usbFlash: "Флешка", usbCharge: "Зарядка",
     urec: "Переподключить к компьютеру", urecNote: "Если компьютер перестал видеть кубик (Windows его усыпила), нажми: кубик переподключится, как будто кабель вынули и вставили. Та же кнопка есть в шторке кубика.", urecDone: "Кубик переподключается…",
+    auto: "Авто", sensors: "Датчики", sTemp: "Температура", sHum: "Влажность", sPress: "Давление", sLight: "Освещённость", toff: "Поправка температуры", toffNote: "Датчик внутри корпуса греется от платы. Сравни с градусником рядом и выбери поправку: например, кубик показывает 26,0, а на самом деле 24,5 — ставь −1,5.", lx: "лк", hpa: "гПа",
     muted: "Звук кубика выключен", unmuted: "Звук кубика включён",
     arec: "Переподключаться самому", arecNote: "Если кубик проспал, когда компьютер будил USB, и пропал из проводника, он сам переподключится. Windows при этом покажет окно подключения. Выключено — нажми «Переподключиться» или переткни кабель.",
     wsync: "Файлы с Wi-Fi сразу на компьютере", wsyncNote: "Если компьютер усыпил USB, кубик после файла с Wi-Fi переподключится, и файл сразу появится в проводнике. Windows при этом издаст звук подключения. Выключено — файл появится, когда откроешь кубик на компьютере.",
@@ -687,6 +703,7 @@ var T = {
     fwUp: "Uploading firmware… {0}%", fwDone: "Done! CubiX is restarting…", fwConfirm: "Install firmware “{0}”?",
     usbMtp: "Phone", usbFlash: "Flash drive", usbCharge: "Charge only",
     urec: "Reconnect to computer", urecNote: "If the computer no longer sees CubiX (Windows put it to sleep), tap this: CubiX reconnects as if the cable was unplugged and plugged back in. The same button is in the CubiX shade.", urecDone: "CubiX is reconnecting…",
+    auto: "Auto", sensors: "Sensors", sTemp: "Temperature", sHum: "Humidity", sPress: "Pressure", sLight: "Light", toff: "Temperature correction", toffNote: "The sensor inside the case is warmed by the board. Compare with a thermometer next to it and pick a correction: e.g. CubiX shows 26.0 but it is really 24.5 — choose −1.5.", lx: "lx", hpa: "hPa",
     muted: "CubiX sound off", unmuted: "CubiX sound on",
     arec: "Reconnect by itself", arecNote: "If CubiX slept through the computer waking USB and dropped out of Explorer, it reconnects by itself. Windows then shows its device window. Off: press Reconnect or replug the cable.",
     wsync: "Wi-Fi files on the computer right away", wsyncNote: "If the computer has put USB to sleep, CubiX reconnects after a file arrives over Wi-Fi, so the file shows up in Explorer at once. Windows plays its device-connected sound. Off: the file shows up when you open CubiX on the computer.",
@@ -808,7 +825,8 @@ var api = {
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
     "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
-    "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1)); },
+    "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1) + "&abr=" + (o.abr === false ? 0 : 1)); },
+  sens: function (toff) { return api.post("/api/sens?toff=" + toff); },
   battery: function (lim) { return api.post("/api/battery?lim=" + lim); },
   alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, 0].join(",")) + "&f" + i + "=" + enc(x.file || "") + "&l" + i + "=" + enc(x.label || ""); }).join("")); },
   sound: function (n, f) { return api.post("/api/sound?n=" + n + (f ? "&f=" + enc(f) : "")); },
@@ -865,9 +883,9 @@ if (demo) (function () {
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true };
+  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -901,6 +919,7 @@ if (demo) (function () {
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
   api.mute = function (on) { dmute = on; return wait(150, { ok: true }); };
+  api.sens = function (v) { dsens.toff = v; return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
   api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
   api.time = function (e, tz) { dtz = tz; dset = true; return wait(150, { ok: true }); };
@@ -1218,6 +1237,7 @@ function fold(head, body, key) {
 fold("cfHead", "cfBody", "face");
 fold("alHead", "alBody", "alarm");
 fold("sdHead", "sdBody", "sounds");
+fold("snHead", "snBody", "sensors");
 fold("blHead", "blBody", "ble");
 fold("scHead", "scBody", "screen");
 $("brDay").oninput = function () { $("brDayV").textContent = this.value + "%"; };
@@ -1275,7 +1295,7 @@ $("setBtn").onclick = function () { show("settings"); };
 // Кнопка ставится ПОСЛЕ подписи (подписи с data-t переписываются при смене языка).
 (function infoButtons() {
   var skip = { setupHint: 1, joinNote: 1 };
-  var whole = { screenNote: 1, sdNote: 1, alarmNote: 1, playerNote: 1, ntNote: 1, usbNote: 1, nightNote: 1, recentNote: 1, logNote: 1 };   // про весь раздел — к заголовку
+  var whole = { toffNote: 1, screenNote: 1, sdNote: 1, alarmNote: 1, playerNote: 1, ntNote: 1, usbNote: 1, nightNote: 1, recentNote: 1, logNote: 1 };   // про весь раздел — к заголовку
   Array.prototype.forEach.call(document.querySelectorAll(".note[data-t]"), function (n) {
     if (n.id || skip[n.getAttribute("data-t")]) return;
     var k = n.getAttribute("data-t"), host = null, el = n.previousElementSibling;
@@ -1344,11 +1364,46 @@ function poll() {
 }
 // Главная: яркость кубика и звук (вкл/выкл полностью)
 function renderQuick() {
-  var br = st && st.screen && st.screen.br || 70, m = !!(st && st.mute), b = $("qkSnd");
+  var sc = st && st.screen || {}, br = sc.br || 70, m = !!(st && st.mute), b = $("qkSnd");
+  var hasBh = !!(st && st.sens && st.sens.bh), auto = hasBh && sc.abr !== false;
+  $("qkAuto").classList.toggle("hidden", !hasBh);
+  $("qkAuto").classList.toggle("on", auto);
+  $("qkBr").disabled = auto;
+  if (auto) br = sc.brNow || br;
   if (document.activeElement !== $("qkBr")) { $("qkBr").value = br; $("qkV").textContent = br + "%"; }
+  renderSens();
   b.classList.toggle("off", m);
   b.querySelector("use").setAttribute("href", m ? "#i-bell-off" : "#i-bell");
 }
+$("qkAuto").onclick = function () { saveScreen({ abr: !(st && st.screen && st.screen.abr !== false) }); renderQuick(); };
+function f1(x) { return (Math.round(x * 10) / 10).toFixed(1).replace(".", lang === "ru" ? "," : "."); }
+function renderSens() {
+  var se = st && st.sens || {}, any = se.bh || se.env;
+  $("snPanel").classList.toggle("hidden", !any);
+  if (!any) return;
+  var parts = [];
+  if (se.env) parts.push(f1(se.t) + " °C");
+  if (se.hum) parts.push(se.h + "%");
+  if (se.env) parts.push(se.p + " " + t("hpa"));
+  if (se.bh) parts.push(se.lux + " " + t("lx"));
+  $("snSum").textContent = parts.join(" · ");
+  $("snTr").classList.toggle("hidden", !se.env); $("snPr").classList.toggle("hidden", !se.env);
+  $("snHr").classList.toggle("hidden", !se.hum); $("snLr").classList.toggle("hidden", !se.bh);
+  $("toffSel").classList.toggle("hidden", !se.env);
+  if (se.env) { $("snT").textContent = f1(se.t) + " °C"; $("snP").textContent = se.p + " " + t("hpa"); }
+  if (se.hum) $("snH").textContent = se.h + "%";
+  if (se.bh) $("snL").textContent = se.lux + " " + t("lx");
+  if (document.activeElement !== $("toffSel")) {
+    var o = [];
+    for (var v = -100; v <= 50; v += 5) o.push('<option value="' + v + '">' + t("toff") + ": " + (v > 0 ? "+" : v < 0 ? "−" : "") + f1(Math.abs(v) / 10) + " °C</option>");
+    $("toffSel").innerHTML = o.join("");
+    $("toffSel").value = String(se.toff || 0);
+  }
+}
+$("toffSel").onchange = function () {
+  var v = +this.value;
+  api.sens(v).then(function () { if (st && st.sens) st.sens.toff = v; toast(t("nightSaved")); setTimeout(poll, 2500); }).catch(function (e) { toast(t("error", e.message)); });
+};
 $("qkBr").oninput = function () { $("qkV").textContent = this.value + "%"; };
 $("qkBr").onchange = function () { var v = +this.value; this.blur(); saveScreen({ br: v }); };
 $("qkSnd").onclick = function () {
@@ -1727,7 +1782,7 @@ $("recentSel").onchange = function () {
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
 };
 function saveScreen(patch) {
-  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true }, st && st.screen, patch);
+  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 }, st && st.screen, patch);
   if (st) st.screen = sc;
   renderCube();
   api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });

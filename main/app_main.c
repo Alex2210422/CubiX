@@ -27,6 +27,7 @@
 #include "alarm.h"
 #include "ble.h"
 #include "imu.h"
+#include "sensors.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -176,6 +177,7 @@ void app_main(void)
     if (pmu_init() != ESP_OK) ESP_LOGE(TAG, "AXP2101 not found");
     clock_init();     // время из микросхемы часов PCF85063 (та же шина I2C)
     bool imu_ok = imu_init();   // акселерометр QMI8658 — поворот экрана
+    sensors_init();             // свет BH1750, температура BME280/BMP280 (если припаяны)
     ram_step("pmu+clock");
 
     buttons_start(on_button);
@@ -195,6 +197,7 @@ void app_main(void)
     uint32_t n = 0;
     while (1) {
         if (n % 10 == 0) pmu_poll();                 // раз в 5 с
+        if (n % 4 == 1) sensors_poll();              // датчики — раз в 2 с
         if (n % 60 == 30) storage_update_usage();    // раз в 30 с
         storage_poll();                              // USB-флешка: кому сейчас отдана память
         {

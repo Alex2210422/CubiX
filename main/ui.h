@@ -44,6 +44,10 @@ bool ui_saver_get(void);
 void ui_saver_set(bool on);
 // Поворот экрана по акселерометру (вкл/выкл)
 bool ui_arot_get(void);
+// Авто-яркость по датчику света (вкл/выкл) и яркость, с которой экран светит сейчас, %
+bool ui_abr_get(void);
+void ui_abr_set(bool on);
+int  ui_bright_now(void);
 void ui_arot_set(bool on);
 // яркость «спящих» часов: 0 Low, 1 Medium, 2 High
 int  ui_saver_br_get(void);

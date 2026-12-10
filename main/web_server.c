@@ -1,6 +1,7 @@
 // Веб-сервер кубика: страница обмена файлами, настройка Wi-Fi, обновление прошивки.
 #include "web_server.h"
 #include <string.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -32,6 +33,7 @@
 #include "usb_mtp.h"
 #include "ui.h"
 #include "imu.h"
+#include "sensors.h"
 #include "nvs.h"
 #include "pmu.h"
 
@@ -324,6 +326,21 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddBoolToObject(sc, "saver", ui_saver_get());
     cJSON_AddBoolToObject(sc, "arot", ui_arot_get());
     cJSON_AddBoolToObject(sc, "imu", imu_present());
+    cJSON_AddBoolToObject(sc, "abr", ui_abr_get());
+    cJSON_AddNumberToObject(sc, "brNow", ui_bright_now());
+    {
+        cJSON *se = cJSON_AddObjectToObject(r, "sens");
+        cJSON_AddBoolToObject(se, "bh", sensors_lux_ok());
+        if (sensors_lux_ok()) cJSON_AddNumberToObject(se, "lux", (int)sensors_lux());
+        cJSON_AddBoolToObject(se, "env", sensors_env_ok());
+        cJSON_AddBoolToObject(se, "hum", sensors_has_hum());
+        if (sensors_env_ok()) {
+            cJSON_AddNumberToObject(se, "t", roundf(sensors_temp() * 10) / 10);
+            cJSON_AddNumberToObject(se, "p", roundf(sensors_press()));
+            if (sensors_has_hum()) cJSON_AddNumberToObject(se, "h", roundf(sensors_hum()));
+        }
+        cJSON_AddNumberToObject(se, "toff", sensors_toff_get());
+    }
     cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
     cJSON_AddNumberToObject(sc, "acc", ui_accent_get());
     cJSON_AddBoolToObject(sc, "ctime", ui_ctime_get());
@@ -891,6 +908,14 @@ static esp_err_t h_usb_wsync(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/sens?toff=<десятые °C> — поправка температуры (датчик в корпусе греется)
+static esp_err_t h_sens(httpd_req_t *req)
+{
+    char v[8];
+    if (!get_param(req, "toff", v, sizeof(v)) || !sensors_toff_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    return send_ok(req);
+}
+
 // POST /api/mute?on=0|1 — звук кубика выключен полностью (как «Sound» в шторке)
 static esp_err_t h_mute(httpd_req_t *req)
 {
@@ -969,6 +994,7 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "utc", v, sizeof(v))) ui_utc_set(atoi(v) != 0);
     if (get_param(req, "saver", v, sizeof(v))) ui_saver_set(atoi(v) != 0);
     if (get_param(req, "arot", v, sizeof(v))) ui_arot_set(atoi(v) != 0);
+    if (get_param(req, "abr", v, sizeof(v))) ui_abr_set(atoi(v) != 0);
     if (get_param(req, "ssbr", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "acc", v, sizeof(v)) && !ui_accent_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "ctime", v, sizeof(v))) ui_ctime_set(atoi(v) != 0);
@@ -1243,6 +1269,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb/wsync",   .method = HTTP_POST, .handler = h_usb_wsync },
         { .uri = "/api/usb/arec",    .method = HTTP_POST, .handler = h_usb_arec },
         { .uri = "/api/mute",        .method = HTTP_POST, .handler = h_mute },
+        { .uri = "/api/sens",        .method = HTTP_POST, .handler = h_sens },
         { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },

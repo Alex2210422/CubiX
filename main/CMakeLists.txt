@@ -20,6 +20,7 @@ idf_component_register(
         "audio.c"
         "ble.c"
         "imu.c"
+        "sensors.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
