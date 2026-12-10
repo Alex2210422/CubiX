@@ -171,6 +171,18 @@ static void rot_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px)
             }
         }
         memcpy(src, s_tmp, n * 2);
+        // Адаптер «уплотняет» строки по шагу (stride) из заголовка буфера LVGL. Полоса стала
+        // узкой и высокой — шаг тоже надо поменять, иначе строки перемешаются (мусор набок, сборка 163).
+        lv_draw_buf_t *db = disp->buf_act;
+        if (db) {
+            lv_image_header_t keep = db->header;
+            db->header.w = h;
+            db->header.h = w;
+            db->header.stride = (uint32_t)h * 2;
+            s_orig_flush(disp, &a, px);
+            db->header = keep;
+            return;
+        }
     }
     s_orig_flush(disp, &a, px);
 }
