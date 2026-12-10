@@ -107,6 +107,7 @@ static volatile int s_thf = 22 * 60, s_tht = 7 * 60;            // тема «А
 static volatile int s_br_day = 70;       // % яркости днём
 static volatile int s_dimp = 50;         // в простое: % от обычной яркости (25/50/75)
 static volatile bool s_frcv = true;      // показывать «Файл получен»
+static volatile bool s_arot = true;      // поворачивать экран по акселерометру
 static bool br_ok(int v) { return v >= 5 && v <= 100; }
 
 static bool dim_ok(int v) { return v == 0 || v == 30 || v == 60 || v == 180 || v == 300 || v == 600; }
@@ -137,6 +138,7 @@ static void settings_load(void)
     if (nvs_get_u8(h, "br", &u8) == ESP_OK && br_ok(u8)) s_br_day = u8;
     if (nvs_get_u8(h, "dimp", &u8) == ESP_OK && (u8 == 25 || u8 == 50 || u8 == 75)) s_dimp = u8;
     if (nvs_get_u8(h, "frcv", &u8) == ESP_OK) s_frcv = u8 != 0;
+    if (nvs_get_u8(h, "arot", &u8) == ESP_OK) s_arot = u8 != 0;
     nvs_close(h);
 }
 
@@ -150,6 +152,7 @@ static void settings_save(void)
     nvs_set_u8(h, "theme", (uint8_t)s_theme);
     nvs_set_u8(h, "utc", s_utc ? 1 : 0);
     nvs_set_u8(h, "saver", s_saver ? 1 : 0);
+    nvs_set_u8(h, "arot", s_arot ? 1 : 0);
     nvs_set_u8(h, "ssbr", (uint8_t)s_ssbr);
     nvs_set_u8(h, "acc", (uint8_t)s_acc);
     nvs_set_u8(h, "ctime", s_ctime ? 1 : 0);
@@ -223,6 +226,8 @@ bool ui_utc_get(void) { return s_utc; }
 void ui_utc_set(bool on) { s_utc = on; settings_save(); }
 bool ui_saver_get(void) { return s_saver; }
 void ui_saver_set(bool on) { s_saver = on; settings_save(); }
+bool ui_arot_get(void) { return s_arot; }
+void ui_arot_set(bool on) { s_arot = on; settings_save(); }
 int ui_saver_br_get(void) { return s_ssbr; }
 bool ui_saver_br_set(int v) { if (v < 0 || v > 2) return false; s_ssbr = v; settings_save(); return true; }
 int ui_accent_get(void) { return s_acc; }
@@ -2155,7 +2160,7 @@ static void batt_build(lv_obj_t *p)
     s_batt = lv_arc_create(p);
     lv_obj_remove_style_all(s_batt);
     lv_obj_set_size(s_batt, BATT_D, BATT_D);
-    lv_obj_align(s_batt, LV_ALIGN_TOP_MID, 0, 38);
+    lv_obj_align(s_batt, LV_ALIGN_TOP_MID, 0, 46);        // ниже риски «12 часов»: молния не закрыта
     lv_obj_remove_flag(s_batt, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(s_batt, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_arc_set_rotation(s_batt, 270);                   // 0° — сверху
@@ -2298,7 +2303,7 @@ void ui_init(void)
     s_usbi_st = -1;
     s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под кольцом
     lv_obj_set_size(s_miss_row, 440, 32);
-    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 96);
+    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 102);
     lv_obj_set_flex_flow(s_miss_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s_miss_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_miss_row, 6, 0);

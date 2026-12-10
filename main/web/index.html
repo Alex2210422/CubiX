@@ -439,6 +439,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="alHead" id="scHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="screen" style="margin:0"></h4><div class="alSum" id="scSum"></div></div></div>
         <div id="scBody" class="hidden" style="margin-top:6px">
         <div class="rng"><span data-t="brDay"></span><span id="brDayV"></span><input type="range" id="brDay" min="5" max="100" step="5"></div>
+        <div class="kv" id="arotRow" style="margin-top:6px;align-items:center"><span data-t="arot"></span><button class="sw" id="arotSw" aria-label="rotate"></button></div>
         <div class="stack">
           <select class="field" id="dimSel"></select>
           <select class="field" id="dimPct"></select>
@@ -622,7 +623,7 @@ var T = {
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     theme: "Тема кубика", th0: "Тёмная", th1: "Светлая", th2: "Авто", thDark: "Тёмная", themeNote: "Авто — днём светлая, в указанные часы тёмная. Светлый экран тратит больше энергии и сильнее греется.", ctime: "Цветное время", scSum: "{0}% · приглушать {1} · гасить {2}", utcShow: "Показывать UTC", nVol: "Громкость уведомлений", saver: "Часы, когда экран погас", ssb0: "Тускло", ssb1: "Средне", ssb2: "Ярко", accent: "Цвет темы", sch: "Гасить по расписанию", schNote: "",
     screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. Погасший экран может показывать маленькие часы, которые раз в минуту перескакивают на новое место. По расписанию экран полностью чёрный, касание будит его на 30 секунд. На кубике: кнопка KEY — QR-код этой страницы, свайп вверх — уведомления, свайп вправо — календарь, свайп вниз — яркость, звук и переподключение к компьютеру, кнопка PWR — погасить или включить экран.",
-    dimTo: "Приглушать до", frcv: "Показывать «Файл получен»", nsound: "Звук уведомления", bell: "Колокольчик", sounds: "Звуки", aVol: "Громкость будильника", sdSum: "{0} · {1}% · будильник {2}%", sdNote: "Этот же звук играет на «Файл получен» и «Текст получен», даже когда Bluetooth выключен. Будильник начинает тише и за полминуты доходит до своей громкости.",
+    dimTo: "Приглушать до", arot: "Поворачивать экран", frcv: "Показывать «Файл получен»", nsound: "Звук уведомления", bell: "Колокольчик", sounds: "Звуки", aVol: "Громкость будильника", sdSum: "{0} · {1}% · будильник {2}%", sdNote: "Этот же звук играет на «Файл получен» и «Текст получен», даже когда Bluetooth выключен. Будильник начинает тише и за полминуты доходит до своей громкости.",
     batLim: "Заряжать до", batLimGood: "бережёт батарею",
     player: "Плеер", playerNote: "На кубике: свайп влево с часов. KEY — следующий трек, BOOT — предыдущий. Держать KEY — громче, держать BOOT — тише. PWR — пауза. Свайп вправо — обратно к часам. Ползунок справа — громкость.", pauto: "Открывать сам, когда играет музыка", pl0: "Кольцо", pl1: "Карточка", pl2: "Часы", ntf: "Уведомления с iPhone", nm0: "Только значок", nm1: "Значок + текст", nsnd: "Звук", ntApps: "Показывать от приложений", ntNone: "Появятся здесь после первого уведомления", ntNote: "Уведомление на весь экран на 5 секунд, касание убирает. Свайп вверх на часах — список последних: касание убирает одно, «Clear» — все.", blOn: "Подключён к iPhone", blWait: "Ждёт iPhone", blOff: "Выключен", blAoff: "Выключен кубиком после сбоев", blHow: "Первое подключение: на iPhone «Настройки → Bluetooth» → выбери «{0}» в списке и разреши уведомления. Дальше кубик подключается сам.", blHowOff: "Включи, чтобы видеть уведомления и управлять музыкой с iPhone. Кубик перезапустится.", blForget: "Забыть iPhone", blForgot: "iPhone забыт. На iPhone тоже удали «CubiX» в настройках Bluetooth", blRestart: "Кубик перезапускается…", playing2: "Играет: {0}",
     alarm: "Будильник", alNone: "Все выключены", alLabel: "Подпись (видна на кубике, когда звонит)", alarmNote: "Звонит с нарастающей громкостью до 2 минут. На кубике: касание экрана — выключить, кнопка KEY — отложить на 5 минут. Если не выбрать дни, будильник сработает один раз.",
@@ -671,7 +672,7 @@ var T = {
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     theme: "CubiX theme", th0: "Dark", th1: "Light", th2: "Auto", thDark: "Dark", themeNote: "Auto is light in the daytime and dark during the hours you set. A light screen uses more power and gets warmer.", ctime: "Colour the time", scSum: "{0}% · dim {1} · off {2}", utcShow: "Show UTC", nVol: "Notification volume", saver: "Clock when the screen is off", ssb0: "Low", ssb1: "Medium", ssb2: "High", accent: "Accent colour", sch: "Turn off on a schedule", schNote: "",
     screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. A turned-off screen can show a small clock that jumps to a new spot every minute. On the schedule the screen is fully black, a touch wakes it for 30 seconds. On CubiX: the KEY button shows the QR code of this page, swipe up shows notifications, swipe right shows the calendar, swipe down shows brightness, sound and Reconnect to computer, the PWR button turns the screen off or on.",
-    dimTo: "Dim to", frcv: "Show “File received”", nsound: "Notification sound", bell: "Bell", sounds: "Sounds", aVol: "Alarm volume", sdSum: "{0} · {1}% · alarm {2}%", sdNote: "The same sound plays for “File received” and “Text received”, even with Bluetooth off. The alarm starts quieter and rises to its volume over half a minute.",
+    dimTo: "Dim to", arot: "Auto-rotate", frcv: "Show “File received”", nsound: "Notification sound", bell: "Bell", sounds: "Sounds", aVol: "Alarm volume", sdSum: "{0} · {1}% · alarm {2}%", sdNote: "The same sound plays for “File received” and “Text received”, even with Bluetooth off. The alarm starts quieter and rises to its volume over half a minute.",
     batLim: "Charge to", batLimGood: "easier on the battery",
     player: "Player", playerNote: "On CubiX: swipe left on the clock. KEY is the next track, BOOT the previous one. Hold KEY for louder, hold BOOT for quieter. PWR pauses. Swipe right to go back to the clock. The slider on the right sets the volume.", pauto: "Open by itself when music plays", pl0: "Ring", pl1: "Card", pl2: "Clock", ntf: "iPhone notifications", nm0: "Icon only", nm1: "Icon + text", nsnd: "Sound", ntApps: "Show from apps", ntNone: "Apps appear here after their first notification", ntNote: "A notification fills the screen for 5 seconds, tap to hide it. Swipe up on the clock for the list: tap one to remove it, Clear removes all.", blOn: "Connected to iPhone", blWait: "Waiting for iPhone", blOff: "Off", blAoff: "Turned off by CubiX after errors", blHow: "First time: on iPhone open Settings → Bluetooth, pick “{0}” in the list and allow notifications. After that CubiX connects by itself.", blHowOff: "Turn on to see notifications and control music from your iPhone. CubiX will restart.", blForget: "Forget iPhone", blForgot: "iPhone forgotten. Also remove “CubiX” in Bluetooth settings on the iPhone", blRestart: "CubiX is restarting…", playing2: "Playing: {0}",
     alarm: "Alarm", alNone: "All off", alLabel: "Label (shown on CubiX when it rings)", alarmNote: "Rings with rising volume for up to 2 minutes. On CubiX: tap the screen to stop, KEY to snooze for 5 minutes. With no days selected the alarm rings once.",
@@ -780,7 +781,7 @@ var api = {
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
     "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
-    "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht)); },
+    "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1)); },
   battery: function (lim) { return api.post("/api/battery?lim=" + lim); },
   alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, 0].join(",")) + "&f" + i + "=" + enc(x.file || "") + "&l" + i + "=" + enc(x.label || ""); }).join("")); },
   sound: function (n, f) { return api.post("/api/sound?n=" + n + (f ? "&f=" + enc(f) : "")); },
@@ -837,7 +838,7 @@ if (demo) (function () {
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420 };
+  var dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -981,6 +982,8 @@ function renderCube() {
     $("dimPct").value = String(sc.dimp || 50);
   }
   $("frcvSw").className = "sw" + (sc.frcv !== false ? " on" : "");
+  $("arotSw").className = "sw" + (sc.arot !== false ? " on" : "");
+  $("arotRow").classList.toggle("hidden", sc.imu === false);
   $("utcSw").className = "sw" + (sc.utc ? " on" : "");
   $("ctimeSw").className = "sw" + (sc.ctime ? " on" : "");
   $("faceGrid").classList.toggle("ct", !!sc.ctime);
@@ -1120,6 +1123,14 @@ $("aVol").onchange = function () {
   api.alarmVol(v).then(function () { toast(t("nightSaved")); return api.sound(0, sndPick(ALARM_SOUNDS, f)); })
     .catch(function (e) { toast(t("error", e.message)); });
 };
+// Поле времени: на iPhone колесо шлёт «change» на каждой остановке, пока его ещё крутят.
+// Поэтому сохраняем только когда выбор закончен — поле закрыли (blur) или нажали Enter.
+function timeDone(el, fn, onFocus) {
+  el.onfocus = function () { el._was = el.value; if (onFocus) onFocus(); };
+  el.onchange = null;
+  el.onkeydown = function (e) { if (e.key === "Enter") el.blur(); };
+  el.onblur = function () { if (el.value && el.value !== el._was) { el._was = el.value; fn.call(el); } };
+}
 function renderAlarms(force) {
   var a = st && st.alarm;
   if (!a) return;
@@ -1140,11 +1151,10 @@ function renderAlarms(force) {
   Array.prototype.forEach.call(box.querySelectorAll(".al"), function (row) {
     var i = +row.getAttribute("data-i");
     var ti = row.querySelector("input");
-    ti.onfocus = function () { alEdit = Date.now() + 60000; };
-    ti.onchange = function () {
+    timeDone(ti, function () {
       var p = this.value.split(":"); if (p.length < 2) return;
       var m = alarmModel(); m.list[i].h = +p[0]; m.list[i].m = +p[1]; m.list[i].on = true; alEdit = 0; saveAlarm(m);
-    };
+    }, function () { alEdit = Date.now() + 60000; });
     row.querySelector(".top .sw").onclick = function () { var m = alarmModel(); m.list[i].on = !m.list[i].on; if (m.list[i].on) m.on = true; saveAlarm(m); };
     Array.prototype.forEach.call(row.querySelectorAll(".days button"), function (b) {
       b.onclick = function () { var m = alarmModel(); m.list[i].days ^= 1 << +b.getAttribute("data-k"); saveAlarm(m); };
@@ -1628,7 +1638,7 @@ $("recentSel").onchange = function () {
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
 };
 function saveScreen(patch) {
-  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420 }, st && st.screen, patch);
+  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true }, st && st.screen, patch);
   if (st) st.screen = sc;
   renderCube();
   api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
@@ -1641,10 +1651,11 @@ $("ctimeSw").onclick = function () { saveScreen({ ctime: !(st && st.screen && st
 $("saverSw").onclick = function () { saveScreen({ saver: !(st && st.screen && st.screen.saver !== false) }); };
 $("schSw").onclick = function () { saveScreen({ sch: !(st && st.screen && st.screen.sch) }); };
 function minOf(v) { var p = (v || "00:00").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }
-$("schF").onchange = function () { saveScreen({ schf: minOf(this.value) }); };
-$("schT").onchange = function () { saveScreen({ scht: minOf(this.value) }); };
-$("thF").onchange = function () { saveScreen({ thf: minOf(this.value) }); };
-$("thT").onchange = function () { saveScreen({ tht: minOf(this.value) }); };
+timeDone($("schF"), function () { saveScreen({ schf: minOf(this.value) }); });
+timeDone($("schT"), function () { saveScreen({ scht: minOf(this.value) }); });
+timeDone($("thF"), function () { saveScreen({ thf: minOf(this.value) }); });
+timeDone($("thT"), function () { saveScreen({ tht: minOf(this.value) }); });
+$("arotSw").onclick = function () { saveScreen({ arot: !(st && st.screen && st.screen.arot !== false) }); };
 $("frcvSw").onclick = function () { saveScreen({ frcv: !(st && st.screen && st.screen.frcv !== false) }); };
 $("offSel").onchange = function () { saveScreen({ off: +this.value }); };
 $("th0").onclick = function () { saveScreen({ theme: 0 }); };
@@ -1652,7 +1663,7 @@ $("th1").onclick = function () { saveScreen({ theme: 1 }); };
 $("th2").onclick = function () { saveScreen({ theme: 2 }); };
 $("nrOn").onclick = function () { saveNight(true); };
 $("nrOff").onclick = function () { saveNight(false); };
-$("nrTime").onchange = function () { saveNight(); };
+timeDone($("nrTime"), function () { saveNight(); });
 /* ---------- буфер обмена ---------- */
 var clipLoaded = false;
 function loadClip() {

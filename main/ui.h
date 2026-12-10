@@ -42,6 +42,9 @@ bool ui_utc_get(void);
 void ui_utc_set(bool on);
 bool ui_saver_get(void);
 void ui_saver_set(bool on);
+// Поворот экрана по акселерометру (вкл/выкл)
+bool ui_arot_get(void);
+void ui_arot_set(bool on);
 // яркость «спящих» часов: 0 Low, 1 Medium, 2 High
 int  ui_saver_br_get(void);
 bool ui_saver_br_set(int v);

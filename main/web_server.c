@@ -31,6 +31,7 @@
 #include "logbuf.h"
 #include "usb_mtp.h"
 #include "ui.h"
+#include "imu.h"
 #include "nvs.h"
 #include "pmu.h"
 
@@ -319,6 +320,8 @@ static esp_err_t h_status(httpd_req_t *req)
     }
     cJSON_AddBoolToObject(sc, "utc", ui_utc_get());
     cJSON_AddBoolToObject(sc, "saver", ui_saver_get());
+    cJSON_AddBoolToObject(sc, "arot", ui_arot_get());
+    cJSON_AddBoolToObject(sc, "imu", imu_present());
     cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
     cJSON_AddNumberToObject(sc, "acc", ui_accent_get());
     cJSON_AddBoolToObject(sc, "ctime", ui_ctime_get());
@@ -945,6 +948,7 @@ static esp_err_t h_screen(httpd_req_t *req)
     }
     if (get_param(req, "utc", v, sizeof(v))) ui_utc_set(atoi(v) != 0);
     if (get_param(req, "saver", v, sizeof(v))) ui_saver_set(atoi(v) != 0);
+    if (get_param(req, "arot", v, sizeof(v))) ui_arot_set(atoi(v) != 0);
     if (get_param(req, "ssbr", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "acc", v, sizeof(v)) && !ui_accent_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "ctime", v, sizeof(v))) ui_ctime_set(atoi(v) != 0);

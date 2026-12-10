@@ -26,6 +26,7 @@
 #include "logbuf.h"
 #include "alarm.h"
 #include "ble.h"
+#include "imu.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -42,6 +43,14 @@ static bool ui_lock(void)
 }
 #define LOCK()   ui_lock()
 #define UNLOCK() esp_lv_adapter_unlock()
+
+// Экран повёрнут так, что KEY оказался внизу/слева: KEY и BOOT меняются ролями
+// (следующий/предыдущий трек, громче/тише, месяц вперёд/назад остаются «правильными»).
+static bool keys_swapped(void)
+{
+    int r = display_rotation();
+    return r == 180 || r == 270;
+}
 
 static void on_button(btn_id_t id, btn_event_t ev)
 {
@@ -61,8 +70,9 @@ static void on_button(btn_id_t id, btn_event_t ev)
             if (ev == BTN_SHORT || ev == BTN_RELEASE) { if (LOCK()) { ui_wake(); UNLOCK(); } }
             return;
         }
-        if (ev == BTN_SHORT) ble_music_cmd(id == BTN_KEY ? 3 : 4);
-        else if (ev == BTN_REPEAT) ble_music_cmd(id == BTN_KEY ? 5 : 6);   // каждые 0,25 с удержания
+        bool fwd = (id == BTN_KEY) != keys_swapped();
+        if (ev == BTN_SHORT) ble_music_cmd(fwd ? 3 : 4);
+        else if (ev == BTN_REPEAT) ble_music_cmd(fwd ? 5 : 6);   // каждые 0,25 с удержания
         if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }
         return;
     }
@@ -76,7 +86,8 @@ static void on_button(btn_id_t id, btn_event_t ev)
     // Календарь: KEY — следующий месяц, BOOT — предыдущий (как треки в плеере)
     if ((id == BTN_KEY || id == BTN_BOOT) && (ev == BTN_SHORT || ev == BTN_RELEASE)) {
         bool done = false;
-        if (LOCK()) { done = ui_cal_step(id == BTN_KEY ? +1 : -1); UNLOCK(); }
+        bool fwd = (id == BTN_KEY) != keys_swapped();
+        if (LOCK()) { done = ui_cal_step(fwd ? +1 : -1); UNLOCK(); }
         if (done) return;
     }
     if (ev == BTN_RELEASE) ev = BTN_SHORT;
@@ -164,6 +175,7 @@ void app_main(void)
     bsp_i2c_init();
     if (pmu_init() != ESP_OK) ESP_LOGE(TAG, "AXP2101 not found");
     clock_init();     // время из микросхемы часов PCF85063 (та же шина I2C)
+    bool imu_ok = imu_init();   // акселерометр QMI8658 — поворот экрана
     ram_step("pmu+clock");
 
     buttons_start(on_button);
@@ -191,7 +203,13 @@ void app_main(void)
             alarm_poll(&tm, ok);                     // будильники
         }
         bool awake = false;
+        int rot = display_rotation();
+        if (imu_ok) {
+            int o = ui_arot_get() ? imu_orientation() : 0;
+            if (o >= 0) rot = o;
+        }
         if (s_display_ok && LOCK()) {
+            if (rot != display_rotation()) display_set_rotation(rot);
             ui_update();
             awake = ui_is_awake();
             UNLOCK();
