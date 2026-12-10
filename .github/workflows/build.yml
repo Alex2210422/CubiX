@@ -33,6 +33,13 @@ jobs:
           idf.py size || true
           idf.py size-components 2>/dev/null | head -45 || true
 
+      - name: Dump adapter
+        shell: bash
+        run: |
+          cd managed_components/espressif__esp_lvgl_adapter && find . -name "*.c" -o -name "*.h" | head -50
+          for f in $(grep -rl "flush" --include=*.c .); do echo "=== $f"; cat -n $f; done
+          echo "=== co5300"; cat -n ../espressif__esp_lcd_co5300/esp_lcd_co5300.c | sed -n 1,400p
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
