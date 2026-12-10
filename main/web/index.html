@@ -361,12 +361,6 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
         <div class="meter"><i id="storBar"></i></div>
       </div>
-      <div class="panel qk">
-        <svg class="i"><use href="#i-sun"/></svg>
-        <input type="range" id="qkBr" min="5" max="100" step="5" value="70" aria-label="brightness">
-        <span class="pct" id="qkV">70%</span>
-        <button class="snd" id="qkSnd" aria-label="sound"><svg class="i"><use href="#i-bell"/></svg></button>
-      </div>
       <div class="credit">by Oleksandr Shytikov · Hello from Moldova 🇲🇩</div>
     </div>
   </section>
@@ -418,6 +412,12 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       <h1 data-t="cubeMenu"></h1>
     </header>
     <div class="set">
+      <div class="panel qk">
+        <svg class="i"><use href="#i-sun"/></svg>
+        <input type="range" id="qkBr" min="5" max="100" step="5" value="70" aria-label="brightness">
+        <span class="pct" id="qkV">70%</span>
+        <button class="snd" id="qkSnd" aria-label="sound"><svg class="i"><use href="#i-bell"/></svg></button>
+      </div>
       <div class="panel">
         <div class="alHead" id="cfHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="face" style="margin:0"></h4><div class="alSum" id="cfSum"></div></div></div>
         <div id="cfBody" class="hidden" style="margin-top:6px">
@@ -459,7 +459,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       <div class="panel">
         <div class="alHead" id="scHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="screen" style="margin:0"></h4><div class="alSum" id="scSum"></div></div></div>
         <div id="scBody" class="hidden" style="margin-top:6px">
-        <div class="rng"><span data-t="brDay"></span><span id="brDayV"></span><input type="range" id="brDay" min="5" max="100" step="5"></div>
+        <div class="rng hidden"><span data-t="brDay"></span><span id="brDayV"></span><input type="range" id="brDay" min="5" max="100" step="5"></div>
         <div class="kv" id="arotRow" style="margin-top:6px;align-items:center"><span data-t="arot"></span><button class="sw" id="arotSw" aria-label="rotate"></button></div>
         <div class="stack">
           <select class="field" id="dimSel"></select>

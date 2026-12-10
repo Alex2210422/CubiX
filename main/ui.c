@@ -2294,6 +2294,7 @@ void ui_init(void)
     batt_build(s_main);
     l_bell = mk_label(s_main, &font_cube_20, C_MUTED);       // ближайший будильник и «без звука» — справа
     lv_obj_align(l_bell, LV_ALIGN_TOP_RIGHT, -40, 40);
+    lv_label_set_recolor(l_bell, true);                        // «без звука» — красным (#FF3B30 …#)
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от будильника
     wsig_build(s_srow);                                        // уровень Wi-Fi вместо значка, когда подключены
     bt_build(s_srow);                                          // Bluetooth — справа от Wi-Fi
@@ -2582,7 +2583,7 @@ void ui_update(void)
     // Будильник: значок с ближайшим временем, экран звонка; перед ним — перечёркнутый динамик, если «Sound off»
     {
         char t[8];
-        const char *mu = audio_muted() ? LV_SYMBOL_MUTE : "";
+        const char *mu = audio_muted() ? "#FF3B30 " LV_SYMBOL_MUTE "#" : "";
         const char *sp = audio_muted() ? "     " : "";
         if (alarm_snoozed()) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " snooze", mu, sp);
         else if (alarm_next(t, sizeof(t))) snprintf(buf, sizeof(buf), "%s%s" LV_SYMBOL_BELL " %s", mu, sp, t);
