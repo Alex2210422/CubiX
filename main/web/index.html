@@ -174,6 +174,11 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: va
 .net small { color: var(--muted); }
 .stack { display: grid; gap: 10px; margin-top: 10px; }
 .note { font-size: 14px; color: var(--muted); margin: 8px 2px 0; }
+.note.fold { display: none; }
+.ib { display: inline-block; box-sizing: border-box; width: 20px; height: 20px; margin-left: 8px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted);
+  font: italic 600 12px/17px Georgia, serif; cursor: pointer; vertical-align: middle; flex: none; }
+.ib, .kv span.ib { text-align: center; overflow-wrap: normal; }
+.ib.on { border-color: var(--accent); color: var(--accent); }
 .usb { padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); margin-bottom: 12px; }
 .usb b { display: block; margin-bottom: 4px; }
 .usb .btn { margin-top: 10px; }
@@ -1246,6 +1251,43 @@ $("goSend").onclick = function () {
 $("goBrowse").onclick = $("recentAll").onclick = function () { cwd = ""; show("browse"); };
 $("setBtn").onclick = function () { show("settings"); };
 
+// Пояснения спрятаны: рядом с названием настройки кружок «i», нажал — текст раскрылся, ещё раз — спрятался.
+// Кнопка ставится ПОСЛЕ подписи (подписи с data-t переписываются при смене языка).
+(function infoButtons() {
+  var skip = { setupHint: 1, joinNote: 1 };
+  var whole = { screenNote: 1, sdNote: 1, alarmNote: 1, playerNote: 1, ntNote: 1, usbNote: 1, nightNote: 1, recentNote: 1, logNote: 1 };   // про весь раздел — к заголовку
+  Array.prototype.forEach.call(document.querySelectorAll(".note[data-t]"), function (n) {
+    if (n.id || skip[n.getAttribute("data-t")]) return;
+    var k = n.getAttribute("data-t"), host = null, el = n.previousElementSibling;
+    if (whole[k]) { var bx = n.closest(".sub, .panel"); host = bx && bx.querySelector("h4"); el = null; }
+    var btn = null;
+    for (; el && !host; el = el.previousElementSibling) {
+      if (el.classList.contains("hidden")) continue;
+      if (el.matches(".kv, .rng") && el.firstElementChild && el.firstElementChild.tagName === "SPAN") host = el.firstElementChild;
+      else if (el.tagName === "H4") host = el;
+      else if (!btn && el.matches("button.btn")) btn = el;
+    }
+    if (!host) {                     // заголовок раздела, если у него ещё нет кружка, иначе кнопка над текстом
+      var box = n.closest(".sub, .panel"), h = box && box.querySelector("h4");
+      host = h && !h.querySelector(".ib") ? h : btn || h;
+    }
+    if (!host) return;
+    // подпись с data-t переписывается при смене языка — текст уносим во вложенный span, кружок рядом
+    if (host.hasAttribute("data-t")) {
+      var sp = document.createElement("span");
+      sp.setAttribute("data-t", host.getAttribute("data-t"));
+      sp.textContent = host.textContent;
+      host.removeAttribute("data-t");
+      host.textContent = "";
+      host.appendChild(sp);
+    }
+    var b = document.createElement("span");
+    b.className = "ib"; b.textContent = "i"; b.setAttribute("role", "button"); b.setAttribute("aria-label", "info");
+    b.onclick = function (e) { e.stopPropagation(); e.preventDefault(); var open = !n.classList.toggle("fold"); b.classList.toggle("on", open); };
+    n.classList.add("fold");
+    host.appendChild(b);
+  });
+})();
 function applyLang() {
   document.documentElement.lang = lang;
   $("langEn").classList.toggle("ghost", lang !== "en"); $("langRu").classList.toggle("ghost", lang !== "ru");
