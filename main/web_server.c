@@ -299,6 +299,7 @@ static esp_err_t h_status(httpd_req_t *req)
     }
     xSemaphoreGive(s_recent_lock);
     cJSON_AddNumberToObject(r, "recentKeep", keep);
+    cJSON_AddBoolToObject(r, "mute", audio_muted());
     int face, dim, off; bool night;
     ui_screen_get(&face, &dim, &off, &night);
     cJSON *sc = cJSON_AddObjectToObject(r, "screen");
@@ -890,6 +891,15 @@ static esp_err_t h_usb_wsync(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/mute?on=0|1 — звук кубика выключен полностью (как «Sound» в шторке)
+static esp_err_t h_mute(httpd_req_t *req)
+{
+    char v[4];
+    if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
+    audio_set_muted(v[0] == '1');
+    return send_ok(req);
+}
+
 // POST /api/usb/arec?on=0|1 — переподключаться самому, если кубик проспал пробуждение USB
 static esp_err_t h_usb_arec(httpd_req_t *req)
 {
@@ -1232,6 +1242,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb/refresh", .method = HTTP_POST, .handler = h_usb_refresh },
         { .uri = "/api/usb/wsync",   .method = HTTP_POST, .handler = h_usb_wsync },
         { .uri = "/api/usb/arec",    .method = HTTP_POST, .handler = h_usb_arec },
+        { .uri = "/api/mute",        .method = HTTP_POST, .handler = h_mute },
         { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },

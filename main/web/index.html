@@ -69,6 +69,14 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .panel { padding: 14px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
 .panel .rt { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); }
 .meter { height: 6px; border-radius: 3px; background: var(--card2); margin-top: 8px; overflow: hidden; }
+.qk { display: flex; align-items: center; gap: 12px; }
+.qk .i { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.qk input[type=range] { flex: 1; min-width: 0; }
+.qk .pct { font-size: 15px; color: var(--muted); width: 40px; text-align: right; }
+.qk .snd { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--card2); display: grid; place-items: center; margin-left: 4px; padding: 0; cursor: pointer; }
+.qk .snd .i { color: var(--text); width: 22px; height: 22px; }
+.qk .snd.off { background: #ff3b30; border-color: #ff3b30; }
+.qk .snd.off .i { color: #fff; }
 .meter i { display: block; height: 100%; width: 0; background: var(--accent); }
 .recent .head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
 .recent .head b { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--green); display: inline-flex; align-items: center; gap: 6px; }
@@ -297,6 +305,8 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-bell-off" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M3.5 3.5l17 17"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   <symbol id="i-select" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 3 3 5-6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
@@ -350,6 +360,12 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       <div class="panel">
         <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
         <div class="meter"><i id="storBar"></i></div>
+      </div>
+      <div class="panel qk">
+        <svg class="i"><use href="#i-sun"/></svg>
+        <input type="range" id="qkBr" min="5" max="100" step="5" value="70" aria-label="brightness">
+        <span class="pct" id="qkV">70%</span>
+        <button class="snd" id="qkSnd" aria-label="sound"><svg class="i"><use href="#i-bell"/></svg></button>
       </div>
       <div class="credit">by Oleksandr Shytikov · Hello from Moldova 🇲🇩</div>
     </div>
@@ -620,6 +636,7 @@ var T = {
     fwUp: "Загрузка прошивки… {0}%", fwDone: "Готово! Кубик перезагружается…", fwConfirm: "Установить прошивку «{0}»?",
     usbMtp: "Телефон", usbFlash: "Флешка", usbCharge: "Зарядка",
     urec: "Переподключить к компьютеру", urecNote: "Если компьютер перестал видеть кубик (Windows его усыпила), нажми: кубик переподключится, как будто кабель вынули и вставили. Та же кнопка есть в шторке кубика.", urecDone: "Кубик переподключается…",
+    muted: "Звук кубика выключен", unmuted: "Звук кубика включён",
     arec: "Переподключаться самому", arecNote: "Если кубик проспал, когда компьютер будил USB, и пропал из проводника, он сам переподключится. Windows при этом покажет окно подключения. Выключено — нажми «Переподключиться» или переткни кабель.",
     wsync: "Файлы с Wi-Fi сразу на компьютере", wsyncNote: "Если компьютер усыпил USB, кубик после файла с Wi-Fi переподключится, и файл сразу появится в проводнике. Windows при этом издаст звук подключения. Выключено — файл появится, когда откроешь кубик на компьютере.",
     usbNote: "Телефон (MTP): компьютер видит кубик как телефон Android. Файлы доступны и на компьютере, и здесь одновременно, ничего переключать не надо. Буквы диска нет, некоторые программы открывают файл только после копирования на компьютер. Флешка: кубик виден как обычная флешка, но файлы в это время только у компьютера. Зарядка: компьютер кубик не видит. После смены кубик перезапустится. По USB медленнее, чем по Wi-Fi: большие файлы удобнее по Wi-Fi.",
@@ -670,6 +687,7 @@ var T = {
     fwUp: "Uploading firmware… {0}%", fwDone: "Done! CubiX is restarting…", fwConfirm: "Install firmware “{0}”?",
     usbMtp: "Phone", usbFlash: "Flash drive", usbCharge: "Charge only",
     urec: "Reconnect to computer", urecNote: "If the computer no longer sees CubiX (Windows put it to sleep), tap this: CubiX reconnects as if the cable was unplugged and plugged back in. The same button is in the CubiX shade.", urecDone: "CubiX is reconnecting…",
+    muted: "CubiX sound off", unmuted: "CubiX sound on",
     arec: "Reconnect by itself", arecNote: "If CubiX slept through the computer waking USB and dropped out of Explorer, it reconnects by itself. Windows then shows its device window. Off: press Reconnect or replug the cable.",
     wsync: "Wi-Fi files on the computer right away", wsyncNote: "If the computer has put USB to sleep, CubiX reconnects after a file arrives over Wi-Fi, so the file shows up in Explorer at once. Windows plays its device-connected sound. Off: the file shows up when you open CubiX on the computer.",
     usbNote: "Phone (MTP): the computer sees CubiX like an Android phone. Files are available on the computer and here at the same time, nothing to switch. There is no drive letter, and some programs open a file only after it is copied to the computer. Flash drive: CubiX shows up as a normal USB drive, but meanwhile the files belong to the computer only. Charge only: the computer does not see CubiX. CubiX restarts after a change. USB is slower than Wi-Fi, so big files are easier over Wi-Fi.",
@@ -803,6 +821,7 @@ var api = {
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
   usbWsync: function (on) { return api.post("/api/usb/wsync?on=" + (on ? 1 : 0)); },
   usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
+  mute: function (on) { return api.post("/api/mute?on=" + (on ? 1 : 0)); },
   usbReconnect: function () { return api.post("/api/usb/reconnect"); },
   time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
   fileUrl: function (p, dl) { return "/api/file?path=" + enc(p) + (dl ? "&dl=1" : ""); },
@@ -846,9 +865,9 @@ if (demo) (function () {
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true };
+  var dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -881,6 +900,7 @@ if (demo) (function () {
   api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
+  api.mute = function (on) { dmute = on; return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
   api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
   api.time = function (e, tz) { dtz = tz; dset = true; return wait(150, { ok: true }); };
@@ -1311,7 +1331,7 @@ var st = null, offline = false, fails = 0;
 function poll() {
   api.status().then(function (s) {
     var rev = st ? st.fsRev : undefined;
-    st = s; offline = false; fails = 0; $("onDot").className = "ond on"; renderSig(); renderStatus();
+    st = s; offline = false; fails = 0; $("onDot").className = "ond on"; renderSig(); renderStatus(); renderQuick();
     if (screen === "settings") renderSettings();
     if (screen === "cube") renderCube();
     // файлы изменились (через Wi-Fi или компьютер) — тихо перечитать список
@@ -1322,6 +1342,21 @@ function poll() {
       if (!offline) { offline = true; toast(t("offline")); }
     });
 }
+// Главная: яркость кубика и звук (вкл/выкл полностью)
+function renderQuick() {
+  var br = st && st.screen && st.screen.br || 70, m = !!(st && st.mute), b = $("qkSnd");
+  if (document.activeElement !== $("qkBr")) { $("qkBr").value = br; $("qkV").textContent = br + "%"; }
+  b.classList.toggle("off", m);
+  b.querySelector("use").setAttribute("href", m ? "#i-bell-off" : "#i-bell");
+}
+$("qkBr").oninput = function () { $("qkV").textContent = this.value + "%"; };
+$("qkBr").onchange = function () { var v = +this.value; this.blur(); saveScreen({ br: v }); };
+$("qkSnd").onclick = function () {
+  var on = !(st && st.mute);
+  if (st) st.mute = on;
+  renderQuick();
+  api.mute(on).then(function () { toast(t(on ? "muted" : "unmuted")); }).catch(function (e) { if (st) st.mute = !on; renderQuick(); toast(t("error", e.message)); });
+};
 // уровень Wi-Fi кубика рядом с точкой «онлайн»: 3 полоски, как на кубике
 function renderSig() {
   var sta = st && st.mode === "sta" && st.rssi, b = $("sigBars");
