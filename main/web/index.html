@@ -517,6 +517,8 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
           <div class="note" data-t="urecNote"></div>
           <div class="kv" style="margin-top:12px;align-items:center"><span data-t="wsync"></span><button class="sw" id="wsyncSw" aria-label="sync"></button></div>
           <div class="note" data-t="wsyncNote"></div>
+          <div class="kv" style="margin-top:12px;align-items:center"><span data-t="arec"></span><button class="sw" id="arecSw" aria-label="reconnect"></button></div>
+          <div class="note" data-t="arecNote"></div>
         </div>
       </div>
       <div class="panel">
@@ -613,6 +615,7 @@ var T = {
     fwUp: "Загрузка прошивки… {0}%", fwDone: "Готово! Кубик перезагружается…", fwConfirm: "Установить прошивку «{0}»?",
     usbMtp: "Телефон", usbFlash: "Флешка", usbCharge: "Зарядка",
     urec: "Переподключить к компьютеру", urecNote: "Если компьютер перестал видеть кубик (Windows его усыпила), нажми: кубик переподключится, как будто кабель вынули и вставили. Та же кнопка есть в шторке кубика.", urecDone: "Кубик переподключается…",
+    arec: "Переподключаться самому", arecNote: "Если кубик проспал, когда компьютер будил USB, и пропал из проводника, он сам переподключится. Windows при этом покажет окно подключения. Выключено — нажми «Переподключиться» или переткни кабель.",
     wsync: "Файлы с Wi-Fi сразу на компьютере", wsyncNote: "Если компьютер усыпил USB, кубик после файла с Wi-Fi переподключится, и файл сразу появится в проводнике. Windows при этом издаст звук подключения. Выключено — файл появится, когда откроешь кубик на компьютере.",
     usbNote: "Телефон (MTP): компьютер видит кубик как телефон Android. Файлы доступны и на компьютере, и здесь одновременно, ничего переключать не надо. Буквы диска нет, некоторые программы открывают файл только после копирования на компьютер. Флешка: кубик виден как обычная флешка, но файлы в это время только у компьютера. Зарядка: компьютер кубик не видит. После смены кубик перезапустится. По USB медленнее, чем по Wi-Fi: большие файлы удобнее по Wi-Fi.",
     usbPcT: "Кубик подключён к компьютеру как флешка", usbPcX: "Файлы сейчас у компьютера, здесь они недоступны. Нажимайте «Обновить» только когда копирование на компьютере закончено.",
@@ -662,6 +665,7 @@ var T = {
     fwUp: "Uploading firmware… {0}%", fwDone: "Done! CubiX is restarting…", fwConfirm: "Install firmware “{0}”?",
     usbMtp: "Phone", usbFlash: "Flash drive", usbCharge: "Charge only",
     urec: "Reconnect to computer", urecNote: "If the computer no longer sees CubiX (Windows put it to sleep), tap this: CubiX reconnects as if the cable was unplugged and plugged back in. The same button is in the CubiX shade.", urecDone: "CubiX is reconnecting…",
+    arec: "Reconnect by itself", arecNote: "If CubiX slept through the computer waking USB and dropped out of Explorer, it reconnects by itself. Windows then shows its device window. Off: press Reconnect or replug the cable.",
     wsync: "Wi-Fi files on the computer right away", wsyncNote: "If the computer has put USB to sleep, CubiX reconnects after a file arrives over Wi-Fi, so the file shows up in Explorer at once. Windows plays its device-connected sound. Off: the file shows up when you open CubiX on the computer.",
     usbNote: "Phone (MTP): the computer sees CubiX like an Android phone. Files are available on the computer and here at the same time, nothing to switch. There is no drive letter, and some programs open a file only after it is copied to the computer. Flash drive: CubiX shows up as a normal USB drive, but meanwhile the files belong to the computer only. Charge only: the computer does not see CubiX. CubiX restarts after a change. USB is slower than Wi-Fi, so big files are easier over Wi-Fi.",
     usbPcT: "CubiX is connected to a computer as a USB drive", usbPcX: "The files are with the computer now and not available here. Press Refresh only after copying on the computer has finished.",
@@ -793,6 +797,7 @@ var api = {
   usbMode: function (m) { return api.post("/api/usb?mode=" + m); },
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
   usbWsync: function (on) { return api.post("/api/usb/wsync?on=" + (on ? 1 : 0)); },
+  usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
   usbReconnect: function () { return api.post("/api/usb/reconnect"); },
   time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
   fileUrl: function (p, dl) { return "/api/file?path=" + enc(p) + (dl ? "&dl=1" : ""); },
@@ -870,6 +875,7 @@ if (demo) (function () {
   var dtz = -new Date().getTimezoneOffset(), dset = false, dusb = { flash: true, mode: "flash", state: /usb/.test(location.search) ? "pc" : "wait" };
   api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
+  api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
   api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
   api.time = function (e, tz) { dtz = tz; dset = true; return wait(150, { ok: true }); };
@@ -1295,6 +1301,7 @@ function renderUsb() {
   $("usbCharge").className = "btn" + (m === "charge" ? "" : " ghost");
   $("wsyncBox").classList.toggle("hidden", m !== "mtp");
   $("wsyncSw").className = "sw" + (u.wsync ? " on" : "");
+  $("arecSw").className = "sw" + (u.arec ? " on" : "");
 }
 var recentKey = "";
 function renderStatus() {
@@ -1615,6 +1622,11 @@ $("usbRecBtn").onclick = function () {
   var b = this; b.disabled = true;
   api.usbReconnect().then(function () { toast(t("urecDone")); })
     .catch(function (e) { toast(t("error", e.message)); }).then(function () { setTimeout(function () { b.disabled = false; }, 2000); });
+};
+$("arecSw").onclick = function () {
+  var on = !(st && st.usb && st.usb.arec);
+  api.usbArec(on).then(function () { if (st && st.usb) st.usb.arec = on; renderUsb(); })
+    .catch(function (e) { toast(t("error", e.message)); });
 };
 $("wsyncSw").onclick = function () {
   var on = !(st && st.usb && st.usb.wsync);

@@ -95,6 +95,7 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_
 }
 
 static bool s_mtp = false;
+static bool s_arec = false;                // галочка: пропустил пробуждение — переподключиться самому (Windows покажет окно)
 static bool s_wsync = false;               // галочка: файл с Wi-Fi, пока USB спит, → переподключиться
 static volatile bool s_reconnect_req;      // кнопка «Reconnect to computer» (шторка кубика или веб)
 static volatile uint32_t s_resync_ms;      // когда переподключиться (0 — не нужно)
@@ -132,6 +133,7 @@ esp_err_t usb_mtp_start(tinyusb_event_cb_t event_cb, const char *root, bool sd)
     if (nvs_open("usb", NVS_READONLY, &h) == ESP_OK) {
         uint8_t v = 0;
         if (nvs_get_u8(h, "wsync", &v) == ESP_OK) s_wsync = v != 0;
+        if (nvs_get_u8(h, "arec", &v) == ESP_OK) s_arec = v != 0;
         nvs_close(h);
     }
     const esp_app_desc_t *app = esp_app_get_description();
@@ -557,6 +559,16 @@ void usb_mtp_file_changed(const char *path)
 static uint32_t s_sleep_ms, s_sleep_fn, s_quiet_ms;
 static bool s_cmd_after_wake;
 
+static void usb_reconnect(const char *why);
+// Тихое пробуждение не помогло: переподключиться, только если включено в настройках
+static void quiet_failed(void)
+{
+    if (s_arec) { usb_reconnect("quiet wake-up did not help"); return; }
+    ESP_LOGW(TAG, "USB: quiet wake-up did not help; not reconnecting (turned off in Settings)");
+    s_quiet_ms = 0;
+    s_sleep_ms = 0;
+}
+
 static void usb_reconnect(const char *why)
 {
     ESP_LOGW(TAG, "USB: reconnecting to the computer (%s)", why);
@@ -619,7 +631,7 @@ void usb_mtp_poll(void)
             if (s_quiet_ms) ESP_LOGI(TAG, "USB: quiet wake-up worked, the computer sends commands again");
             s_quiet_ms = 0;
         }
-        if (s_quiet_ms && now - s_quiet_ms > 5000) { usb_reconnect("quiet wake-up did not help"); return; }
+        if (s_quiet_ms && now - s_quiet_ms > 5000) { quiet_failed(); return; }
         return;
     }
     if (!s_sleep_ms) {                                 // только что уснули
@@ -630,7 +642,7 @@ void usb_mtp_poll(void)
         ESP_LOGI(TAG, "USB: the computer put the cube to sleep (dsts %08lx, clock %08lx)", (unsigned long)dsts, (unsigned long)pcg);
         return;
     }
-    if (s_quiet_ms && now - s_quiet_ms > 5000) { usb_reconnect("quiet wake-up did not help"); return; }
+    if (s_quiet_ms && now - s_quiet_ms > 5000) { quiet_failed(); return; }
     bool bus = !(dsts & 1u) || fn != s_sleep_fn || (gint & (1u << 3)) || (gint & (1u << 31));
     if (bus && !s_quiet_ms) {
         ESP_LOGW(TAG, "USB: the computer is talking again, but the cube missed the wake-up "
@@ -649,6 +661,19 @@ bool usb_mtp_active(void) { return s_mtp; }
 void usb_mtp_reconnect(void)
 {
     if (s_mtp) s_reconnect_req = true;
+}
+
+bool usb_arec_get(void) { return s_arec; }
+
+void usb_arec_set(bool on)
+{
+    s_arec = on;
+    nvs_handle_t h;
+    if (nvs_open("usb", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "arec", on);
+        nvs_commit(h);
+        nvs_close(h);
+    }
 }
 
 bool usb_wsync_get(void) { return s_wsync; }
