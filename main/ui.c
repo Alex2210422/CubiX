@@ -649,8 +649,8 @@ static void face2_update(const struct tm *tm, bool time_ok, bool animate)
 static struct { digits_t dg; lv_obj_t *date, *line, *tbig, *tsmall, *trow, *hum, *press, *edge; int sec; } F3;
 
 // Полоска секунд по краю экрана: скруглённый квадрат, старт сверху по центру, по часовой стрелке, круг за минуту
-#define EDGE_O  10      // отступ от края (сдвиг против выгорания до 8 px)
-#define EDGE_R  36      // радиус скругления углов
+#define EDGE_O  20      // отступ от края: сдвиг против выгорания до 8 px + рамка корпуса закрывает край экрана
+#define EDGE_R  40      // радиус скругления углов
 #define EDGE_W  3       // толщина
 #define EDGE_S  (480 - 2 * EDGE_O - 2 * EDGE_R)          // прямой участок стороны
 #define EDGE_A  (1.5707963f * EDGE_R)                    // длина четверти окружности угла
