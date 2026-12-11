@@ -251,6 +251,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .fp .tp { font-size: 22px; font-weight: 300; line-height: 1; }
 .fp .tp small { font-size: 11px; vertical-align: top; }
 .fp .ar { color: var(--acc, #ff453a); }
+.fp .eg { position: absolute; inset: 3px; border: 1.5px solid; border-color: var(--acc, #ff453a) var(--acc, #ff453a) #3a3a3c #3a3a3c; border-radius: 13px; }
 .faces:not(.two) .pp { zoom: .77; }
 .pp .ck { position: absolute; left: 0; right: 0; top: 11px; text-align: center; font-size: 33px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
 .pp .cc { position: absolute; left: 7px; right: 15px; top: 54px; bottom: 7px; border-radius: 9px; background: #1c1c1e; }
@@ -1003,7 +1004,7 @@ function renderFaces() {
   if (showUtc) prev = prev.map(function (p) { return p + '<span class="d">UTC ' + UH + ":" + UM + "</span>"; });
   var se = (st && st.sens) || {}, tt = se.env ? Math.round(se.t * 10) : null;
   var arr = se.tr === 1 ? "↑" : se.tr === -1 ? "↓" : se.tr === 0 ? "→" : "";
-  prev.push('<span class="t">' + H + ":" + M + '</span><span class="d">' + wd + (showUtc ? " · UTC " + UH + ":" + UM : "") + '</span><span class="hr"></span>' +
+  prev.push('<span class="eg"></span><span class="t">' + H + ":" + M + '</span><span class="d">' + wd + (showUtc ? " · UTC " + UH + ":" + UM : "") + '</span><span class="hr"></span>' +
     '<span class="tp">' + (tt == null ? "--" : (tt < 0 ? "-" : "") + Math.floor(Math.abs(tt) / 10)) + "<small>" + (tt == null ? "" : "." + Math.abs(tt) % 10) + "°</small></span>" +
     '<span class="d">' + (se.env ? (se.hum ? Math.round(se.h) + "%  " : "") + Math.round(se.p) + " hPa" : "-- hPa") + (arr ? ' <span class="ar">' + arr + "</span>" : "") + "</span>");
   var g = $("faceGrid");

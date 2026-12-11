@@ -646,11 +646,146 @@ static void face2_update(const struct tm *tm, bool time_ok, bool animate)
 
 // ---------------------------------------------------------------- циферблат 3: датчики
 // Время как на «iOS», под ним дата (и UTC), черта, крупная температура, внизу влажность и давление со стрелкой.
-static struct { digits_t dg; lv_obj_t *date, *line, *tbig, *tsmall, *trow, *hum, *press; } F3;
+static struct { digits_t dg; lv_obj_t *date, *line, *tbig, *tsmall, *trow, *hum, *press, *edge; int sec; } F3;
+
+// Полоска секунд по краю экрана: скруглённый квадрат, старт сверху по центру, по часовой стрелке, круг за минуту
+#define EDGE_O  10      // отступ от края (сдвиг против выгорания до 8 px)
+#define EDGE_R  36      // радиус скругления углов
+#define EDGE_W  3       // толщина
+#define EDGE_S  (480 - 2 * EDGE_O - 2 * EDGE_R)          // прямой участок стороны
+#define EDGE_A  (1.5707963f * EDGE_R)                    // длина четверти окружности угла
+#define EDGE_LEN (4 * EDGE_S + 4 * EDGE_A)
+
+// точка на контуре на расстоянии d от верхней середины (координаты внутри объекта)
+static void edge_point(float d, float *x, float *y)
+{
+    const float lo = EDGE_O, hi = 480 - EDGE_O, c0 = EDGE_O + EDGE_R, c1 = 480 - EDGE_O - EDGE_R, h = EDGE_S / 2.0f;
+    if (d < h) { *x = 240 + d; *y = lo; return; }
+    d -= h;
+    // по очереди: угол, сторона — четыре раза (правый верх, правый низ, левый низ, левый верх)
+    static const float cx[4] = { 1, 1, 0, 0 }, cy[4] = { 0, 1, 1, 0 };
+    for (int k = 0; k < 4; k++) {
+        float ox = cx[k] ? c1 : c0, oy = cy[k] ? c1 : c0;
+        if (d < EDGE_A) {
+            float a = (-90.0f + 90.0f * k + d / EDGE_A * 90.0f) * 0.017453293f;
+            *x = ox + EDGE_R * cosf(a); *y = oy + EDGE_R * sinf(a);
+            return;
+        }
+        d -= EDGE_A;
+        float side = k == 3 ? h : EDGE_S;
+        if (d < side || k == 3) {
+            if (k == 0) { *x = hi; *y = c0 + d; }
+            else if (k == 1) { *x = c1 - d; *y = hi; }
+            else if (k == 2) { *x = lo; *y = c1 - d; }
+            else { *x = c0 + d; *y = lo; }
+            return;
+        }
+        d -= side;
+    }
+}
+
+static void edge_seg(lv_layer_t *layer, const lv_area_t *c, float d0, float d1, lv_color_t col)
+{
+    // прямые куски — линией, углы — дугой; режем по границам участков
+    const float h = EDGE_S / 2.0f;
+    float b[10];
+    int n = 0;
+    b[n++] = 0; b[n++] = h;
+    for (int k = 0; k < 4; k++) { b[n] = b[n - 1] + EDGE_A; n++; if (k < 3) { b[n] = b[n - 1] + EDGE_S; n++; } }
+    // b: 0, h, h+A, h+A+S, ... ; последний участок до EDGE_LEN
+    for (int i = 0; i < n; i++) {
+        float s0 = b[i], s1 = i + 1 < n ? b[i + 1] : EDGE_LEN;
+        float a0 = d0 > s0 ? d0 : s0, a1 = d1 < s1 ? d1 : s1;
+        if (a1 <= a0) continue;
+        bool corner = (i % 2) == 1 && i < 9;      // нечётные участки — углы
+        if (corner) {
+            int k = i / 2;
+            static const int cx[4] = { 1, 1, 0, 0 }, cy[4] = { 0, 1, 1, 0 };
+            lv_draw_arc_dsc_t ad;
+            lv_draw_arc_dsc_init(&ad);
+            ad.color = col; ad.width = EDGE_W; ad.rounded = 1;
+            ad.center.x = c->x1 + (cx[k] ? 480 - EDGE_O - EDGE_R : EDGE_O + EDGE_R);
+            ad.center.y = c->y1 + (cy[k] ? 480 - EDGE_O - EDGE_R : EDGE_O + EDGE_R);
+            ad.radius = EDGE_R + EDGE_W / 2;
+            int st = 270 + 90 * k + (int)lroundf((a0 - s0) / EDGE_A * 90);
+            int en = 270 + 90 * k + (int)lroundf((a1 - s0) / EDGE_A * 90);
+            if (en == st) continue;
+            ad.start_angle = st % 360;
+            ad.end_angle = en % 360;
+            lv_draw_arc(layer, &ad);
+        } else {
+            float x0, y0, x1, y1;
+            edge_point(a0, &x0, &y0);
+            edge_point(a1, &x1, &y1);
+            lv_draw_line_dsc_t ld;
+            lv_draw_line_dsc_init(&ld);
+            ld.color = col; ld.width = EDGE_W; ld.round_start = 1; ld.round_end = 1;
+            ld.p1.x = c->x1 + x0; ld.p1.y = c->y1 + y0;
+            ld.p2.x = c->x1 + x1; ld.p2.y = c->y1 + y1;
+            lv_draw_line(layer, &ld);
+        }
+    }
+}
+
+static float edge_done(void) { return F3.sec < 0 ? 0 : (F3.sec + 1) / 60.0f * EDGE_LEN; }
+
+static void edge_draw_cb(lv_event_t *e)
+{
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t c;
+    lv_obj_get_coords(obj, &c);
+    float done = edge_done();
+    if (done < EDGE_LEN) edge_seg(layer, &c, done, EDGE_LEN, C_LINE);
+    if (done > 0) edge_seg(layer, &c, 0, done, C_IOS_RED);
+}
+
+// перерисовать только кусок контура между d0 и d1 (а не весь экран)
+static void edge_invalidate(float d0, float d1)
+{
+    lv_area_t c;
+    lv_obj_get_coords(F3.edge, &c);
+    float mnx = 1e9f, mny = 1e9f, mxx = -1e9f, mxy = -1e9f;
+    for (float d = d0;; d += 4) {
+        if (d > d1) d = d1;
+        float x, y;
+        edge_point(d, &x, &y);
+        mnx = fminf(mnx, x);
+        mxx = fmaxf(mxx, x);
+        mny = fminf(mny, y);
+        mxy = fmaxf(mxy, y);
+        if (d >= d1) break;
+    }
+    lv_area_t a = { c.x1 + (int)mnx - 4, c.y1 + (int)mny - 4, c.x1 + (int)mxx + 4, c.y1 + (int)mxy + 4 };
+    lv_obj_invalidate_area(F3.edge, &a);
+}
+
+static void edge_set(int sec)
+{
+    if (sec == F3.sec) return;
+    float old = edge_done();
+    int prev = F3.sec;
+    F3.sec = sec;
+    if (prev < 0 || sec < 0 || sec < prev) {
+        // новая минута: перерисовать четыре полосы по краям
+        lv_area_t c;
+        lv_obj_get_coords(F3.edge, &c);
+        const int b = EDGE_O + EDGE_R + 6;
+        lv_area_t s[4] = { { c.x1, c.y1, c.x2, c.y1 + b }, { c.x1, c.y2 - b, c.x2, c.y2 },
+                           { c.x1, c.y1, c.x1 + b, c.y2 }, { c.x2 - b, c.y1, c.x2, c.y2 } };
+        for (int i = 0; i < 4; i++) lv_obj_invalidate_area(F3.edge, &s[i]);
+    } else {
+        edge_invalidate(old, edge_done());
+    }
+}
 
 static void face3_build(lv_obj_t *p)
 {
     memset(&F3, 0, sizeof(F3));
+    F3.sec = -1;
+    F3.edge = mk_box(p);
+    lv_obj_set_size(F3.edge, 480, 480);
+    lv_obj_add_event_cb(F3.edge, edge_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     lv_obj_t *row = mk_digits(p, &F3.dg, &font_clk_thin, 82, 36, 104, C_TIME, C_TIME);
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 108);
     F3.date = mk_label(p, &font_cube_28, C_GREY);
@@ -680,6 +815,7 @@ static void face3_build(lv_obj_t *p)
 static void face3_update(const struct tm *tm, bool time_ok)
 {
     char buf[64];
+    edge_set(time_ok ? tm->tm_sec : -1);
     if (!time_ok) { set_digits(&F3.dg, "----"); lv_label_set_text(F3.date, ""); }
     else {
         snprintf(buf, sizeof(buf), "%02d%02d", tm->tm_hour, tm->tm_min);
