@@ -3,6 +3,8 @@
 // Этап 2: веб-страница обмена файлами (телефон -> кубик -> компьютер), часы.
 #include "esp_heap_caps.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
@@ -28,6 +30,7 @@
 #include "ble.h"
 #include "imu.h"
 #include "sensors.h"
+#include "driver/temperature_sensor.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -51,6 +54,33 @@ static bool keys_swapped(void)
 {
     int r = display_rotation();
     return r == 180 || r == 270;
+}
+
+// Раз в минуту в журнал: датчик (без поправки), что показывает кубик, нагрев микросхем, зарядка, яркость.
+// По этим строкам и термометру рядом подбирается поправка температуры (сборка 185).
+static void temp_log(void)
+{
+    if (!sensors_env_ok()) return;
+    static temperature_sensor_handle_t ts;
+    static bool ts_tried;
+    if (!ts_tried) {
+        ts_tried = true;
+        temperature_sensor_config_t c = TEMPERATURE_SENSOR_CONFIG_DEFAULT(10, 80);
+        if (temperature_sensor_install(&c, &ts) != ESP_OK || temperature_sensor_enable(ts) != ESP_OK) ts = NULL;
+    }
+    float chip = 0;
+    if (ts) temperature_sensor_get_celsius(ts, &chip);
+    app_state_t *st = app_state_lock();
+    bool chg = st->charging, usb = st->usb_power;
+    int pct = st->batt_percent, mv = st->batt_mv;
+    app_state_unlock();
+    int raw = (int)lroundf(sensors_temp_raw() * 10), shown = (int)lroundf(sensors_temp() * 10);
+    int die = (int)lroundf(pmu_die_temp() * 10), cpu = (int)lroundf(chip * 10);
+    health_log("Temp: sensor %d.%d, shown %d.%d, hum %d%%, ESP32 %d.%d, power chip %d.%d, %s, battery %d%% %d mV, screen %d%%%s, light %d lx",
+               raw / 10, abs(raw % 10), shown / 10, abs(shown % 10), (int)lroundf(sensors_hum()),
+               cpu / 10, abs(cpu % 10), die / 10, abs(die % 10),
+               chg ? "charging" : usb ? "USB, not charging" : "on battery", pct, mv,
+               ui_is_lit() ? ui_bright_now() : 0, ui_is_lit() ? "" : " (off)", sensors_lux_ok() ? (int)lroundf(sensors_lux()) : -1);
 }
 
 static void on_button(btn_id_t id, btn_event_t ev)
@@ -198,6 +228,7 @@ void app_main(void)
     while (1) {
         if (n % 10 == 0) pmu_poll();                 // раз в 5 с
         if (n % 4 == 1) sensors_poll();              // датчики — раз в 2 с
+        if (n % 120 == 61) temp_log();               // раз в минуту — строка для подбора поправки температуры
         if (n % 60 == 30) storage_update_usage();    // раз в 30 с
         storage_poll();                              // USB-флешка: кому сейчас отдана память
         {

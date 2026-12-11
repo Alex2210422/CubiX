@@ -17,7 +17,7 @@ static const char *TAG = "sensors";
 static i2c_master_dev_handle_t s_bh, s_bme;
 static bool s_is_bme;                    // true — BME280 (есть влажность), false — BMP280
 static volatile bool s_lux_ok, s_env_ok;
-static volatile float s_lux = -1, s_t, s_h, s_p;
+static volatile float s_lux = -1, s_t, s_h, s_p, s_traw;
 static volatile int s_toff;              // десятые градуса
 static int s_bh_fail, s_bme_fail;
 
@@ -158,7 +158,7 @@ static void bme_read(void)
         hum = hum * es / ec;
         if (hum > 100) hum = 100;
     }
-    s_t = (float)tc; s_h = (float)hum; s_p = (float)(p / 100.0);
+    s_t = (float)tc; s_h = (float)hum; s_p = (float)(p / 100.0); s_traw = (float)t;
     if (!s_env_ok) {
         s_env_ok = true;
         ESP_LOGI(TAG, "First reading: %d.%d °C (sensor %d.%d), %d%%, %d hPa",
@@ -195,6 +195,8 @@ static void press_hist(void)
     if (s_ph_n == PH_N) { memmove(s_ph, s_ph + 1, sizeof(float) * (PH_N - 1)); s_ph_n--; }
     s_ph[s_ph_n++] = s_p;
 }
+
+float sensors_temp_raw(void) { return s_traw; }
 
 int sensors_press_trend(void)
 {

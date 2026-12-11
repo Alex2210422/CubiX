@@ -116,11 +116,15 @@ esp_err_t pmu_init(void)
     return ESP_OK;
 }
 
+static float s_die;
+float pmu_die_temp(void) { return s_die; }
+
 void pmu_poll(void)
 {
     if (!s_ok) return;
     bool present = s_pmu.isBatteryConnect();
     bool charging = s_pmu.isCharging();
+    s_die = s_pmu.getTemperature();
     bool usb = s_pmu.isVbusIn();
     int mv = present ? s_pmu.getBattVoltage() : 0;
     int pct = present ? s_pmu.getBatteryPercent() : -1;
