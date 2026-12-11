@@ -686,7 +686,7 @@ static void edge_point(float d, float *x, float *y)
 
 static void edge_seg(lv_layer_t *layer, const lv_area_t *c, float d0, float d1, lv_color_t col)
 {
-    // прямые куски — линией, углы — дугой; режем по границам участков
+    // прямые куски — одной линией, углы — ломаной; режем по границам участков
     const float h = EDGE_S / 2.0f;
     float b[10];
     int n = 0;
@@ -699,20 +699,22 @@ static void edge_seg(lv_layer_t *layer, const lv_area_t *c, float d0, float d1, 
         if (a1 <= a0) continue;
         bool corner = (i % 2) == 1 && i < 9;      // нечётные участки — углы
         if (corner) {
-            int k = i / 2;
-            static const int cx[4] = { 1, 1, 0, 0 }, cy[4] = { 0, 1, 1, 0 };
-            lv_draw_arc_dsc_t ad;
-            lv_draw_arc_dsc_init(&ad);
-            ad.color = col; ad.width = EDGE_W; ad.rounded = 1;
-            ad.center.x = c->x1 + (cx[k] ? 480 - EDGE_O - EDGE_R : EDGE_O + EDGE_R);
-            ad.center.y = c->y1 + (cy[k] ? 480 - EDGE_O - EDGE_R : EDGE_O + EDGE_R);
-            ad.radius = EDGE_R + EDGE_W / 2;
-            int st = 270 + 90 * k + (int)lroundf((a0 - s0) / EDGE_A * 90);
-            int en = 270 + 90 * k + (int)lroundf((a1 - s0) / EDGE_A * 90);
-            if (en == st) continue;
-            ad.start_angle = st % 360;
-            ad.end_angle = en % 360;
-            lv_draw_arc(layer, &ad);
+            // угол — ломаной из коротких отрезков (дуга LVGL у отметки 0° рисовалась с мусором, сборка 179)
+            int steps = (int)ceilf((a1 - a0) / 5.0f);
+            if (steps < 1) steps = 1;
+            lv_draw_line_dsc_t ld;
+            lv_draw_line_dsc_init(&ld);
+            ld.color = col; ld.width = EDGE_W; ld.round_start = 1; ld.round_end = 1;
+            float px, py;
+            edge_point(a0, &px, &py);
+            for (int q = 1; q <= steps; q++) {
+                float x, y;
+                edge_point(a0 + (a1 - a0) * q / steps, &x, &y);
+                ld.p1.x = c->x1 + lroundf(px); ld.p1.y = c->y1 + lroundf(py);
+                ld.p2.x = c->x1 + lroundf(x); ld.p2.y = c->y1 + lroundf(y);
+                lv_draw_line(layer, &ld);
+                px = x; py = y;
+            }
         } else {
             float x0, y0, x1, y1;
             edge_point(a0, &x0, &y0);
