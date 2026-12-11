@@ -246,7 +246,11 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .al .snd, #sdBody .snd { display: grid; grid-template-columns: 1fr 52px; gap: 8px; margin-top: 10px; }
 .al .snd .sq, #sdBody .snd .sq { height: 52px; color: var(--accent); font-size: 18px; }
 .al.off .days, .al.off input[type=time] { opacity: .45; }
-.faces.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.faces.two, #faceGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fp .hr { width: 56px; height: 1px; background: #3a3a3c; margin: 1px 0; }
+.fp .tp { font-size: 22px; font-weight: 300; line-height: 1; }
+.fp .tp small { font-size: 11px; vertical-align: top; }
+.fp .ar { color: var(--acc, #ff453a); }
 .faces:not(.two) .pp { zoom: .77; }
 .pp .ck { position: absolute; left: 0; right: 0; top: 11px; text-align: center; font-size: 33px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
 .pp .cc { position: absolute; left: 7px; right: 15px; top: 54px; bottom: 7px; border-radius: 9px; background: #1c1c1e; }
@@ -660,7 +664,7 @@ var T = {
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
     clip: "Буфер обмена", clipSend: "Отправить текст", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
-    cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры",
+    cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры", face3: "Датчики",
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     theme: "Тема кубика", th0: "Тёмная", th1: "Светлая", th2: "Авто", thDark: "Тёмная", themeNote: "Авто — днём светлая, в указанные часы тёмная. Светлый экран тратит больше энергии и сильнее греется.", ctime: "Цветное время", scSum: "{0}% · приглушать {1} · гасить {2}", utcShow: "Показывать UTC", nVol: "Громкость уведомлений", saver: "Часы, когда экран погас", ssb0: "Тускло", ssb1: "Средне", ssb2: "Ярко", accent: "Цвет темы", sch: "Гасить по расписанию", schNote: "",
     screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. Погасший экран может показывать маленькие часы, которые раз в минуту перескакивают на новое место. По расписанию экран полностью чёрный, касание будит его на 30 секунд. На кубике: кнопка KEY — QR-код этой страницы, свайп вверх — уведомления, свайп вправо — календарь, свайп вниз — яркость, звук и переподключение к компьютеру, кнопка PWR — погасить или включить экран.",
@@ -712,7 +716,7 @@ var T = {
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
     clip: "Clipboard", clipSend: "Send text", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
-    cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits",
+    cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits", face3: "Sensors",
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     theme: "CubiX theme", th0: "Dark", th1: "Light", th2: "Auto", thDark: "Dark", themeNote: "Auto is light in the daytime and dark during the hours you set. A light screen uses more power and gets warmer.", ctime: "Colour the time", scSum: "{0}% · dim {1} · off {2}", utcShow: "Show UTC", nVol: "Notification volume", saver: "Clock when the screen is off", ssb0: "Low", ssb1: "Medium", ssb2: "High", accent: "Accent colour", sch: "Turn off on a schedule", schNote: "",
     screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. A turned-off screen can show a small clock that jumps to a new spot every minute. On the schedule the screen is fully black, a touch wakes it for 30 seconds. On CubiX: the KEY button shows the QR code of this page, swipe up shows notifications, swipe right shows the calendar, swipe down shows brightness, sound and Reconnect to computer, the PWR button turns the screen off or on.",
@@ -885,7 +889,7 @@ if (demo) (function () {
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
+  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -995,7 +999,13 @@ function renderFaces() {
     '<span class="t l">' + H + '<span class="bl">:</span>' + M + '</span><span class="d">' + wd + "</span>",
     '<span class="d">' + wd + '</span><span class="cs">' + cards(H) + '<span class="bl" style="color:#8e8e93;font-weight:700">:</span>' + cards(M) + "</span>"
   ];
-  if (st && st.screen && st.screen.utc) prev = prev.map(function (p) { return p + '<span class="d">UTC ' + UH + ":" + UM + "</span>"; });
+  var showUtc = st && st.screen && st.screen.utc;
+  if (showUtc) prev = prev.map(function (p) { return p + '<span class="d">UTC ' + UH + ":" + UM + "</span>"; });
+  var se = (st && st.sens) || {}, tt = se.env ? Math.round(se.t * 10) : null;
+  var arr = se.tr === 1 ? "↑" : se.tr === -1 ? "↓" : se.tr === 0 ? "→" : "";
+  prev.push('<span class="t">' + H + ":" + M + '</span><span class="d">' + wd + (showUtc ? " · UTC " + UH + ":" + UM : "") + '</span><span class="hr"></span>' +
+    '<span class="tp">' + (tt == null ? "--" : (tt < 0 ? "-" : "") + Math.floor(Math.abs(tt) / 10)) + "<small>" + (tt == null ? "" : "." + Math.abs(tt) % 10) + "°</small></span>" +
+    '<span class="d">' + (se.env ? (se.hum ? Math.round(se.h) + "%  " : "") + Math.round(se.p) + " hPa" : "-- hPa") + (arr ? ' <span class="ar">' + arr + "</span>" : "") + "</span>");
   var g = $("faceGrid");
   g.innerHTML = prev.map(function (p, i) {
     return '<button data-f="' + i + '"' + (i === face ? ' class="on"' : "") + '><span class="fp">' + p + "</span><span>" + esc(t("face" + i)) + "</span></button>";

@@ -340,6 +340,7 @@ static esp_err_t h_status(httpd_req_t *req)
             if (sensors_has_hum()) cJSON_AddNumberToObject(se, "h", roundf(sensors_hum()));
         }
         cJSON_AddNumberToObject(se, "toff", sensors_toff_get());
+        cJSON_AddNumberToObject(se, "tr", sensors_press_trend());
     }
     cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
     cJSON_AddNumberToObject(sc, "acc", ui_accent_get());
@@ -963,7 +964,7 @@ static esp_err_t h_night(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/screen?face=0..3&dim=<с>&off=<с>&dimp=25|50|75&frcv=0|1&theme=0..2 — циферблат, тема и защита экрана
+// POST /api/screen?face=0..3 (3 — датчики)&dim=<с>&off=<с>&dimp=25|50|75&frcv=0|1&theme=0..2 — циферблат, тема и защита экрана
 static esp_err_t h_screen(httpd_req_t *req)
 {
     char v[12];

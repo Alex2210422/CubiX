@@ -2,7 +2,7 @@
 #pragma once
 #include <stdbool.h>
 
-#define UI_FACE_COUNT 3      // 0 — в стиле iOS, 1 — минимум, 2 — перекидные цифры (UTC — галочкой)
+#define UI_FACE_COUNT 4      // 0 — в стиле iOS, 1 — минимум, 2 — перекидные цифры, 3 — датчики (UTC — галочкой)
 
 void ui_init(void);
 void ui_update(void);        // раз в полсекунды

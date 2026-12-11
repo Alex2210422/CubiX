@@ -127,6 +127,9 @@ static void settings_load(void)
         if (u8 == 3) { s_face = 1; s_utc = true; }       // был отдельный «Local + UTC» = «Минимум» + строка UTC
         else if (u8 < UI_FACE_COUNT) s_face = u8;
     }
+    if (nvs_get_u8(h, "face4", &u8) == ESP_OK && u8 < UI_FACE_COUNT) {   // новый ключ: 3 — «Датчики», а не старый «Local + UTC»
+        s_face = u8;
+    }
     if (nvs_get_u8(h, "utc", &u8) == ESP_OK) s_utc = u8 != 0;
     if (nvs_get_u8(h, "saver", &u8) == ESP_OK) s_saver = u8 != 0;
     if (nvs_get_u8(h, "ssbr", &u8) == ESP_OK && u8 < 3) s_ssbr = u8;
@@ -152,7 +155,8 @@ static void settings_save(void)
 {
     nvs_handle_t h;
     if (nvs_open("screen", NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_set_u8(h, "face", (uint8_t)s_face);
+    nvs_set_u8(h, "face", (uint8_t)(s_face < 3 ? s_face : 0));
+    nvs_set_u8(h, "face4", (uint8_t)s_face);
     nvs_set_u16(h, "dim", (uint16_t)s_dim_s);
     nvs_set_u16(h, "off", (uint16_t)s_off_s);
     nvs_set_u8(h, "theme", (uint8_t)s_theme);
@@ -640,6 +644,88 @@ static void face2_update(const struct tm *tm, bool time_ok, bool animate)
     lv_label_set_text(F2.date, buf);
 }
 
+// ---------------------------------------------------------------- циферблат 3: датчики
+// Время как на «iOS», под ним дата (и UTC), черта, крупная температура, внизу влажность и давление со стрелкой.
+static struct { digits_t dg; lv_obj_t *date, *line, *tbig, *tsmall, *trow, *hum, *press; } F3;
+
+static void face3_build(lv_obj_t *p)
+{
+    memset(&F3, 0, sizeof(F3));
+    lv_obj_t *row = mk_digits(p, &F3.dg, &font_clk_thin, 82, 36, 104, C_TIME, C_TIME);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 108);
+    F3.date = mk_label(p, &font_cube_28, C_GREY);
+    lv_obj_align(F3.date, LV_ALIGN_TOP_MID, 0, 220);
+    F3.line = mk_box(p);
+    lv_obj_set_size(F3.line, 280, 2);
+    lv_obj_set_style_bg_color(F3.line, C_LINE, 0);
+    lv_obj_set_style_bg_opa(F3.line, LV_OPA_COVER, 0);
+    lv_obj_align(F3.line, LV_ALIGN_TOP_MID, 0, 266);
+    // «23» крупно + «.4°» мельче сверху справа — в одной строке по центру
+    F3.trow = mk_box(p);
+    lv_obj_set_size(F3.trow, LV_SIZE_CONTENT, 116);
+    lv_obj_set_flex_flow(F3.trow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(F3.trow, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_align(F3.trow, LV_ALIGN_TOP_MID, 0, 278);
+    F3.tbig = mk_label(F3.trow, &font_clk_saver, C_TEXT);
+    F3.tsmall = mk_label(F3.trow, &font_cube_44, C_TEXT);
+    lv_obj_set_style_pad_top(F3.tsmall, 6, 0);
+    lv_obj_set_style_pad_left(F3.tsmall, 4, 0);
+    F3.hum = mk_label(p, &font_cube_28, C_GREY);        // не используется: влажность в одной строке с давлением
+    lv_obj_add_flag(F3.hum, LV_OBJ_FLAG_HIDDEN);
+    F3.press = mk_label(p, &font_cube_28, C_GREY);      // «41%      1013 hPa ↑» по центру
+    lv_label_set_recolor(F3.press, true);
+    lv_obj_align(F3.press, LV_ALIGN_TOP_MID, 0, 400);
+}
+
+static void face3_update(const struct tm *tm, bool time_ok)
+{
+    char buf[64];
+    if (!time_ok) { set_digits(&F3.dg, "----"); lv_label_set_text(F3.date, ""); }
+    else {
+        snprintf(buf, sizeof(buf), "%02d%02d", tm->tm_hour, tm->tm_min);
+        set_digits(&F3.dg, buf);
+        int n = snprintf(buf, sizeof(buf), "%s, %d %.3s", WDAY[tm->tm_wday], tm->tm_mday, MONTH[tm->tm_mon]);
+        bool usb = s_usb_btn && !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
+        if (s_utc && !usb) {
+            time_t now = time(NULL);
+            struct tm u;
+            gmtime_r(&now, &u);
+            snprintf(buf + n, sizeof(buf) - n, "    UTC %02d:%02d", u.tm_hour, u.tm_min);
+        }
+        if (strcmp(lv_label_get_text(F3.date), buf) != 0) lv_label_set_text(F3.date, buf);
+    }
+    // температура: целая часть крупно, десятые и «°» мельче
+    char big[8], small[16];
+    if (sensors_env_ok()) {
+        int tt = (int)lroundf(sensors_temp() * 10);
+        snprintf(big, sizeof(big), "%s%d", tt < 0 ? "-" : "", abs(tt) / 10);
+        snprintf(small, sizeof(small), ".%d°", abs(tt) % 10);
+    } else {
+        strcpy(big, "--");
+        strcpy(small, "°");
+    }
+    if (strcmp(lv_label_get_text(F3.tbig), big) != 0) lv_label_set_text(F3.tbig, big);
+    if (strcmp(lv_label_get_text(F3.tsmall), small) != 0) lv_label_set_text(F3.tsmall, small);
+    char hum[16] = "";
+    if (sensors_has_hum()) snprintf(hum, sizeof(hum), "%d%%      ", (int)lroundf(sensors_hum()));
+    else if (!sensors_env_ok()) strcpy(hum, "--%      ");
+    if (sensors_env_ok()) {
+        int tr = sensors_press_trend();
+        char acc[8];
+        lv_color_t a = C_IOS_RED;
+        snprintf(acc, sizeof(acc), "%02X%02X%02X", a.red, a.green, a.blue);
+        const char *arrow = tr > 0 ? "↑" : tr < 0 ? "↓" : tr == 0 ? "→" : "";
+        if (*arrow) snprintf(buf, sizeof(buf), "%s%d hPa #%s %s#", hum, (int)lroundf(sensors_press()), acc, arrow);
+        else snprintf(buf, sizeof(buf), "%s%d hPa", hum, (int)lroundf(sensors_press()));
+    } else {
+        snprintf(buf, sizeof(buf), "%s---- hPa", hum);
+    }
+    if (strcmp(lv_label_get_text(F3.press), buf) != 0) lv_label_set_text(F3.press, buf);
+    bool usb = s_usb_btn && !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
+    if (usb) lv_obj_add_flag(F3.trow, LV_OBJ_FLAG_HIDDEN);       // кнопка USB-флешки встаёт на это место
+    else lv_obj_remove_flag(F3.trow, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void face_build(int face)
 {
     if (s_face_obj) {
@@ -651,6 +737,7 @@ static void face_build(int face)
     lv_obj_move_background(s_face_obj);
     if (face == 0) face0_build(s_face_obj);
     else if (face == 1) face1_build(s_face_obj);
+    else if (face == 3) face3_build(s_face_obj);
     else face2_build(s_face_obj);
     s_face_built = face;
     ESP_LOGI(TAG, "Clock face %d", face);
@@ -2566,6 +2653,7 @@ void ui_update(void)
     bool awake = ui_is_awake();
     if (s_face_built == 0) face0_update(&tm, time_ok);
     else if (s_face_built == 1) face1_update(&tm, time_ok);
+    else if (s_face_built == 3) face3_update(&tm, time_ok);
     else face2_update(&tm, time_ok, awake && !s_qr_open && !s_cal);
     if (time_ok) {
         snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
@@ -2609,9 +2697,14 @@ void ui_update(void)
     bool usb_btn = !lv_obj_has_flag(s_usb_btn, LV_OBJ_FLAG_HIDDEN);
     // строка «°C / hPa» появится, когда подключим датчик BME280 (пока прячем, чтобы не было прочерков)
     if (s_face_built == 0) face0_env_visible(false, !usb_btn);
+    // «Датчики»: строка влажности/давления уступает место подсказке и кнопке USB
+    if (s_face_built == 3) {
+        if (usb_btn || hint) lv_obj_add_flag(F3.press, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(F3.press, LV_OBJ_FLAG_HIDDEN);
+    }
     // Температура, влажность, давление — внизу на любом циферблате (если датчик есть и место свободно)
     {
-        bool show = sensors_env_ok() && !usb_btn && !hint;
+        bool show = sensors_env_ok() && !usb_btn && !hint && s_face_built != 3;   // на «Датчиках» и так всё крупно
         if (show) {
             float t = sensors_temp();
             int tt = (int)lroundf(t * 10);

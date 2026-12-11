@@ -10,6 +10,7 @@
 #include "driver/i2c_master.h"
 #include "esp_log.h"
 #include "nvs.h"
+#include "esp_timer.h"
 #include "bsp/esp-bsp.h"
 
 static const char *TAG = "sensors";
@@ -179,10 +180,34 @@ static void bh_read(void)
     if (!s_lux_ok) { s_lux_ok = true; ESP_LOGI(TAG, "First light reading: %d lx", (int)s_lux); }
 }
 
+// История давления: точка раз в 10 минут, 19 точек = 3 часа (только в памяти, после перезапуска заново)
+#define PH_N 19
+static float s_ph[PH_N];
+static int s_ph_n;
+static int64_t s_ph_last;
+
+static void press_hist(void)
+{
+    if (!s_env_ok) return;
+    int64_t now = esp_timer_get_time();
+    if (s_ph_n && now - s_ph_last < 600LL * 1000000) return;
+    s_ph_last = now;
+    if (s_ph_n == PH_N) { memmove(s_ph, s_ph + 1, sizeof(float) * (PH_N - 1)); s_ph_n--; }
+    s_ph[s_ph_n++] = s_p;
+}
+
+int sensors_press_trend(void)
+{
+    if (s_ph_n < 7) return 2;                      // меньше часа истории
+    float d = s_p - s_ph[0];
+    float lim = s_ph_n >= PH_N ? 1.0f : 0.6f;      // за 3 ч больше 1 гПа (за час-два — пропорционально меньше)
+    return d > lim ? 1 : d < -lim ? -1 : 0;
+}
+
 void sensors_poll(void)
 {
     if (s_bh) bh_read();
-    if (s_bme) bme_read();
+    if (s_bme) { bme_read(); press_hist(); }
 }
 
 bool  sensors_lux_ok(void)  { return s_lux_ok; }
