@@ -17,6 +17,8 @@ bool audio_play_file(const char *name, int fallback, bool loop);
 bool audio_name_ok(const char *name);
 void audio_stop(void);
 bool audio_busy(void);
+// Кодек динамика (открывается один раз) — им же играет экран «Files»
+void *audio_codec(void);
 // Громкость звуков уведомлений и «Файл получен», 10..100 % (хранится в NVS)
 int  audio_ntf_volume(void);
 bool audio_set_ntf_volume(int pct);

@@ -13,6 +13,10 @@ bool ui_is_lit(void);
 bool ui_is_awake(void);      // экран светится нормально (не погашен и не приглушён)
 bool ui_player_open(void);   // открыт экран плеера (KEY/BOOT — громкость)
 bool ui_cal_step(int d);     // календарь открыт: листать месяц (+1 / -1) кнопками KEY / BOOT
+bool ui_files_boot(void);    // BOOT: на часах открыть «Files», в «Files» закрыть; true — обработано
+bool ui_files_player(void);  // открыт проигрыватель «Files» (KEY/BOOT — громкость)
+void ui_files_vol(int d);
+void ui_files_pause(void);
 
 // Настройки экрана (сохраняются в памяти). dim_s/off_s: через сколько секунд без касаний
 // приглушить/погасить экран, 0 = никогда. night: ночью (22:00–07:00) светить слабее.

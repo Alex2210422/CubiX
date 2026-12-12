@@ -11,6 +11,7 @@
 #include "nvs.h"
 #include <stdio.h>
 #include "esp_heap_caps.h"
+#include "media.h"
 
 static const char *TAG = "audio";
 
@@ -366,10 +367,7 @@ static void audio_task(void *arg)
             s_req_sound = -1;
             s_stop = false;
             const snd_t *snd = file[0] ? snd_get(file, loop) : NULL;   // нет такого — нарисованный кодом
-            if (!s_dev) {
-                s_dev = bsp_audio_codec_speaker_init();
-                if (!s_dev) { ESP_LOGE(TAG, "Speaker codec init failed"); break; }
-            }
+            if (!audio_codec()) { ESP_LOGE(TAG, "Speaker codec init failed"); break; }
             esp_codec_dev_sample_info_t fs = { .sample_rate = RATE, .channel = 2, .bits_per_sample = 16 };
             if (esp_codec_dev_open(s_dev, &fs) != ESP_CODEC_DEV_OK) { ESP_LOGE(TAG, "Codec open failed"); break; }
             esp_codec_dev_set_out_vol(s_dev, CODEC_VOL);
@@ -398,9 +396,20 @@ static bool task_ok(void)
     return true;
 }
 
+void *audio_codec(void)
+{
+    if (!s_dev) s_dev = bsp_audio_codec_speaker_init();
+    return s_dev;
+}
+
 bool audio_play_file(const char *name, int fallback, bool loop)
 {
     if (fallback < 0 || fallback >= AUDIO_SOUND_COUNT) return false;
+    // играет файл с экрана «Files»: уведомления молчат, будильник его останавливает
+    if (media_playing()) {
+        if (!loop) return true;
+        media_stop();
+    }
     if (!task_ok()) return false;
     snprintf(s_req_file, sizeof(s_req_file), "%s", name && audio_name_ok(name) ? name : "");
     s_req_loop = loop;

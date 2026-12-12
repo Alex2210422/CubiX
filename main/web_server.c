@@ -341,6 +341,8 @@ static esp_err_t h_status(httpd_req_t *req)
         }
         cJSON_AddNumberToObject(se, "toff", sensors_toff_get());
         cJSON_AddNumberToObject(se, "tr", sensors_press_trend());
+        cJSON_AddBoolToObject(se, "auto", sensors_auto_get());
+        cJSON_AddNumberToObject(se, "poff", sensors_poff_get());
     }
     cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
     cJSON_AddNumberToObject(sc, "acc", ui_accent_get());
@@ -909,11 +911,15 @@ static esp_err_t h_usb_wsync(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/sens?toff=<десятые °C> — поправка температуры (датчик в корпусе греется)
+// POST /api/sens?toff=<десятые °C>&auto=0|1&poff=<десятые гПа> — поправки датчиков (любой набор)
 static esp_err_t h_sens(httpd_req_t *req)
 {
     char v[8];
-    if (!get_param(req, "toff", v, sizeof(v)) || !sensors_toff_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    bool any = false;
+    if (get_param(req, "toff", v, sizeof(v))) { if (!sensors_toff_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value"); any = true; }
+    if (get_param(req, "poff", v, sizeof(v))) { if (!sensors_poff_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value"); any = true; }
+    if (get_param(req, "auto", v, sizeof(v))) { sensors_auto_set(v[0] == '1'); any = true; }
+    if (!any) return send_err(req, "400 Bad Request", "no value");
     return send_ok(req);
 }
 

@@ -11,6 +11,8 @@
 #include "esp_log.h"
 #include "nvs.h"
 #include "esp_timer.h"
+#include "esp_system.h"
+#include "pmu.h"
 #include "bsp/esp-bsp.h"
 
 static const char *TAG = "sensors";
@@ -18,7 +20,37 @@ static i2c_master_dev_handle_t s_bh, s_bme;
 static bool s_is_bme;                    // true — BME280 (есть влажность), false — BMP280
 static volatile bool s_lux_ok, s_env_ok;
 static volatile float s_lux = -1, s_t, s_h, s_p, s_traw;
-static volatile int s_toff;              // десятые градуса
+static volatile int s_toff;              // десятые градуса (ручная поправка; при автопоправке — добавка к ней)
+static volatile bool s_auto = true;      // автопоправка нагрева (NVS sens/auto)
+static volatile int s_poff = 40;         // поправка давления, десятые гПа (NVS sens/poff): высота мостика ~35 м ≈ +4
+static float s_heat;                     // сглаженный «лишний» нагрев микросхемы питания, °C
+static bool s_heat_ok;
+
+// Автопоправка (подобрана по журналу 11.12, термометр рядом): датчик в корпусе теплее комнаты
+// на постоянные ~3 °C (плата, экран, Wi-Fi) плюс нагрев от зарядки. Зарядку видно по температуре
+// микросхемы питания AXP2101: всё, что выше 38 °C, со сглаживанием ~6 минут, даёт +0,48 °C на градус.
+// После включения питания (холодный кубик) постоянная часть набирается за 15 минут.
+#define AUTO_BASE   3.0f
+#define AUTO_K      0.48f
+#define AUTO_DIE0   38.0f
+#define AUTO_TAU_S  360.0f
+#define AUTO_WARM_S 900.0f
+#define HUM_FRAC    0.3f                 // влажность пересчитываем только под 30 % поправки (полный пересчёт завышал)
+
+static float auto_corr(void)
+{
+    float die = pmu_die_temp();
+    float x = die > AUTO_DIE0 ? die - AUTO_DIE0 : 0;
+    if (die < 1) x = 0;                                  // ещё не прочитана
+    if (!s_heat_ok) { s_heat = x; s_heat_ok = die > 1; }
+    else s_heat += (x - s_heat) * (1.0f - expf(-2.0f / AUTO_TAU_S));   // опрос раз в 2 с
+    float base = AUTO_BASE;
+    if (esp_reset_reason() == ESP_RST_POWERON) {
+        float up = esp_timer_get_time() / 1e6f;
+        if (up < AUTO_WARM_S) base *= up / AUTO_WARM_S;
+    }
+    return -(base + AUTO_K * s_heat);
+}
 static int s_bh_fail, s_bme_fail;
 
 static struct {
@@ -81,8 +113,13 @@ void sensors_init(void)
     if (nvs_open("sens", NVS_READONLY, &h) == ESP_OK) {
         int8_t v;
         if (nvs_get_i8(h, "toff", &v) == ESP_OK) s_toff = v;
+        uint8_t a;
+        if (nvs_get_u8(h, "auto", &a) == ESP_OK) s_auto = a != 0;
+        else s_toff = 0;                                 // первая прошивка с автопоправкой: ручная −3…−4,5 больше не нужна
+        int16_t p;
+        if (nvs_get_i16(h, "poff", &p) == ESP_OK && p >= -100 && p <= 100) s_poff = p;
         nvs_close(h);
-    }
+    } else s_toff = 0;
     if (add_dev(0x23, &s_bh) || add_dev(0x5C, &s_bh)) {
         if (bh_start()) ESP_LOGI(TAG, "Light sensor BH1750 found");
         else ESP_LOGW(TAG, "BH1750 answered but did not start");
@@ -152,13 +189,14 @@ static void bme_read(void)
     }
     // поправка: датчик в корпусе греется от платы. Влажность пересчитываем под исправленную
     // температуру (воды в воздухе столько же, а насыщение при другой температуре другое).
-    double tc = t + s_toff / 10.0;
-    if (s_is_bme && s_toff) {
-        double es = exp(17.62 * t / (243.12 + t)), ec = exp(17.62 * tc / (243.12 + tc));
+    double tc = t + s_toff / 10.0 + (s_auto ? auto_corr() : 0);
+    if (s_is_bme && tc != t) {
+        double th = t + (tc - t) * (s_auto ? HUM_FRAC : 1.0);
+        double es = exp(17.62 * t / (243.12 + t)), ec = exp(17.62 * th / (243.12 + th));
         hum = hum * es / ec;
         if (hum > 100) hum = 100;
     }
-    s_t = (float)tc; s_h = (float)hum; s_p = (float)(p / 100.0); s_traw = (float)t;
+    s_t = (float)tc; s_h = (float)hum; s_p = (float)(p / 100.0 + s_poff / 10.0); s_traw = (float)t;
     if (!s_env_ok) {
         s_env_ok = true;
         ESP_LOGI(TAG, "First reading: %d.%d °C (sensor %d.%d), %d%%, %d hPa",
@@ -220,16 +258,35 @@ float sensors_temp(void)    { return s_t; }
 float sensors_hum(void)     { return s_h; }
 float sensors_press(void)   { return s_p; }
 int   sensors_toff_get(void) { return s_toff; }
+bool  sensors_auto_get(void) { return s_auto; }
+int   sensors_poff_get(void) { return s_poff; }
+
+static void save_sens(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("sens", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_i8(h, "toff", (int8_t)s_toff);
+        nvs_set_u8(h, "auto", s_auto ? 1 : 0);
+        nvs_set_i16(h, "poff", (int16_t)s_poff);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+void sensors_auto_set(bool on) { s_auto = on; save_sens(); }
+
+bool sensors_poff_set(int tenths)
+{
+    if (tenths < -100 || tenths > 100) return false;
+    s_poff = tenths;
+    save_sens();
+    return true;
+}
 
 bool sensors_toff_set(int tenths)
 {
     if (tenths < -100 || tenths > 50) return false;
     s_toff = tenths;
-    nvs_handle_t h;
-    if (nvs_open("sens", NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_i8(h, "toff", (int8_t)tenths);
-        nvs_commit(h);
-        nvs_close(h);
-    }
+    save_sens();
     return true;
 }

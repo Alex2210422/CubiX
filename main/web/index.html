@@ -494,7 +494,9 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
           <div class="kv" id="snHr"><span data-t="sHum"></span><span id="snH"></span></div>
           <div class="kv" id="snPr"><span data-t="sPress"></span><span id="snP"></span></div>
           <div class="kv" id="snLr"><span data-t="sLight"></span><span id="snL"></span></div>
+          <div class="kv" id="sautoRow" style="margin-top:6px;align-items:center"><span data-t="sauto"></span><button class="sw" id="sautoSw" aria-label="auto correction"></button></div>
           <select class="field" id="toffSel" style="margin-top:8px"></select>
+          <select class="field" id="poffSel" style="margin-top:8px"></select>
           <div class="note" data-t="toffNote"></div>
         </div>
       </div>
@@ -656,7 +658,7 @@ var T = {
     fwUp: "Загрузка прошивки… {0}%", fwDone: "Готово! Кубик перезагружается…", fwConfirm: "Установить прошивку «{0}»?",
     usbMtp: "Телефон", usbFlash: "Флешка", usbCharge: "Зарядка",
     urec: "Переподключить к компьютеру", urecNote: "Если компьютер перестал видеть кубик (Windows его усыпила), нажми: кубик переподключится, как будто кабель вынули и вставили. Та же кнопка есть в шторке кубика.", urecDone: "Кубик переподключается…",
-    auto: "Авто", sensors: "Датчики", sTemp: "Температура", sHum: "Влажность", sPress: "Давление", sLight: "Освещённость", toff: "Поправка температуры", toffNote: "Датчик внутри корпуса греется от платы. Сравни с градусником рядом и выбери поправку: например, кубик показывает 26,0, а на самом деле 24,5 — ставь −1,5.", lx: "лк", hpa: "гПа",
+    auto: "Авто", sensors: "Датчики", sTemp: "Температура", sHum: "Влажность", sPress: "Давление", sLight: "Освещённость", toff: "Поправка температуры", toff2: "Добавка к автопоправке", poff: "Поправка давления", sauto: "Автопоправка нагрева", toffNote: "Датчик внутри корпуса греется от платы и зарядки. Автопоправка вычитает этот нагрев сама. Если всё равно расходится с градусником, добавь немного вручную. Давление: кубик меряет там, где стоит; поправка приводит к уровню моря (≈ +1 гПа на 8 м высоты).", lx: "лк", hpa: "гПа",
     muted: "Звук кубика выключен", unmuted: "Звук кубика включён",
     arec: "Переподключаться самому", arecNote: "Если кубик проспал, когда компьютер будил USB, и пропал из проводника, он сам переподключится. Windows при этом покажет окно подключения. Выключено — нажми «Переподключиться» или переткни кабель.",
     wsync: "Файлы с Wi-Fi сразу на компьютере", wsyncNote: "Если компьютер усыпил USB, кубик после файла с Wi-Fi переподключится, и файл сразу появится в проводнике. Windows при этом издаст звук подключения. Выключено — файл появится, когда откроешь кубик на компьютере.",
@@ -708,7 +710,7 @@ var T = {
     fwUp: "Uploading firmware… {0}%", fwDone: "Done! CubiX is restarting…", fwConfirm: "Install firmware “{0}”?",
     usbMtp: "Phone", usbFlash: "Flash drive", usbCharge: "Charge only",
     urec: "Reconnect to computer", urecNote: "If the computer no longer sees CubiX (Windows put it to sleep), tap this: CubiX reconnects as if the cable was unplugged and plugged back in. The same button is in the CubiX shade.", urecDone: "CubiX is reconnecting…",
-    auto: "Auto", sensors: "Sensors", sTemp: "Temperature", sHum: "Humidity", sPress: "Pressure", sLight: "Light", toff: "Temperature correction", toffNote: "The sensor inside the case is warmed by the board. Compare with a thermometer next to it and pick a correction: e.g. CubiX shows 26.0 but it is really 24.5 — choose −1.5.", lx: "lx", hpa: "hPa",
+    auto: "Auto", sensors: "Sensors", sTemp: "Temperature", sHum: "Humidity", sPress: "Pressure", sLight: "Light", toff: "Temperature correction", toff2: "Extra temperature trim", poff: "Pressure correction", sauto: "Auto heat correction", toffNote: "The sensor inside the case is warmed by the board and by charging. Auto correction subtracts that heat. If it still differs from a thermometer, add a small trim. Pressure: CubiX measures where it stands; the correction brings it to sea level (≈ +1 hPa per 8 m of height).", lx: "lx", hpa: "hPa",
     muted: "CubiX sound off", unmuted: "CubiX sound on",
     arec: "Reconnect by itself", arecNote: "If CubiX slept through the computer waking USB and dropped out of Explorer, it reconnects by itself. Windows then shows its device window. Off: press Reconnect or replug the cable.",
     wsync: "Wi-Fi files on the computer right away", wsyncNote: "If the computer has put USB to sleep, CubiX reconnects after a file arrives over Wi-Fi, so the file shows up in Explorer at once. Windows plays its device-connected sound. Off: the file shows up when you open CubiX on the computer.",
@@ -831,7 +833,7 @@ var api = {
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
     "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
     "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1) + "&abr=" + (o.abr === false ? 0 : 1)); },
-  sens: function (toff) { return api.post("/api/sens?toff=" + toff); },
+  sens: function (q) { return api.post("/api/sens?" + q); },
   battery: function (lim) { return api.post("/api/battery?lim=" + lim); },
   alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, 0].join(",")) + "&f" + i + "=" + enc(x.file || "") + "&l" + i + "=" + enc(x.label || ""); }).join("")); },
   sound: function (n, f) { return api.post("/api/sound?n=" + n + (f ? "&f=" + enc(f) : "")); },
@@ -890,7 +892,7 @@ if (demo) (function () {
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
+  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -924,7 +926,7 @@ if (demo) (function () {
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
   api.mute = function (on) { dmute = on; return wait(150, { ok: true }); };
-  api.sens = function (v) { dsens.toff = v; return wait(150, { ok: true }); };
+  api.sens = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="); dsens[p[0]] = p[0] === "auto" ? p[1] === "1" : +p[1]; }); return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
   api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
   api.time = function (e, tz) { dtz = tz; dset = true; return wait(150, { ok: true }); };
@@ -1401,19 +1403,35 @@ function renderSens() {
   $("snTr").classList.toggle("hidden", !se.env); $("snPr").classList.toggle("hidden", !se.env);
   $("snHr").classList.toggle("hidden", !se.hum); $("snLr").classList.toggle("hidden", !se.bh);
   $("toffSel").classList.toggle("hidden", !se.env);
+  $("poffSel").classList.toggle("hidden", !se.env);
+  $("sautoRow").classList.toggle("hidden", !se.env);
+  $("sautoSw").className = "sw" + (se.auto !== false ? " on" : "");
   if (se.env) { $("snT").textContent = f1(se.t) + " °C"; $("snP").textContent = se.p + " " + t("hpa"); }
   if (se.hum) $("snH").textContent = se.h + "%";
   if (se.bh) $("snL").textContent = se.lux + " " + t("lx");
   if (document.activeElement !== $("toffSel")) {
     var o = [];
-    for (var v = -100; v <= 50; v += 5) o.push('<option value="' + v + '">' + t("toff") + ": " + (v > 0 ? "+" : v < 0 ? "−" : "") + f1(Math.abs(v) / 10) + " °C</option>");
+    var lbl = t(se.auto !== false ? "toff2" : "toff");
+    for (var v = -100; v <= 50; v += 5) o.push('<option value="' + v + '">' + lbl + ": " + (v > 0 ? "+" : v < 0 ? "−" : "") + f1(Math.abs(v) / 10) + " °C</option>");
     $("toffSel").innerHTML = o.join("");
     $("toffSel").value = String(se.toff || 0);
   }
+  if (document.activeElement !== $("poffSel")) {
+    var q = [];
+    for (var w = -100; w <= 100; w += 5) q.push('<option value="' + w + '">' + t("poff") + ": " + (w > 0 ? "+" : w < 0 ? "−" : "") + f1(Math.abs(w) / 10) + " " + t("hpa") + "</option>");
+    $("poffSel").innerHTML = q.join("");
+    $("poffSel").value = String(se.poff != null ? se.poff : 40);
+  }
 }
+function sensSave(q, apply) {
+  api.sens(q).then(function () { if (st && st.sens) apply(st.sens); renderSens(); toast(t("nightSaved")); setTimeout(poll, 2500); }).catch(function (e) { toast(t("error", e.message)); });
+}
+$("sautoSw").onclick = function () { var on = !(st && st.sens && st.sens.auto !== false); sensSave("auto=" + (on ? 1 : 0), function (s) { s.auto = on; }); };
+$("poffSel").onchange = function () { var v = +this.value; this.blur(); sensSave("poff=" + v, function (s) { s.poff = v; }); };
 $("toffSel").onchange = function () {
   var v = +this.value;
-  api.sens(v).then(function () { if (st && st.sens) st.sens.toff = v; toast(t("nightSaved")); setTimeout(poll, 2500); }).catch(function (e) { toast(t("error", e.message)); });
+  this.blur();
+  sensSave("toff=" + v, function (s) { s.toff = v; });
 };
 $("qkBr").oninput = function () { $("qkV").textContent = this.value + "%"; };
 $("qkBr").onchange = function () { var v = +this.value; this.blur(); saveScreen({ br: v }); };

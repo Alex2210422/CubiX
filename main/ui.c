@@ -26,6 +26,12 @@
 #include "health.h"
 #include <sys/time.h>
 #include <time.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <unistd.h>
+#include <strings.h>
+#include "jpeg_decoder.h"
+#include "media.h"
 
 LV_FONT_DECLARE(font_cube_20);
 LV_FONT_DECLARE(font_cube_28);
@@ -2293,6 +2299,8 @@ static void nl_open(void)
 
 }
 
+#include "ui_files.inc"
+
 // ---------------------------------------------------------------- будильник звонит
 static void ring_tap_cb(lv_event_t *e)
 {
@@ -2310,6 +2318,7 @@ static void ring_show(bool on)
     cal_close(false);
     nt_close();
     nl_close();
+    fl_close();
     if (s_qr_open) ui_toggle_qr();
     s_ring = lv_obj_create(s_scr);
     lv_obj_remove_style_all(s_ring);
@@ -2366,6 +2375,7 @@ static void gesture_cb(lv_event_t *e)
     s_gesture = true;
     if (!ui_is_awake()) { ui_wake(); return; }
     if (alarm_ringing()) return;
+    if (s_fl) return;                                                                    // Files: свайпы — только у строк (удаление)
     if (s_qr_open) {                                                                     // QR: вниз — спрятать
         if (dir == LV_DIR_BOTTOM) ui_toggle_qr();
         return;
@@ -2551,6 +2561,10 @@ void ui_init(void)
     lv_obj_align(l_env, LV_ALIGN_BOTTOM_MID, 0, -66);
     lv_obj_add_flag(l_env, LV_OBJ_FLAG_HIDDEN);
     l_newf = mk_label(s_main, &font_cube_20, C_ACCENT);      // новые файлы — слева от будильника
+    lv_obj_add_flag(l_newf, LV_OBJ_FLAG_CLICKABLE);               // касание значка — список файлов
+    lv_obj_set_ext_click_area(l_newf, 24);
+    lv_obj_add_event_cb(l_newf, press_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(l_newf, newf_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
     wsig_build(s_srow);                                        // уровень Wi-Fi вместо значка, когда подключены
     bt_build(s_srow);                                          // Bluetooth — справа от Wi-Fi
     l_usbi = mk_label(s_srow, &font_cube_20, C_MUTED);        // USB — компьютер открыл кубик (режим «Телефон»)
@@ -2992,7 +3006,7 @@ void ui_update(void)
             ble_cfg_t cfg;
             ble_cfg_get(&cfg);
             if (!cfg.pauto) pend = false;
-            else if (!s_cal && !s_shade && !s_nl && !s_qr_open && !s_nt && !s_fr && !ringing && !st.ota_running) {
+            else if (!s_cal && !s_shade && !s_nl && !s_fl && !s_qr_open && !s_nt && !s_fr && !ringing && !st.ota_running) {
                 pl_open();
                 s_pl_auto = true;
                 pend = false;
@@ -3004,6 +3018,7 @@ void ui_update(void)
         }
     }
     if (s_nl && idle_ms > NL_AUTOCLOSE_MS) nl_close();
+    fl_idle_close(idle_ms);
     if (s_shade) shade_fill_sound();
 
     // Яркость: AMOLED боится выгорания — приглушаем и гасим экран, когда им не пользуются

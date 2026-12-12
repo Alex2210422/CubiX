@@ -10,3 +10,5 @@ dependencies:
   espressif/mdns: "^1.4.0"
   # USB-флешка (MSC) для режима «флешка»
   espressif/esp_tinyusb: "^3.0.1"
+  # JPEG: картинки в «Files» (уменьшение при распаковке)
+  espressif/esp_jpeg: "^1.3.0"

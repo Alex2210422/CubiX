@@ -107,6 +107,26 @@ static void on_button(btn_id_t id, btn_event_t ev)
         if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }
         return;
     }
+    // Проигрыватель «Files»: KEY — громче, BOOT — тише (держать — дальше); PWR — пауза
+    {
+        bool fp = false, dark = false;
+        if (LOCK()) { fp = ui_files_player(); dark = fp && !ui_is_lit(); UNLOCK(); }
+        if (dark && (id == BTN_KEY || id == BTN_BOOT)) {          // экран погас: нажатие только будит
+            if (ev == BTN_SHORT || ev == BTN_RELEASE) { if (LOCK()) { ui_wake(); UNLOCK(); } }
+            return;
+        }
+        if (fp && (id == BTN_KEY || id == BTN_BOOT)) {
+            if (ev == BTN_SHORT || ev == BTN_REPEAT) {
+                bool up = (id == BTN_KEY) != keys_swapped();
+                if (LOCK()) { ui_files_vol(up ? +5 : -5); lv_display_trigger_activity(NULL); UNLOCK(); }
+            }
+            return;
+        }
+        if (fp && !dark && id == BTN_PWR && ev == BTN_SHORT) {
+            if (LOCK()) { ui_files_pause(); lv_display_trigger_activity(NULL); UNLOCK(); }
+            return;
+        }
+    }
     // Экран плеера светится: PWR — пауза / дальше (экран погаснет сам по таймеру)
     if (id == BTN_PWR && ev == BTN_SHORT && ui_player_open() && ui_is_lit()) {
         ble_music_cmd(2);
@@ -139,7 +159,7 @@ static void on_button(btn_id_t id, btn_event_t ev)
         if (ev == BTN_SHORT) ui_toggle_screen();
         break;
     case BTN_BOOT:
-        ui_wake();
+        if (ev != BTN_SHORT || !ui_files_boot()) ui_wake();   // на часах — «Files», в «Files» — закрыть
         break;
     default:
         break;
