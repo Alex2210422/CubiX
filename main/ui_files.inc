@@ -239,7 +239,6 @@ static void fv_img_del_cb(lv_event_t *e)
 {
     fv_img_t *im = lv_event_get_user_data(e);
     if (!im) return;
-    lv_image_cache_drop(&im->dsc);
     heap_caps_free(im->px);
     lv_free(im);
 }

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "lvgl.h"
+#include "lvgl_private.h"       // lv_image_decoder_dsc_t — PNG в «Files»
 #include "freertos/FreeRTOS.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
