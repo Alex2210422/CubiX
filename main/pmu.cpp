@@ -137,3 +137,8 @@ void pmu_poll(void)
     st->batt_percent = pct;
     app_state_unlock();
 }
+
+extern "C" void pmu_power_off(void)
+{
+    s_pmu.shutdown();
+}

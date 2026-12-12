@@ -877,6 +877,28 @@ static esp_err_t h_reboot(httpd_req_t *req)
     return ESP_OK;
 }
 
+static void poweroff_cb(void *arg)
+{
+    esp_ota_mark_app_valid_cancel_rollback();
+    pmu_power_off();
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    ESP_LOGW(TAG, "Power off did not work (USB power keeps CubiX on?), restarting");
+    esp_restart();
+}
+
+static esp_err_t h_poweroff(httpd_req_t *req)
+{
+    ESP_LOGW(TAG, "Turning off from the web page");
+    send_ok(req);
+    static esp_timer_handle_t t = NULL;
+    if (!t) {
+        const esp_timer_create_args_t a = { .callback = poweroff_cb, .name = "poweroff" };
+        esp_timer_create(&a, &t);
+    }
+    esp_timer_start_once(t, 1500 * 1000);
+    return ESP_OK;
+}
+
 /* ------------------------------------------------------------------ USB-флешка */
 
 static const char *usb_state_name(usb_state_t s)
@@ -1279,6 +1301,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/sens",        .method = HTTP_POST, .handler = h_sens },
         { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
+        { .uri = "/api/poweroff",    .method = HTTP_POST, .handler = h_poweroff },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },
         { .uri = "/api/journal",     .method = HTTP_GET,  .handler = g_journal },
         { .uri = "/api/sd/format",   .method = HTTP_POST, .handler = h_sd_format },

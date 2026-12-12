@@ -593,6 +593,7 @@ static void fl_tick(lv_timer_t *t)
 static void fl_open(void)
 {
     if (s_fl) return;
+    lv_display_trigger_activity(NULL);                // открыли кнопкой: отсчёт «15 с без касаний» — заново
     ui_newfiles_clear();
     s_fl = lv_obj_create(s_scr);
     lv_obj_remove_style_all(s_fl);

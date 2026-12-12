@@ -14,6 +14,7 @@ void pmu_poll(void);
 float pmu_die_temp(void);  // температура микросхемы питания (нагрев от зарядки), °C
 int  pmu_charge_limit(void);
 bool pmu_set_charge_limit(int pct);
+void pmu_power_off(void);   // выключить кубик (включить снова — держать PWR)
 
 #ifdef __cplusplus
 }
