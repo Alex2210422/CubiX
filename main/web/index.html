@@ -1528,7 +1528,13 @@ function pump() {
     updateDock(); return;
   }
   active = job; job.state = "run";
-  job.req = api.upload(job.dir, job.file, function (p) { job.prog = p; renderUploads(); });
+  job.t0 = Date.now(); job.spd = "";
+  job.req = api.upload(job.dir, job.file, function (p) {
+    job.prog = p;
+    var dt = (Date.now() - job.t0) / 1000;                // скорость: сколько ушло с начала файла
+    if (dt > 0.7) job.spd = (p * job.file.size / dt / 1048576).toFixed(1) + " MB/s";
+    renderUploads();
+  });
   job.req.promise.then(function (r) { job.state = "done"; job.prog = 1; job.name = r.name; batch.done++; poll(); })
     .catch(function (e) { job.state = e.message === "abort" ? "cancel" : "err"; job.err = e.message; })
     .then(function () { active = null; renderUploads(); pump(); });
@@ -1539,7 +1545,7 @@ function renderUploads() {
   $("upTitle").classList.toggle("hidden", !any); list.classList.toggle("hidden", !any);
   list.innerHTML = queue.slice().reverse().map(function (j, ri) {
     var idx = queue.length - 1 - ri, cls = j.state === "done" ? "done" : j.state === "err" || j.state === "cancel" ? "err" : "";
-    var s = j.state === "queued" ? t("queued") : j.state === "done" ? t("done") : j.state === "err" ? t("failed") : j.state === "cancel" ? t("cancelled") : Math.round(j.prog * 100) + "%";
+    var s = j.state === "queued" ? t("queued") : j.state === "done" ? t("done") : j.state === "err" ? t("failed") : j.state === "cancel" ? t("cancelled") : Math.round(j.prog * 100) + "%" + (j.spd ? " · " + j.spd : "");
     return '<div class="up ' + cls + '"><div class="body"><div class="top"><b>' + esc(j.name || j.file.name) + "</b><span>" + fmtSize(j.file.size) + " · " + s +
       '</span></div><div class="bar"><i style="width:' + Math.round(j.prog * 100) + '%"></i></div></div>' +
       (j.state === "queued" || j.state === "run" ? '<button class="ib more" data-x="' + idx + '" aria-label="cancel">' + ico("x") + "</button>" : "") + "</div>";
@@ -1556,7 +1562,7 @@ function updateDock() {
   dock.classList.toggle("hidden", !running || screen === "send" || selecting);
   if (!running) return;
   var n = batch.done + 1, pct = Math.round(active.prog * 100);
-  $("upDockLbl").textContent = t("upProg", Math.min(n, batch.total), batch.total, pct);
+  $("upDockLbl").textContent = t("upProg", Math.min(n, batch.total), batch.total, pct) + (active.spd ? " · " + active.spd : "");
   $("upDockBar").style.width = pct + "%";
 }
 $("upDockX").onclick = function () { queue.forEach(function (j) { if (j.state === "queued") j.state = "cancel"; }); if (active) active.req.abort(); };

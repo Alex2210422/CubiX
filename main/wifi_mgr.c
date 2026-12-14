@@ -255,7 +255,8 @@ void wifi_mgr_start(void)
     } else {
         dns_captive_start();
     }
-    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    // Без Bluetooth — без экономии энергии Wi-Fi: передача файлов быстрее (с Bluetooth она обязательна)
+    esp_wifi_set_ps(ble_enabled() ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
     s_connect_start_ms = app_millis();
     esp_err_t serr = esp_wifi_start();
     if (serr != ESP_OK) health_log("Wi-Fi start failed: %s", esp_err_to_name(serr));

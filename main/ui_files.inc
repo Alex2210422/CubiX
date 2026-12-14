@@ -405,10 +405,14 @@ static void fp_open(const char *path)
     lv_obj_set_pos(h, 32, 38);
     fl_pill(s_fp, "Back", fp_close_cb);
 
-    lv_obj_t *n = mk_label(s_fp, &font_cube_28, C_TEXT);
-    lv_obj_set_width(n, 420);
-    lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
-    lv_label_set_text(n, fl_base(path));
+    lv_obj_t *n = mk_label(s_fp, &font_cube_28, C_TEXT);   // одна строка; длинное имя — бегущей строкой
+    lv_obj_set_size(n, 420, lv_font_get_line_height(&font_cube_28));
+    lv_label_set_long_mode(n, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    char nm[200];
+    strlcpy(nm, fl_base(path), sizeof(nm));
+    char *dot = strrchr(nm, '.');
+    if (dot && dot != nm) *dot = 0;                   // без «.mp3»
+    lv_label_set_text(n, nm);
     lv_obj_align(n, LV_ALIGN_TOP_MID, 0, 116);
 
     s_fp_time = mk_label(s_fp, &font_clk_64, C_TEXT);
@@ -551,7 +555,7 @@ static void fl_fill(void)
         lv_obj_set_style_border_width(it, 1, 0);
         lv_obj_set_style_border_color(it, C_LINE, 0);
         lv_obj_t *n = mk_label(it, &font_cube_28, media ? C_TEXT : C_MSG);
-        lv_obj_set_width(n, 416);
+        lv_obj_set_size(n, 416, lv_font_get_line_height(&font_cube_28));   // одна строка, хвост — «...»
         lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_LEFT, 0);
         lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
         lv_label_set_text(n, fl_base(f->path));

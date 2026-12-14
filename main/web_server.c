@@ -44,14 +44,16 @@ extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[]   asm("_binary_index_html_end");
 
 // Буфер для файлов: лучше во внутренней памяти (SD-карта пишет напрямую). С Bluetooth её мало — 8 КБ;
-// без него пробуем 16 КБ (быстрее). Нет куска 8 КБ — во внешней (медленнее, но загрузка не сорвётся).
+// без него пробуем 32 или 16 КБ (быстрее). Нет куска 8 КБ — во внешней (медленнее, но загрузка не сорвётся).
 // Запросы сервер обрабатывает по одному, поэтому размер текущего буфера можно держать в одной переменной.
 static int s_io_cur = 8 * 1024;
 #define IO_BUF_SIZE   s_io_cur
 static void *io_buf_alloc(void)
 {
     if (!ble_enabled()) {
-        void *p = heap_caps_malloc(16 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        void *p = heap_caps_malloc(32 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (p) { s_io_cur = 32 * 1024; return p; }
+        p = heap_caps_malloc(16 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         if (p) { s_io_cur = 16 * 1024; return p; }
     }
     s_io_cur = 8 * 1024;
@@ -576,13 +578,21 @@ static esp_err_t h_upload(httpd_req_t *req)
     size_t left = req->content_len;
     bool fail = false;
     int timeouts = 0;
+    // Копим полный буфер и пишем на карту одним куском: Wi-Fi отдаёт по 1–6 КБ,
+    // а карта пишет большие куски гораздо быстрее мелких
+    size_t have = 0;
     while (left > 0) {
-        int n = httpd_req_recv(req, buf, left < IO_BUF_SIZE ? left : IO_BUF_SIZE);
+        size_t room = IO_BUF_SIZE - have;
+        int n = httpd_req_recv(req, buf + have, left < room ? left : room);
         if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 5) continue;
         if (n <= 0) { fail = true; break; }
         timeouts = 0;
-        if (fwrite(buf, 1, n, f) != (size_t)n) { fail = true; break; }
+        have += n;
         left -= n;
+        if (have == (size_t)IO_BUF_SIZE || left == 0) {
+            if (fwrite(buf, 1, have, f) != have) { fail = true; break; }
+            have = 0;
+        }
     }
     free(buf);
     fclose(f);
