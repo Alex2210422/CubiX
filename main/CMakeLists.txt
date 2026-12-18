@@ -43,3 +43,13 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=mtp_op_get_device_property")
 idf_component_get_property(tusb_dir espressif__esp_tinyusb COMPONENT_DIR)
 target_include_directories(${COMPONENT_LIB} PRIVATE "${tusb_dir}/include_private")
+
+# PROBE: показать заголовки SMB-компонента в логе сборки
+idf_component_get_property(smb_dir mrwheel__smb_server COMPONENT_DIR)
+file(GLOB_RECURSE smb_files "${smb_dir}/*.h" "${smb_dir}/README.md" "${smb_dir}/Kconfig" "${smb_dir}/CMakeLists.txt" "${smb_dir}/idf_component.yml")
+file(GLOB_RECURSE smb_all RELATIVE "${smb_dir}" "${smb_dir}/*")
+message(STATUS "SMBPROBE files: ${smb_all}")
+foreach(f ${smb_files})
+  file(READ "${f}" c)
+  message(STATUS "SMBPROBE ===== ${f}\n${c}")
+endforeach()
