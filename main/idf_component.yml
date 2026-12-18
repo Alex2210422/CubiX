@@ -13,4 +13,4 @@ dependencies:
   # JPEG: картинки в «Files» (уменьшение при распаковке)
   espressif/esp_jpeg: "^1.3.0"
   # Пробно: сетевой диск для iPhone (SMB)
-  mrwheel/smb_server: "^0.3.0"
+  mrwheel/smb_server: "*"
