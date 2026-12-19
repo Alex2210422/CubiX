@@ -11,6 +11,7 @@
 #include "smb_server.h"
 #include "storage.h"
 #include "health.h"
+#include "app_state.h"
 
 static const char *TAG = "smb";
 static bool s_on;
@@ -90,4 +91,13 @@ esp_err_t smb_share_set(bool on)
     s_on = on;
     if (!on) { stop(); s_err[0] = 0; }
     return ESP_OK;                                   // включение — после перезапуска (см. h_smb)
+}
+
+// Настоящий размер карты для сетевого диска (иначе сервер показывает заглушку 512 МБ)
+void smb_fs_space(uint64_t *total, uint64_t *avail)
+{
+    app_state_t *st = app_state_lock();
+    uint64_t t = st->storage_total, f = st->storage_free;
+    app_state_unlock();
+    if (t) { *total = t; *avail = f; }
 }
