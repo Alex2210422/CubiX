@@ -484,9 +484,9 @@ static int smb_protocol_variable_data(
 
 static uint64_t smb_protocol_filetime(time_t seconds)
 {
-  if (seconds < 0)
+  if (seconds < 946684800)   //-- no date (FAT root = 0) -> 1 Jan 2000, not "31 Dec 1969"
   {
-    return 0;
+    seconds = 946684800;
   }
 
   return ((uint64_t)seconds + 11644473600ULL) * 10000000ULL;
@@ -2098,7 +2098,7 @@ static int smb_protocol_handle_session_setup(
   //-- Build session setup response body (starts after 64-byte header)
   uint8_t *resp_body = response + SMB2_HEADER_SIZE;
   smb2_put_u16_le(resp_body + 0, 9);   //-- structure_size
-  smb2_put_u16_le(resp_body + 2, first_session_setup ? 0 : SMB2_SESSION_FLAG_IS_GUEST);
+  smb2_put_u16_le(resp_body + 2, 0);   //-- not IS_GUEST: Apple clients mount guest sessions read-only (any name/password accepted)
   smb2_put_u16_le(resp_body + 4, security_token_offset);
   smb2_put_u16_le(resp_body + 6, security_token_length);
   if (security_token_length != 0)
