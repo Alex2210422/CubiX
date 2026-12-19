@@ -565,6 +565,12 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         </div>
       </div>
       <div class="panel">
+        <h4 data-t="smbT"></h4>
+        <div class="kv" style="align-items:center"><span data-t="smbOn"></span><button class="sw" id="smbSw" aria-label="network drive"></button></div>
+        <div class="note" id="smbState"></div>
+        <div class="note" data-t="smbNote"></div>
+      </div>
+      <div class="panel">
         <h4 data-t="justGot"></h4>
         <select class="field" id="recentSel"></select>
         <div class="note" data-t="recentNote"></div>
@@ -660,6 +666,7 @@ var T = {
     urec: "Переподключить к компьютеру", urecNote: "Если компьютер перестал видеть кубик (Windows его усыпила), нажми: кубик переподключится, как будто кабель вынули и вставили. Та же кнопка есть в шторке кубика.", urecDone: "Кубик переподключается…",
     auto: "Авто", sensors: "Датчики", sTemp: "Температура", sHum: "Влажность", sPress: "Давление", sLight: "Освещённость", toff: "Поправка температуры", toff2: "Добавка к автопоправке", poff: "Поправка давления", sauto: "Автопоправка нагрева", toffNote: "Датчик внутри корпуса греется от платы и зарядки. Автопоправка вычитает этот нагрев сама. Если всё равно расходится с градусником, добавь немного вручную. Давление: кубик меряет там, где стоит; поправка приводит к уровню моря (≈ +1 гПа на 8 м высоты).", lx: "лк", hpa: "гПа",
     muted: "Звук кубика выключен", unmuted: "Звук кубика включён",
+    smbT: "Сетевой диск (проба)", smbOn: "Включить", smbRun: "Работает. В iPhone: «Файлы» → ⋯ → «Подключиться к серверу» → {0} → «Гость».", smbMem: "Не хватает памяти: выключи Bluetooth и включи снова.", smbFlash: "Не работает в режиме USB «Флешка».", smbStor: "Нет карты.", smbErr: "Не запустился: {0}", smbNote: "Карта кубика как сетевая папка в iPhone «Файлы» и на компьютере (SMB). Без пароля: любой в этой сети Wi-Fi может открыть и удалить файлы. Пока работает, занимает ~25 КБ памяти, поэтому обычно только с выключенным Bluetooth.",
     arec: "Переподключаться самому", arecNote: "Если кубик проспал, когда компьютер будил USB, и пропал из проводника, он сам переподключится. Windows при этом покажет окно подключения. Выключено — нажми «Переподключиться» или переткни кабель.",
     wsync: "Файлы с Wi-Fi сразу на компьютере", wsyncNote: "Если компьютер усыпил USB, кубик после файла с Wi-Fi переподключится, и файл сразу появится в проводнике. Windows при этом издаст звук подключения. Выключено — файл появится, когда откроешь кубик на компьютере.",
     usbNote: "Телефон (MTP): компьютер видит кубик как телефон Android. Файлы доступны и на компьютере, и здесь одновременно, ничего переключать не надо. Буквы диска нет, некоторые программы открывают файл только после копирования на компьютер. Флешка: кубик виден как обычная флешка, но файлы в это время только у компьютера. Зарядка: компьютер кубик не видит. После смены кубик перезапустится. По USB медленнее, чем по Wi-Fi: большие файлы удобнее по Wi-Fi.",
@@ -712,6 +719,7 @@ var T = {
     urec: "Reconnect to computer", urecNote: "If the computer no longer sees CubiX (Windows put it to sleep), tap this: CubiX reconnects as if the cable was unplugged and plugged back in. The same button is in the CubiX shade.", urecDone: "CubiX is reconnecting…",
     auto: "Auto", sensors: "Sensors", sTemp: "Temperature", sHum: "Humidity", sPress: "Pressure", sLight: "Light", toff: "Temperature correction", toff2: "Extra temperature trim", poff: "Pressure correction", sauto: "Auto heat correction", toffNote: "The sensor inside the case is warmed by the board and by charging. Auto correction subtracts that heat. If it still differs from a thermometer, add a small trim. Pressure: CubiX measures where it stands; the correction brings it to sea level (≈ +1 hPa per 8 m of height).", lx: "lx", hpa: "hPa",
     muted: "CubiX sound off", unmuted: "CubiX sound on",
+    smbT: "Network drive (beta)", smbOn: "Turn on", smbRun: "Running. On iPhone: Files → ⋯ → Connect to Server → {0} → Guest.", smbMem: "Not enough memory: turn Bluetooth off, then turn this on again.", smbFlash: "Does not work in USB Flash drive mode.", smbStor: "No card.", smbErr: "Did not start: {0}", smbNote: "The CubiX card as a network folder in iPhone Files and on a computer (SMB). No password: anyone on this Wi-Fi can open and delete files. While on it uses ~25 KB of memory, so usually only with Bluetooth off.",
     arec: "Reconnect by itself", arecNote: "If CubiX slept through the computer waking USB and dropped out of Explorer, it reconnects by itself. Windows then shows its device window. Off: press Reconnect or replug the cable.",
     wsync: "Wi-Fi files on the computer right away", wsyncNote: "If the computer has put USB to sleep, CubiX reconnects after a file arrives over Wi-Fi, so the file shows up in Explorer at once. Windows plays its device-connected sound. Off: the file shows up when you open CubiX on the computer.",
     usbNote: "Phone (MTP): the computer sees CubiX like an Android phone. Files are available on the computer and here at the same time, nothing to switch. There is no drive letter, and some programs open a file only after it is copied to the computer. Flash drive: CubiX shows up as a normal USB drive, but meanwhile the files belong to the computer only. Charge only: the computer does not see CubiX. CubiX restarts after a change. USB is slower than Wi-Fi, so big files are easier over Wi-Fi.",
@@ -847,6 +855,7 @@ var api = {
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
   usbWsync: function (on) { return api.post("/api/usb/wsync?on=" + (on ? 1 : 0)); },
   usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
+  smb: function (on) { return api.post("/api/smb?on=" + (on ? 1 : 0)); },
   mute: function (on) { return api.post("/api/mute?on=" + (on ? 1 : 0)); },
   usbReconnect: function () { return api.post("/api/usb/reconnect"); },
   time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
@@ -927,6 +936,7 @@ if (demo) (function () {
   api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
+  api.smb = function (on) { return wait(150, { ok: true }); };
   api.mute = function (on) { dmute = on; return wait(150, { ok: true }); };
   api.sens = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="); dsens[p[0]] = p[0] === "auto" ? p[1] === "1" : +p[1]; }); return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
@@ -1465,6 +1475,14 @@ function renderUsb() {
   $("wsyncBox").classList.toggle("hidden", m !== "mtp");
   $("wsyncSw").className = "sw" + (u.wsync ? " on" : "");
   $("arecSw").className = "sw" + (u.arec ? " on" : "");
+  renderSmb();
+}
+function renderSmb() {
+  var m = (st && st.smb) || {}, el = $("smbState");
+  $("smbSw").className = "sw" + (m.on ? " on" : "");
+  var tx = "";
+  if (m.on) tx = m.run ? t("smbRun", "smb://" + location.hostname) : m.err === "memory" ? t("smbMem") : m.err === "flash" ? t("smbFlash") : m.err === "storage" ? t("smbStor") : m.err ? t("smbErr", m.err) : "";
+  el.textContent = tx; el.classList.toggle("hidden", !tx);
 }
 var recentKey = "";
 function renderStatus() {
@@ -1791,6 +1809,10 @@ $("usbRecBtn").onclick = function () {
   var b = this; b.disabled = true;
   api.usbReconnect().then(function () { toast(t("urecDone")); })
     .catch(function (e) { toast(t("error", e.message)); }).then(function () { setTimeout(function () { b.disabled = false; }, 2000); });
+};
+$("smbSw").onclick = function () {
+  var on = !(st && st.smb && st.smb.on);
+  api.smb(on).then(function () { setTimeout(poll, 600); }).catch(function (e) { toast(t("error", e.message)); });
 };
 $("arecSw").onclick = function () {
   var on = !(st && st.usb && st.usb.arec);

@@ -30,6 +30,7 @@
 #include "ble.h"
 #include "imu.h"
 #include "sensors.h"
+#include "smb_share.h"
 #include "driver/temperature_sensor.h"
 
 static const char *TAG = "main";
@@ -238,6 +239,7 @@ void app_main(void)
     wifi_mgr_start();
     ram_step("wifi");
     web_server_start();
+    smb_share_init();    // сетевой диск (если включён в Настройках)
     ram_step("web");
     xTaskCreate(confirm_firmware_task, "fw_confirm", 3072, NULL, 2, NULL);
 

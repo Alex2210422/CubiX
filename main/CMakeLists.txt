@@ -22,6 +22,7 @@ idf_component_register(
         "imu.c"
         "sensors.c"
         "media.c"
+        "smb_share.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
