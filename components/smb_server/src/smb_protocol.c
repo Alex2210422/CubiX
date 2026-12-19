@@ -1023,9 +1023,22 @@ static size_t smb_protocol_fill_file_info(
   {
     //-- MS-FSCC 2.4.26: a single zeroed FILE_STREAM_INFORMATION entry
     //-- (StreamNameLength = 0) advertises "no named streams" to the client.
-    if (capacity < 24) return 0;
-    memset(output, 0, 24);
-    return 24;
+    //-- CubiX patch: a file lists its default "::$DATA" stream, a folder none.
+    if (S_ISDIR(st->st_mode))
+    {
+      if (capacity < 24) return 0;
+      memset(output, 0, 24);
+      return 24;
+    }
+    static const char sname[] = "::$DATA";
+    size_t n = 2 * (sizeof(sname) - 1);
+    if (capacity < 24 + n) return 0;
+    memset(output, 0, 24 + n);
+    smb2_put_u32_le(output + 4, (uint32_t)n);
+    smb2_put_u64_le(output + 8, size);
+    smb2_put_u64_le(output + 16, (size + 4095) & ~4095ULL);
+    for (size_t i = 0; i < sizeof(sname) - 1; i++) smb2_put_u16_le(output + 24 + 2 * i, (uint8_t)sname[i]);
+    return 24 + n;
   }
   if (info_class == FileAllInformation)
   {
@@ -1158,7 +1171,7 @@ static int smb_protocol_handle_query_info(
         static const char fs[] = "FAT32";
         len = 12 + 2 * (sizeof(fs) - 1);
         if (capacity < len) break;
-        smb2_put_u32_le(info, 0x0000000E);   //-- + FILE_PERSISTENT_ACLS: client then reads our Everyone-full ACL
+        smb2_put_u32_le(info, 0x0004000E);   //-- + FILE_NAMED_STREAMS: iOS Files mounts read-only without it (Samba fix = streams_xattr)
         smb2_put_u32_le(info + 4, 255);
         smb2_put_u32_le(info + 8, 2 * (sizeof(fs) - 1));
         for (size_t i = 0; i < sizeof(fs) - 1; i++) smb2_put_u16_le(info + 12 + 2 * i, (uint8_t)fs[i]);
