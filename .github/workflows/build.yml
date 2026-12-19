@@ -57,3 +57,16 @@ jobs:
             out/cubix.bin
             out/cubix_full.bin
           make_latest: true
+
+      - name: Publish experimental pre-release (dev branch)
+        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: exp-${{ github.run_number }}
+          name: CubiX 1.0.${{ github.run_number }} (experiment)
+          body: Пробная сборка из рабочей ветки (ESP-IDF 6). Откат — обычная сборка build-193.
+          files: |
+            out/cubix.bin
+            out/cubix_full.bin
+          prerelease: true
+          make_latest: false
