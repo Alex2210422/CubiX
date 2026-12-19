@@ -541,6 +541,14 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
           <button class="btn ghost wide" id="manualBtn" data-t="manual"></button>
           <button class="btn danger wide" id="forgetBtn" data-t="forget"></button>
         </div>
+        <div class="kv" style="align-items:center;margin-top:12px"><span data-t="sipT"></span><button class="sw" id="sipSw" aria-label="fixed address"></button></div>
+        <div class="stack hidden" id="sipBox">
+          <input class="field" id="sipIp" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <input class="field" id="sipMask" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <input class="field" id="sipGw" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <button class="btn wide" id="sipSave" data-t="sipSave"></button>
+        </div>
+        <div class="note" data-t="sipNote"></div>
       </div>
       <div class="panel">
         <h4 data-t="clock"></h4>
@@ -656,6 +664,7 @@ var T = {
     sd: "Карта microSD", flash: "Память кубика", free: "свободно {0} из {1}",
     settings: "Настройки", setupTitle: "Настройка Wi-Fi", setupHint: "Выберите сеть Wi-Fi и введите пароль. Кубик подключится к ней, а эта временная сеть через минуту выключится. Новый адрес появится на экране кубика.",
     network: "Сеть", address: "Адрес", scan: "Найти сети", scanning: "Ищу сети…", connect: "Подключить",
+    sipT: "Постоянный адрес", sipSave: "Сохранить и перезапустить", sipIp: "Адрес, напр. 10.0.2.250", sipMask: "Маска, напр. 255.255.255.0", sipGw: "Шлюз (роутер), напр. 10.0.2.1", sipBad: "Неверный адрес: проверь, что адрес и шлюз из одной сети.", sipNote: "Кубик всегда будет по одному адресу. Бери адрес в конце диапазона (например .250), чтобы роутер не выдал его другому устройству. Выключатель выключен — адрес снова автоматически. Если кубик пропал из сети: долгое нажатие KEY включит его точку доступа, или «Забыть сеть». Кубик перезапустится.",
     ssid: "Имя сети", pass: "Пароль (если есть)", manual: "Ввести имя сети вручную", forget: "Забыть сеть",
     confirmForget: "Забыть сеть? Кубик включит свою точку доступа для настройки.",
     joinNote: "Если страница перестанет отвечать — подключите телефон к той же сети Wi-Fi и откройте адрес с экрана кубика.",
@@ -709,6 +718,7 @@ var T = {
     sd: "microSD card", flash: "Internal memory", free: "{0} free of {1}",
     settings: "Settings", setupTitle: "Wi-Fi setup", setupHint: "Pick a Wi-Fi network and enter its password. CubiX will join it and this temporary network will turn off in a minute. The new address appears on CubiX screen.",
     network: "Network", address: "Address", scan: "Find networks", scanning: "Scanning…", connect: "Connect",
+    sipT: "Fixed address", sipSave: "Save and restart", sipIp: "Address, e.g. 10.0.2.250", sipMask: "Mask, e.g. 255.255.255.0", sipGw: "Gateway (router), e.g. 10.0.2.1", sipBad: "Wrong address: check that the address and gateway are on the same network.", sipNote: "CubiX always keeps the same address. Pick one at the end of the range (e.g. .250) so the router does not give it to another device. Switch off = automatic address again. If CubiX drops off the network: hold KEY to turn on its access point, or Forget network. CubiX restarts.",
     ssid: "Network name", pass: "Password (if any)", manual: "Enter network name manually", forget: "Forget network",
     confirmForget: "Forget the network? CubiX will start its own setup hotspot.",
     joinNote: "If this page stops responding, join the same Wi-Fi network on your phone and open the address shown on CubiX.",
@@ -856,6 +866,7 @@ var api = {
   usbWsync: function (on) { return api.post("/api/usb/wsync?on=" + (on ? 1 : 0)); },
   usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
   smb: function (on) { return api.post("/api/smb?on=" + (on ? 1 : 0)); },
+  sip: function (on, ip, m, g) { return api.post("/api/wifi/ip?on=" + (on ? 1 : 0) + (on ? "&ip=" + enc(ip) + "&mask=" + enc(m) + "&gw=" + enc(g) : "")); },
   mute: function (on) { return api.post("/api/mute?on=" + (on ? 1 : 0)); },
   usbReconnect: function () { return api.post("/api/usb/reconnect"); },
   time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
@@ -937,6 +948,7 @@ if (demo) (function () {
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
   api.smb = function (on) { return wait(150, { ok: true }); };
+  api.sip = function () { return wait(150, { ok: true }); };
   api.mute = function (on) { dmute = on; return wait(150, { ok: true }); };
   api.sens = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="); dsens[p[0]] = p[0] === "auto" ? p[1] === "1" : +p[1]; }); return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
@@ -1360,7 +1372,7 @@ function applyLang() {
   if (TZS) fillTz();
   $("search").placeholder = t("search");
   $("clipText").placeholder = t("clipPh");
-  $("jSsid").placeholder = t("ssid"); $("jPass").placeholder = t("pass");
+  $("jSsid").placeholder = t("ssid"); $("jPass").placeholder = t("pass"); $("sipIp").placeholder = t("sipIp"); $("sipMask").placeholder = t("sipMask"); $("sipGw").placeholder = t("sipGw");
   $("demoNote").textContent = t("demo");
   renderStatus(); renderUploads();
   if (screen === "browse") renderList();
@@ -1476,6 +1488,7 @@ function renderUsb() {
   $("wsyncSw").className = "sw" + (u.wsync ? " on" : "");
   $("arecSw").className = "sw" + (u.arec ? " on" : "");
   renderSmb();
+  renderSip();
 }
 function renderSmb() {
   var m = (st && st.smb) || {}, el = $("smbState");
@@ -1809,6 +1822,35 @@ $("usbRecBtn").onclick = function () {
   var b = this; b.disabled = true;
   api.usbReconnect().then(function () { toast(t("urecDone")); })
     .catch(function (e) { toast(t("error", e.message)); }).then(function () { setTimeout(function () { b.disabled = false; }, 2000); });
+};
+var sipOpen = false;
+function renderSip() {
+  var m = (st && st.sip) || {};
+  $("sipSw").className = "sw" + (m.on || sipOpen ? " on" : "");
+  $("sipBox").classList.toggle("hidden", !(m.on || sipOpen));
+}
+function sipFill() {
+  var m = (st && st.sip) || {}, ip = (st && st.ip) || "";
+  var gw = m.gw || m.curGw || "", mask = m.mask || m.curMask || "255.255.255.0";
+  var base = (gw || ip).split(".").slice(0, 3).join(".");
+  if (!$("sipIp").value) $("sipIp").value = m.ip || (base ? base + ".250" : "");
+  if (!$("sipMask").value) $("sipMask").value = mask;
+  if (!$("sipGw").value) $("sipGw").value = gw;
+}
+$("sipSw").onclick = function () {
+  var m = (st && st.sip) || {};
+  if (m.on) {
+    api.sip(false).then(function () { toast(t("blRestart")); setTimeout(poll, 9000); }).catch(function (e) { toast(t("error", e.message)); });
+    return;
+  }
+  sipOpen = !sipOpen;
+  if (sipOpen) sipFill();
+  renderSip();
+};
+$("sipSave").onclick = function () {
+  api.sip(true, $("sipIp").value.trim(), $("sipMask").value.trim(), $("sipGw").value.trim())
+    .then(function () { toast(t("blRestart")); setTimeout(function () { location.href = "http://" + $("sipIp").value.trim() + "/"; }, 9000); })
+    .catch(function (e) { toast(/address/.test(e.message) ? t("sipBad") : t("error", e.message)); });
 };
 $("smbSw").onclick = function () {
   var on = !(st && st.smb && st.smb.on);

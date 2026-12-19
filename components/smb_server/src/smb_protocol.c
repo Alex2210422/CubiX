@@ -21,6 +21,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <time.h>
 #include <unistd.h>
@@ -2808,6 +2809,57 @@ static uint8_t *smb_protocol_allocate_client_buffer(size_t size)
   return buffer;
 }
 
+//-- CubiX patch: when the iPhone walks to another Wi-Fi repeater its old TCP
+//-- connection is left hanging here and Files can't get back in until the
+//-- cube restarts. Remember each client's address; a new connection from the
+//-- same address shuts the old one down. TCP keepalive drops dead peers too.
+#define SMB_CLIENT_SLOTS 4
+static struct { int sock; uint32_t ip; } s_clients[SMB_CLIENT_SLOTS] = {
+  { -1, 0 }, { -1, 0 }, { -1, 0 }, { -1, 0 } };
+static portMUX_TYPE s_clients_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void smb_clients_add(int sock, uint32_t ip)
+{
+  int dropped = 0;
+  taskENTER_CRITICAL(&s_clients_mux);
+  for (int i = 0; i < SMB_CLIENT_SLOTS; i++)
+  {
+    if (s_clients[i].sock >= 0 && s_clients[i].ip == ip)
+    {
+      shutdown(s_clients[i].sock, SHUT_RDWR);
+      s_clients[i].sock = -1;
+      dropped++;
+    }
+  }
+  for (int i = 0; i < SMB_CLIENT_SLOTS; i++)
+  {
+    if (s_clients[i].sock < 0)
+    {
+      s_clients[i].sock = sock;
+      s_clients[i].ip = ip;
+      break;
+    }
+  }
+  taskEXIT_CRITICAL(&s_clients_mux);
+  if (dropped)
+  {
+    ESP_LOGW(TAG, "Same device connected again: old connection closed");
+  }
+}
+
+static void smb_clients_remove(int sock)
+{
+  taskENTER_CRITICAL(&s_clients_mux);
+  for (int i = 0; i < SMB_CLIENT_SLOTS; i++)
+  {
+    if (s_clients[i].sock == sock)
+    {
+      s_clients[i].sock = -1;
+    }
+  }
+  taskEXIT_CRITICAL(&s_clients_mux);
+}
+
 static void smb_protocol_client_handler(void *arg)
 {
   int client_socket = (intptr_t)arg;
@@ -2828,6 +2880,7 @@ static void smb_protocol_client_handler(void *arg)
     ESP_LOGE(TAG, "Failed to allocate client buffers");
     free(request_buffer);
     free(response_buffer);
+    smb_clients_remove(client_socket);
     close(client_socket);
     ESP_LOGI(TAG, "Client handler ended");
     vTaskDelete(NULL);
@@ -3038,6 +3091,7 @@ static void smb_protocol_client_handler(void *arg)
   smb_protocol_notify_release_by_socket(client_socket);
   free(request_buffer);
   free(response_buffer);
+  smb_clients_remove(client_socket);
   close(client_socket);
   ESP_LOGI(TAG, "Client handler ended");
   vTaskDelete(NULL);
@@ -3094,11 +3148,19 @@ void smb_protocol_listener_task(void *arg)
       {
         break;
       }
-      ESP_LOGE(TAG, "Accept failed");
+      ESP_LOGE(TAG, "Accept failed: errno %d", errno);
+      vTaskDelay(pdMS_TO_TICKS(200));
       continue;
     }
 
     ESP_LOGI(TAG, "Client connected from %s:%u", inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
+
+    int ka = 1, ka_idle = 30, ka_intvl = 5, ka_cnt = 3;
+    setsockopt(client_socket, SOL_SOCKET, SO_KEEPALIVE, &ka, sizeof(ka));
+    setsockopt(client_socket, IPPROTO_TCP, TCP_KEEPIDLE, &ka_idle, sizeof(ka_idle));
+    setsockopt(client_socket, IPPROTO_TCP, TCP_KEEPINTVL, &ka_intvl, sizeof(ka_intvl));
+    setsockopt(client_socket, IPPROTO_TCP, TCP_KEEPCNT, &ka_cnt, sizeof(ka_cnt));
+    smb_clients_add(client_socket, client_addr.sin_addr.s_addr);
 
     //-- Create handler task for client
     TaskHandle_t handler_task = NULL;
@@ -3111,6 +3173,7 @@ void smb_protocol_listener_task(void *arg)
           &handler_task) != pdPASS)
     {
       ESP_LOGE(TAG, "Failed to create client handler task");
+      smb_clients_remove(client_socket);
       close(client_socket);
     }
   }

@@ -14,3 +14,8 @@ void wifi_mgr_forget(void);
 void wifi_mgr_start_setup_ap(void);
 // Поиск сетей. Пишет JSON-массив в buf. Возвращает длину или -1.
 int wifi_mgr_scan_json(char *buf, size_t size);
+// Постоянный адрес: on=false — снова автоматически (DHCP). Применяется после перезапуска.
+esp_err_t wifi_mgr_set_static_ip(bool on, const char *ip, const char *mask, const char *gw);
+void wifi_mgr_static_ip(bool *on, char *ip, char *mask, char *gw, size_t n);
+// Маска и шлюз текущего подключения (пусто, если не подключён)
+void wifi_mgr_current_net(char *mask, char *gw, size_t n);

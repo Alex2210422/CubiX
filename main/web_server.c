@@ -288,6 +288,18 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddStringToObject(u, "state", usb_state_name(storage_usb_state()));
     cJSON_AddBoolToObject(u, "wsync", usb_wsync_get());
     cJSON_AddBoolToObject(u, "arec", usb_arec_get());
+    {
+        bool son; char a[16], m[16], g[16];
+        wifi_mgr_static_ip(&son, a, m, g, sizeof(a));
+        cJSON *si = cJSON_AddObjectToObject(r, "sip");
+        cJSON_AddBoolToObject(si, "on", son);
+        cJSON_AddStringToObject(si, "ip", a);
+        cJSON_AddStringToObject(si, "mask", m);
+        cJSON_AddStringToObject(si, "gw", g);
+        wifi_mgr_current_net(m, g, sizeof(m));
+        cJSON_AddStringToObject(si, "curMask", m);
+        cJSON_AddStringToObject(si, "curGw", g);
+    }
     cJSON *sm = cJSON_AddObjectToObject(r, "smb");
     cJSON_AddBoolToObject(sm, "on", smb_share_enabled());
     cJSON_AddBoolToObject(sm, "run", smb_share_running());
@@ -969,6 +981,24 @@ static esp_err_t h_mute(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/wifi/ip?on=1&ip=&mask=&gw= | on=0 — постоянный адрес, с перезапуском
+static esp_err_t h_wifi_ip(httpd_req_t *req)
+{
+    char v[4], ip[20] = "", mask[20] = "", gw[20] = "";
+    if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
+    bool on = v[0] == '1';
+    if (on) {
+        get_param(req, "ip", ip, sizeof(ip));
+        get_param(req, "mask", mask, sizeof(mask));
+        get_param(req, "gw", gw, sizeof(gw));
+    }
+    if (wifi_mgr_set_static_ip(on, ip, mask, gw) != ESP_OK) return send_err(req, "400 Bad Request", "bad address");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true,\"reboot\":true}");
+    reboot_later(1000);
+    return ESP_OK;
+}
+
 // POST /api/smb?on=0|1 — сетевой диск (SMB)
 static esp_err_t h_smb(httpd_req_t *req)
 {
@@ -1328,6 +1358,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb/wsync",   .method = HTTP_POST, .handler = h_usb_wsync },
         { .uri = "/api/usb/arec",    .method = HTTP_POST, .handler = h_usb_arec },
         { .uri = "/api/smb",         .method = HTTP_POST, .handler = h_smb },
+        { .uri = "/api/wifi/ip",     .method = HTTP_POST, .handler = h_wifi_ip },
         { .uri = "/api/mute",        .method = HTTP_POST, .handler = h_mute },
         { .uri = "/api/sens",        .method = HTTP_POST, .handler = h_sens },
         { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },
