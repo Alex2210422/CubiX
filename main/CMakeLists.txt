@@ -27,7 +27,7 @@ idf_component_register(
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
     EMBED_FILES "sounds/io.ima" "sounds/rhea.ima" "sounds/tethys.ima" "sounds/timer.ima" "sounds/argon.ima"
-                "img/splash.l8" "img/cubix.ico"
+                "img/splash.l8" "img/cubix.ico" "img/apple-touch-icon.png"
     REQUIRES
         esp_wifi esp_netif esp_event nvs_flash esp_http_server app_update
         esp_timer fatfs vfs wear_levelling sdmmc esp_driver_sdmmc esp_driver_gpio esp_driver_i2c esp_driver_tsens

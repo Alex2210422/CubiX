@@ -233,6 +233,26 @@ static esp_err_t h_index(httpd_req_t *req)
     return httpd_resp_send(req, index_html_start, index_html_end - index_html_start - 1);
 }
 
+// Значок для «На экран Домой» на iPhone и значок вкладки
+extern const uint8_t touch_icon_start[] asm("_binary_apple_touch_icon_png_start");
+extern const uint8_t touch_icon_end[]   asm("_binary_apple_touch_icon_png_end");
+extern const uint8_t fav_ico_start[]    asm("_binary_cubix_ico_start");
+extern const uint8_t fav_ico_end[]      asm("_binary_cubix_ico_end");
+
+static esp_err_t h_touch_icon(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "image/png");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(req, (const char *)touch_icon_start, touch_icon_end - touch_icon_start);
+}
+
+static esp_err_t h_favicon(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "image/x-icon");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(req, (const char *)fav_ico_start, fav_ico_end - fav_ico_start);
+}
+
 static const char *mode_name(net_mode_t m)
 {
     switch (m) {
@@ -1317,7 +1337,7 @@ esp_err_t web_server_start(void)
 {
     s_recent_lock = xSemaphoreCreateMutex();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 40;
+    cfg.max_uri_handlers = 44;
     cfg.stack_size = 10240;
     cfg.max_open_sockets = 10;
     cfg.lru_purge_enable = true;
@@ -1330,6 +1350,8 @@ esp_err_t web_server_start(void)
     const httpd_uri_t uris[] = {
         { .uri = "/",                .method = HTTP_GET,  .handler = h_index },
         { .uri = "/index.html",      .method = HTTP_GET,  .handler = h_index },
+        { .uri = "/apple-touch-icon.png", .method = HTTP_GET, .handler = h_touch_icon },
+        { .uri = "/favicon.ico",     .method = HTTP_GET,  .handler = h_favicon },
         { .uri = "/api/status",      .method = HTTP_GET,  .handler = h_status },
         { .uri = "/api/list",        .method = HTTP_GET,  .handler = g_list },
         { .uri = "/api/file",        .method = HTTP_GET,  .handler = g_file },
