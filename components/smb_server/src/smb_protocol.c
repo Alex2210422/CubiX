@@ -1158,7 +1158,7 @@ static int smb_protocol_handle_query_info(
         static const char fs[] = "FAT32";
         len = 12 + 2 * (sizeof(fs) - 1);
         if (capacity < len) break;
-        smb2_put_u32_le(info, 0x00000006);
+        smb2_put_u32_le(info, 0x0000000E);   //-- + FILE_PERSISTENT_ACLS: client then reads our Everyone-full ACL
         smb2_put_u32_le(info + 4, 255);
         smb2_put_u32_le(info + 8, 2 * (sizeof(fs) - 1));
         for (size_t i = 0; i < sizeof(fs) - 1; i++) smb2_put_u16_le(info + 12 + 2 * i, (uint8_t)fs[i]);
