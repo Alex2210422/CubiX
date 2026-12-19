@@ -44,6 +44,7 @@ static const char *TAG = "smb_protocol";
 #define SMB_FS_TOTAL_BYTES (512ULL * 1024 * 1024)
 #define SMB_FS_FREE_BYTES (256ULL * 1024 * 1024)
 #define STATUS_INFO_LENGTH_MISMATCH 0xc0000004
+#define SMB_STREAM_TAG "::stream"   //-- path of a scratch handle for an Apple named stream
 
 //-- CubiX patch: the application can report the real size of the shared
 //-- volume by defining this function; otherwise the placeholder is kept.
@@ -482,6 +483,34 @@ static int smb_protocol_variable_data(
   return 0;
 }
 
+//-- CubiX patch: UTF-8 -> UTF-16LE (names with Cyrillic etc.). out may be NULL
+//-- to count. Returns the number of bytes; '/' becomes '\\' when slashes is set.
+static size_t smb_protocol_utf8_to_utf16le(const char *s, uint8_t *out, bool slashes)
+{
+  size_t n = 0;
+  const uint8_t *p = (const uint8_t *)s;
+  while (*p)
+  {
+    uint32_t c = *p++;
+    if (c >= 0xF0 && p[0] && p[1] && p[2]) { c = ((c & 7) << 18) | ((p[0] & 0x3F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F); p += 3; }
+    else if (c >= 0xE0 && p[0] && p[1]) { c = ((c & 15) << 12) | ((p[0] & 0x3F) << 6) | (p[1] & 0x3F); p += 2; }
+    else if (c >= 0xC0 && p[0]) { c = ((c & 31) << 6) | (p[0] & 0x3F); p += 1; }
+    if (slashes && c == '/') c = '\\';
+    if (c >= 0x10000)
+    {
+      c -= 0x10000;
+      if (out) { smb2_put_u16_le(out + n, (uint16_t)(0xD800 | (c >> 10))); smb2_put_u16_le(out + n + 2, (uint16_t)(0xDC00 | (c & 0x3FF))); }
+      n += 4;
+    }
+    else
+    {
+      if (out) smb2_put_u16_le(out + n, (uint16_t)c);
+      n += 2;
+    }
+  }
+  return n;
+}
+
 static uint64_t smb_protocol_filetime(time_t seconds)
 {
   if (seconds < 946684800)   //-- no date (FAT root = 0) -> 1 Jan 2000, not "31 Dec 1969"
@@ -619,6 +648,39 @@ static int smb_protocol_handle_create(
   if (smb_path_utf16le_to_utf8(name_data, name_length, smb_name, sizeof(smb_name)) != ESP_OK)
   {
     return -EINVAL;
+  }
+
+  //-- CubiX patch: Apple named streams ("file:com.apple.FinderInfo"). FAT
+  //-- cannot keep them: opening one says "not found"; creating one gives a
+  //-- scratch handle that accepts and drops writes, so iOS copies succeed.
+  if (strchr(smb_name, ':') != NULL)
+  {
+    if (disposition == 1)   //-- FILE_OPEN: nothing is stored
+    {
+      return smb_protocol_build_header_response(ctx, response, response_capacity,
+        STATUS_OBJECT_NAME_NOT_FOUND, 0, response_length);
+    }
+    uint64_t smb_file_id = 0;
+    if (smb_session_allocate_pipe(ctx->socket, &smb_file_id) != ESP_OK)
+    {
+      return smb_protocol_build_header_response(ctx, response, response_capacity,
+        STATUS_INSUFFICIENT_RESOURCES, 0, response_length);
+    }
+    smb_session_handle_t *sh = NULL;
+    if (smb_session_lookup(smb_file_id, &sh) == ESP_OK) strlcpy(sh->path, SMB_STREAM_TAG, sizeof(sh->path));
+    struct stat stream_stat = {0};
+    stream_stat.st_mode = S_IFREG | 0666;
+    stream_stat.st_mtime = stream_stat.st_ctime = stream_stat.st_atime = time(NULL);
+    size_t body_length = wants_mxac ? 88 + 32 : 88;
+    if (smb_protocol_build_header_response(ctx, response, response_capacity, STATUS_SUCCESS, body_length, response_length) != 0)
+    {
+      smb_session_release(smb_file_id);
+      return -ENOMEM;
+    }
+    smb_protocol_fill_create_response(response + SMB2_HEADER_SIZE, &stream_stat, smb_file_id, 2);
+    if (wants_mxac) smb_protocol_append_mxac_context(response + SMB2_HEADER_SIZE, 88);
+    smb_session_set_tree(smb_file_id, ctx->last_request_header.tree_id);
+    return 0;
   }
 
   if (smb_protocol_is_ipc_tree(ctx, ctx->last_request_header.tree_id) && strcasecmp(smb_name, "srvsvc") == 0)
@@ -829,7 +891,7 @@ static int smb_protocol_handle_close(
     smb_session_release(file_id);
     smb_protocol_notify_release_by_file_id(file_id);
 
-    if (delete_pending)
+    if (delete_pending && strcmp(path, SMB_STREAM_TAG) != 0)
     {
       int result = is_directory ? smb_vfs_rmdir(path) : smb_vfs_unlink(path);
       if (result != 0)
@@ -932,6 +994,13 @@ static int smb_protocol_handle_write(
     return smb_protocol_build_header_response(ctx, response, response_capacity, STATUS_INVALID_PARAMETER, 0, response_length);
   }
   if (g_smb_server_state.config.read_only) return smb_protocol_build_header_response(ctx, response, response_capacity, STATUS_ACCESS_DENIED, 0, response_length);
+  if (handle->is_pipe && strcmp(handle->path, SMB_STREAM_TAG) == 0)
+  {
+    if (smb_protocol_build_header_response(ctx, response, response_capacity, STATUS_SUCCESS, 16, response_length) != 0) return -ENOMEM;
+    smb2_put_u16_le(response + SMB2_HEADER_SIZE, 17);
+    smb2_put_u32_le(response + SMB2_HEADER_SIZE + 4, data_length);
+    return 0;
+  }
   if (handle->is_directory || handle->is_pipe) return smb_protocol_build_header_response(ctx, response, response_capacity, STATUS_FILE_IS_A_DIRECTORY, 0, response_length);
   ssize_t written = smb_vfs_pwrite(handle->fd, data, data_length, (off_t)smb2_get_u64_le((const uint8_t *)&req->offset));
   ESP_LOGI(TAG, "WRITE: path='%s' offset=%llu length=%lu written=%d",
@@ -1050,8 +1119,8 @@ static size_t smb_protocol_fill_file_info(
     size_t mount_length = strlen(g_smb_server_state.mount_point);
     if (strncmp(path, g_smb_server_state.mount_point, mount_length) == 0) rel = path + mount_length;
     if (*rel == '\0') rel = "/";
-    size_t name_characters = strlen(rel);
-    size_t total = 100 + name_characters * 2;
+    size_t name_bytes = smb_protocol_utf8_to_utf16le(rel, NULL, true);
+    size_t total = 100 + name_bytes;
     if (capacity < total) return 0;
     memset(output, 0, total);
     smb2_put_u64_le(output, creation_time);
@@ -1066,9 +1135,8 @@ static size_t smb_protocol_fill_file_info(
     output[61] = S_ISDIR(st->st_mode) ? 1 : 0;
     smb2_put_u64_le(output + 64, (uint64_t)st->st_ino);
     smb2_put_u32_le(output + 76, 0x001F01FF);         //-- AccessFlags: full access
-    smb2_put_u32_le(output + 96, (uint32_t)(name_characters * 2));
-    for (size_t index = 0; index < name_characters; index++)
-      output[100 + index * 2] = (rel[index] == '/') ? '\\' : (uint8_t)rel[index];
+    smb2_put_u32_le(output + 96, (uint32_t)name_bytes);
+    smb_protocol_utf8_to_utf16le(rel, output + 100, true);
     return total;
   }
 
@@ -1263,7 +1331,9 @@ static int smb_protocol_handle_set_info(
   }
   else if (req->file_info_class == FileEndOfFileInformation)
   {
-    if (g_smb_server_state.config.read_only || handle->is_directory || handle->is_pipe || buffer == NULL || buffer_length < 8)
+    if (handle->is_pipe && strcmp(handle->path, SMB_STREAM_TAG) == 0)
+      status = STATUS_SUCCESS;   //-- dropped stream: nothing to resize
+    else if (g_smb_server_state.config.read_only || handle->is_directory || handle->is_pipe || buffer == NULL || buffer_length < 8)
       status = STATUS_ACCESS_DENIED;
     else if (smb_vfs_ftruncate(handle->fd, (off_t)smb2_get_u64_le(buffer)) != 0)
       status = smb_protocol_status_from_errno(errno);
@@ -1449,12 +1519,9 @@ static int smb_protocol_handle_query_directory(
   if (req->file_name_length > 0 &&
       smb_protocol_variable_data(request, request_length, req->file_name_offset, req->file_name_length, &pattern_utf16) == 0)
   {
-    search_pattern_len = req->file_name_length / 2;
-    if (search_pattern_len > sizeof(search_pattern) - 1)
-      search_pattern_len = sizeof(search_pattern) - 1;
-    for (size_t i = 0; i < search_pattern_len; i++)
-      search_pattern[i] = (char)pattern_utf16[i * 2];
-    search_pattern[search_pattern_len] = 0;
+    if (smb_path_utf16le_to_utf8(pattern_utf16, req->file_name_length, search_pattern, sizeof(search_pattern)) != ESP_OK)
+      search_pattern[0] = 0;
+    search_pattern_len = strlen(search_pattern);
   }
 
   //-- No pattern, or the "match everything" wildcard: skip filtering entirely
@@ -1488,7 +1555,7 @@ static int smb_protocol_handle_query_directory(
       continue;
 
     //-- Calculate UTF-16LE length (2 bytes per ASCII char + 2 for null)
-    uint16_t file_name_utf16_len = (name_len * 2) + 2;
+    uint16_t file_name_utf16_len = (uint16_t)smb_protocol_utf8_to_utf16le(entry->d_name, NULL, false) + 2;
     size_t entry_size = 104 + file_name_utf16_len;
     size_t next_entry_aligned = (entry_size + 7) & ~7;
 
@@ -1547,13 +1614,9 @@ static int smb_protocol_handle_query_directory(
 
     //-- Encode filename as UTF-16LE directly into response
     uint8_t *fname_ptr = entry_ptr + 104;
-    for (size_t i = 0; i < name_len; i++)
-    {
-      fname_ptr[i * 2] = entry->d_name[i];
-      fname_ptr[i * 2 + 1] = 0;
-    }
-    fname_ptr[name_len * 2] = 0;
-    fname_ptr[name_len * 2 + 1] = 0;
+    smb_protocol_utf8_to_utf16le(entry->d_name, fname_ptr, false);
+    fname_ptr[file_name_utf16_len - 2] = 0;
+    fname_ptr[file_name_utf16_len - 1] = 0;
 
     //-- Zero the 8-byte alignment gap after the filename so no leftover
     //-- data from a previous response (response_buffer is reused, not
@@ -2624,7 +2687,7 @@ static void smb_protocol_notify_poll(smb_protocol_context_t *ctx, uint8_t *respo
       return;
     }
 
-    size_t name_utf16_len = (result_status == STATUS_SUCCESS) ? strlen(name) * 2 : 0;
+    size_t name_utf16_len = (result_status == STATUS_SUCCESS) ? smb_protocol_utf8_to_utf16le(name, NULL, false) : 0;
     size_t body_length = (result_status == STATUS_SUCCESS) ? (8 + 12 + name_utf16_len) : 8;
 
     if (buffer_capacity < SMB2_HEADER_SIZE + body_length)
@@ -2658,11 +2721,7 @@ static void smb_protocol_notify_poll(smb_protocol_context_t *ctx, uint8_t *respo
       smb2_put_u32_le(notify_info + 4, action);
       smb2_put_u32_le(notify_info + 8, (uint32_t)name_utf16_len);
       uint8_t *fname = notify_info + 12;
-      for (size_t i = 0; i < strlen(name); i++)
-      {
-        fname[i * 2] = name[i];
-        fname[i * 2 + 1] = 0;
-      }
+      smb_protocol_utf8_to_utf16le(name, fname, false);
     }
 
     size_t response_length = SMB2_HEADER_SIZE + body_length;
