@@ -28,6 +28,7 @@ jobs:
           cp build/cubix.bin out/cubix.bin
           # Полный образ для первой прошивки через USB (записывать с адреса 0x0)
           cd build && python -m esptool --chip esp32s3 merge_bin -o ../out/cubix_full.bin @flash_args && cd ..
+          tar czf out/smb_src.tgz -C managed_components mrwheel__smb_server 2>/dev/null || true
           ls -la out
           # Отчёт о памяти: кто сколько занимает во внутренней RAM статически
           idf.py size || true
@@ -68,5 +69,6 @@ jobs:
           files: |
             out/cubix.bin
             out/cubix_full.bin
+            out/smb_src.tgz
           prerelease: true
           make_latest: false
