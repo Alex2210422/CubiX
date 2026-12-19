@@ -13,6 +13,6 @@ dependencies:
   # JPEG: картинки в «Files» (уменьшение при распаковке)
   espressif/esp_jpeg: "^1.3.0"
   # ESP-IDF 6: cJSON вынесен из IDF в реестр
-  espressif/cjson: "^1.7.19"
+  espressif/cjson: "*"
   # Сетевой диск для iPhone (SMB), нужна ESP-IDF 6
   mrwheel/smb_server: "^0.3.0"
