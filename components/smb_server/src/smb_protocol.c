@@ -1079,16 +1079,23 @@ static int smb_protocol_handle_query_info(
     //-- smallest valid self-relative security descriptor (MS-DTYP 2.4.6):
     //-- SE_SELF_RELATIVE | SE_OWNER_DEFAULTED | SE_GROUP_DEFAULTED, owner and
     //-- group both the World (Everyone) SID S-1-1-0, no SACL, no DACL.
+    //-- CubiX patch: with no DACL at all the iPhone Files app showed the
+    //-- share as read-only; send a DACL that allows Everyone full access.
     static const uint8_t self_relative_sd[] =
     {
-      0x01, 0x00, 0x03, 0x80,                               //-- Revision, Sbz1, Control
+      0x01, 0x00, 0x07, 0x80,                               //-- Revision, Sbz1, Control (self-relative, DACL present, owner/group defaulted)
       0x14, 0x00, 0x00, 0x00,                               //-- OwnerOffset = 20
       0x20, 0x00, 0x00, 0x00,                               //-- GroupOffset = 32
       0x00, 0x00, 0x00, 0x00,                               //-- SaclOffset = 0
-      0x00, 0x00, 0x00, 0x00,                               //-- DaclOffset = 0
-      0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,       //-- Owner SID S-1-1-0 (12 bytes)
+      0x2C, 0x00, 0x00, 0x00,                               //-- DaclOffset = 44
+      0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,       //-- Owner SID S-1-1-0
       0x00, 0x00, 0x00, 0x00,
-      0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,       //-- Group SID S-1-1-0 (12 bytes)
+      0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,       //-- Group SID S-1-1-0
+      0x00, 0x00, 0x00, 0x00,
+      0x02, 0x00, 0x1C, 0x00, 0x01, 0x00, 0x00, 0x00,       //-- ACL: rev 2, size 28, 1 ACE
+      0x00, 0x03, 0x14, 0x00,                               //-- ACCESS_ALLOWED, inherit, size 20
+      0xFF, 0x01, 0x1F, 0x00,                               //-- mask 0x001F01FF (full)
+      0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,       //-- SID S-1-1-0 (Everyone)
       0x00, 0x00, 0x00, 0x00
     };
     uint32_t requested = smb2_get_u32_le((const uint8_t *)&req->output_buffer_length);
@@ -2740,7 +2747,10 @@ static void smb_protocol_client_handler(void *arg)
   //-- Heap-allocated: 2x 8KB on the 6KB task stack caused stack overflow crashes
   #define BUFFER_SIZE 8192
   uint8_t *request_buffer = smb_protocol_allocate_client_buffer(BUFFER_SIZE);
-  uint8_t *response_buffer = smb_protocol_allocate_client_buffer(BUFFER_SIZE);
+  //-- CubiX patch: the response buffer holds a whole 64 KB READ (in PSRAM);
+  //-- with 8 KB every READ was cut to 8 KB and downloads were slow.
+  #define RESPONSE_SIZE (SMB_SERVER_MAX_IO_SIZE + 1024)
+  uint8_t *response_buffer = smb_protocol_allocate_client_buffer(RESPONSE_SIZE);
   if (request_buffer == NULL || response_buffer == NULL)
   {
     ESP_LOGE(TAG, "Failed to allocate client buffers");
@@ -2832,7 +2842,7 @@ static void smb_protocol_client_handler(void *arg)
     ssize_t bytes_read = recv(client_socket, request_buffer + buffered_len, request_capacity - buffered_len, 0);
     if (bytes_read < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
     {
-      smb_protocol_notify_poll(&ctx, response_buffer, BUFFER_SIZE);
+      smb_protocol_notify_poll(&ctx, response_buffer, RESPONSE_SIZE);
       //-- A pending partial frame that stops receiving bytes is a peer that
       //-- sent fewer bytes than it announced; dump it once per 3 s instead
       //-- of stalling on it silently until the socket times out elsewhere.
@@ -2898,7 +2908,7 @@ static void smb_protocol_client_handler(void *arg)
         frame,
         frame_total,
         response_buffer,
-        BUFFER_SIZE,
+        RESPONSE_SIZE,
         &response_length);
 
       if (result == 0 && response_length > 0)
