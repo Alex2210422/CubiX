@@ -961,6 +961,7 @@ static size_t smb_protocol_fill_file_info(
   if (info_class == FileBasicInformation)
   {
     if (capacity < 40) return 0;
+    memset(output, 0, 40);
     smb2_put_u64_le(output, creation_time);
     smb2_put_u64_le(output + 8, access_time);
     smb2_put_u64_le(output + 16, write_time);
@@ -981,6 +982,7 @@ static size_t smb_protocol_fill_file_info(
   if (info_class == FileNetworkOpenInformation)
   {
     if (capacity < 56) return 0;
+    memset(output, 0, 56);
     smb2_put_u64_le(output, creation_time);
     smb2_put_u64_le(output + 8, access_time);
     smb2_put_u64_le(output + 16, write_time);
@@ -1027,28 +1029,34 @@ static size_t smb_protocol_fill_file_info(
   }
   if (info_class == FileAllInformation)
   {
-    //-- MS-FSCC 2.4.2 FILE_ALL_INFORMATION = FileNetworkOpenInformation (56)
-    //-- + FileStandardInformation (24) + FileNameInformation (u32 length +
-    //-- UTF-16LE name, no null terminator). A Basic-Information-first layout
-    //-- made the macOS client read FileAttributes as AllocationSize and
-    //-- EndOfFile 0, which fails its post-copy verification.
-    size_t network_length = smb_protocol_fill_file_info(output, capacity, FileNetworkOpenInformation, st, path);
-    if (network_length == 0) return 0;
-    size_t standard_length = smb_protocol_fill_file_info(output + network_length, capacity - network_length, FileStandardInformation, st, path);
-    if (standard_length == 0) return 0;
-    size_t name_base = network_length + standard_length;  //-- FileNameInformation starts at 80
-    const char *leaf = strrchr(path, '/');
-    leaf = (leaf != NULL) ? leaf + 1 : path;
-    size_t name_characters = strlen(leaf);
-    size_t name_bytes = name_characters * 2;
-    if (capacity < name_base + 4 + name_bytes) return 0;
-    smb2_put_u32_le(output + name_base, (uint32_t)name_bytes);
+    //-- CubiX patch: MS-FSCC 2.4.2 layout, as Apple clients parse it:
+    //-- Basic (40) + Standard (24) + Internal (8) + Ea (4) + Access (4) +
+    //-- Position (8) + Mode (4) + Alignment (4) + Name (u32 length + UTF-16LE).
+    //-- The share root is named "\\", other entries by their path in the share.
+    const char *rel = path;
+    size_t mount_length = strlen(g_smb_server_state.mount_point);
+    if (strncmp(path, g_smb_server_state.mount_point, mount_length) == 0) rel = path + mount_length;
+    if (*rel == '\0') rel = "/";
+    size_t name_characters = strlen(rel);
+    size_t total = 100 + name_characters * 2;
+    if (capacity < total) return 0;
+    memset(output, 0, total);
+    smb2_put_u64_le(output, creation_time);
+    smb2_put_u64_le(output + 8, access_time);
+    smb2_put_u64_le(output + 16, write_time);
+    smb2_put_u64_le(output + 24, write_time);
+    smb2_put_u32_le(output + 32, attributes);
+    uint64_t allocation = ((uint64_t)st->st_size + 4095u) & ~4095ull;
+    smb2_put_u64_le(output + 40, allocation);
+    smb2_put_u64_le(output + 48, size);
+    smb2_put_u32_le(output + 56, 1);
+    output[61] = S_ISDIR(st->st_mode) ? 1 : 0;
+    smb2_put_u64_le(output + 64, (uint64_t)st->st_ino);
+    smb2_put_u32_le(output + 76, 0x001F01FF);         //-- AccessFlags: full access
+    smb2_put_u32_le(output + 96, (uint32_t)(name_characters * 2));
     for (size_t index = 0; index < name_characters; index++)
-    {
-      output[name_base + 4 + index * 2] = (uint8_t)leaf[index];
-      output[name_base + 5 + index * 2] = 0;  //-- BMP: high byte of each UTF-16LE unit
-    }
-    return name_base + 4 + name_bytes;
+      output[100 + index * 2] = (rel[index] == '/') ? '\\' : (uint8_t)rel[index];
+    return total;
   }
 
   return 0;
