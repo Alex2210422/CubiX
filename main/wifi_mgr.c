@@ -22,6 +22,7 @@ static void sntp_synced(struct timeval *tv);
 #include "esp_heap_caps.h"
 #include "health.h"
 #include "ble.h"
+#include "smb_share.h"
 
 static const char *TAG = "wifi";
 
@@ -187,7 +188,7 @@ void wifi_mgr_start(void)
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     // Bluetooth выключен — его память свободна: больше буферов Wi-Fi, файлы идут быстрее.
     // С Bluetooth — урезанные буферы из sdkconfig (иначе не хватает внутренней памяти).
-    bool fast = !ble_enabled();
+    bool fast = !ble_enabled() && !smb_share_wanted();   // сетевому диску нужна внутренняя память
     if (fast) {
         cfg.static_rx_buf_num = 16;
         cfg.dynamic_rx_buf_num = 64;
@@ -255,8 +256,7 @@ void wifi_mgr_start(void)
     } else {
         dns_captive_start();
     }
-    // Без Bluetooth — без экономии энергии Wi-Fi: передача файлов быстрее (с Bluetooth она обязательна)
-    esp_wifi_set_ps(ble_enabled() ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);          // без экономии — только от USB и без Bluetooth (wifi_mgr_power_poll)
     s_connect_start_ms = app_millis();
     esp_err_t serr = esp_wifi_start();
     if (serr != ESP_OK) health_log("Wi-Fi start failed: %s", esp_err_to_name(serr));
@@ -376,4 +376,17 @@ int wifi_mgr_scan_json(char *buf, size_t size)
     *p = 0;
     free(recs);
     return p - buf;
+}
+
+// Без Bluetooth и от USB — Wi-Fi без экономии энергии (файлы быстрее). На батарее экономия
+// нужна всегда: без неё батарея садилась ~1 % в минуту. С Bluetooth экономия обязательна.
+void wifi_mgr_power_poll(void)
+{
+    static int last = -1;
+    app_state_t *st = app_state_lock();
+    bool usb = st->usb_power;
+    app_state_unlock();
+    int want = (!ble_enabled() && usb) ? 1 : 0;
+    if (want == last) return;
+    if (esp_wifi_set_ps(want ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) last = want;
 }

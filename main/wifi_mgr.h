@@ -5,6 +5,7 @@
 #include "esp_err.h"
 
 void wifi_mgr_start(void);
+void wifi_mgr_power_poll(void);   // экономия энергии Wi-Fi по питанию (раз в 5 с)
 // Сохранить сеть и подключиться к ней
 esp_err_t wifi_mgr_set_network(const char *ssid, const char *pass);
 // Забыть сеть и включить точку доступа

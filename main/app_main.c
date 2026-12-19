@@ -238,8 +238,9 @@ void app_main(void)
     ram_step("health");
     wifi_mgr_start();
     ram_step("wifi");
+    smb_share_init();    // сетевой диск (если включён): раньше веб-сервера, пока есть цельные куски памяти
+    ram_step("smb");
     web_server_start();
-    smb_share_init();    // сетевой диск (если включён в Настройках)
     ram_step("web");
     xTaskCreate(confirm_firmware_task, "fw_confirm", 3072, NULL, 2, NULL);
 
@@ -248,7 +249,7 @@ void app_main(void)
     esp_task_wdt_add(NULL);
     uint32_t n = 0;
     while (1) {
-        if (n % 10 == 0) pmu_poll();                 // раз в 5 с
+        if (n % 10 == 0) { pmu_poll(); wifi_mgr_power_poll(); }   // раз в 5 с
         if (n % 4 == 1) sensors_poll();              // датчики — раз в 2 с
         if (n % 120 == 61) temp_log();               // раз в минуту — строка для подбора поправки температуры
         if (n % 60 == 30) storage_update_usage();    // раз в 30 с

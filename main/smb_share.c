@@ -61,12 +61,17 @@ static void stop(void)
     ESP_LOGW(TAG, "Network drive stopped");
 }
 
-void smb_share_init(void)
+bool smb_share_wanted(void)
 {
     nvs_handle_t h;
     uint8_t v = 0;
     if (nvs_open("net", NVS_READONLY, &h) == ESP_OK) { nvs_get_u8(h, "smb", &v); nvs_close(h); }
-    s_on = v;
+    return v;
+}
+
+void smb_share_init(void)
+{
+    s_on = smb_share_wanted();
     if (s_on) try_start();
 }
 
@@ -83,7 +88,6 @@ esp_err_t smb_share_set(bool on)
         nvs_close(h);
     }
     s_on = on;
-    if (on) try_start();
-    else { stop(); s_err[0] = 0; }
-    return ESP_OK;
+    if (!on) { stop(); s_err[0] = 0; }
+    return ESP_OK;                                   // включение — после перезапуска (см. h_smb)
 }

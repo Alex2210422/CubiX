@@ -974,8 +974,14 @@ static esp_err_t h_smb(httpd_req_t *req)
 {
     char v[4];
     if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
-    smb_share_set(v[0] == '1');
-    return send_ok(req);
+    bool on = v[0] == '1';
+    smb_share_set(on);
+    // Включение и выключение — с перезапуском: при старте сервер получает память раньше всех,
+    // а буферы Wi-Fi выбираются под него
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true,\"reboot\":true}");
+    reboot_later(1000);
+    return ESP_OK;
 }
 
 // POST /api/usb/arec?on=0|1 — переподключаться самому, если кубик проспал пробуждение USB
