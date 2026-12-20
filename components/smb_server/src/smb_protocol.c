@@ -2814,22 +2814,36 @@ static uint8_t *smb_protocol_allocate_client_buffer(size_t size)
 //-- cube restarts. Remember each client's address; a new connection from the
 //-- same address shuts the old one down. TCP keepalive drops dead peers too.
 #define SMB_CLIENT_SLOTS 4
-static struct { int sock; uint32_t ip; } s_clients[SMB_CLIENT_SLOTS] = {
-  { -1, 0 }, { -1, 0 }, { -1, 0 }, { -1, 0 } };
+static struct { int sock; uint32_t ip; uint32_t seq; } s_clients[SMB_CLIENT_SLOTS] = {
+  { -1, 0, 0 }, { -1, 0, 0 }, { -1, 0, 0 }, { -1, 0, 0 } };
+static uint32_t s_clients_seq;
 static portMUX_TYPE s_clients_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static void smb_clients_add(int sock, uint32_t ip)
 {
+  //-- Never call into lwIP inside the critical section (interrupts are off:
+  //-- shutdown() there tripped the interrupt watchdog when a TV opened two
+  //-- connections at once). Collect the sockets, close them afterwards.
+  int old_socks[SMB_CLIENT_SLOTS];
   int dropped = 0;
+  //-- Some clients (TVs) legitimately keep two connections, so one older
+  //-- connection per device stays; only anything beyond that is closed,
+  //-- oldest first. A dead one is also dropped by TCP keepalive.
   taskENTER_CRITICAL(&s_clients_mux);
-  for (int i = 0; i < SMB_CLIENT_SLOTS; i++)
+  for (;;)
   {
-    if (s_clients[i].sock >= 0 && s_clients[i].ip == ip)
+    int count = 0, oldest = -1;
+    for (int i = 0; i < SMB_CLIENT_SLOTS; i++)
     {
-      shutdown(s_clients[i].sock, SHUT_RDWR);
-      s_clients[i].sock = -1;
-      dropped++;
+      if (s_clients[i].sock >= 0 && s_clients[i].ip == ip)
+      {
+        count++;
+        if (oldest < 0 || s_clients[i].seq < s_clients[oldest].seq) oldest = i;
+      }
     }
+    if (count < 2) break;
+    old_socks[dropped++] = s_clients[oldest].sock;
+    s_clients[oldest].sock = -1;
   }
   for (int i = 0; i < SMB_CLIENT_SLOTS; i++)
   {
@@ -2837,10 +2851,15 @@ static void smb_clients_add(int sock, uint32_t ip)
     {
       s_clients[i].sock = sock;
       s_clients[i].ip = ip;
+      s_clients[i].seq = ++s_clients_seq;
       break;
     }
   }
   taskEXIT_CRITICAL(&s_clients_mux);
+  for (int i = 0; i < dropped; i++)
+  {
+    shutdown(old_socks[i], SHUT_RDWR);
+  }
   if (dropped)
   {
     ESP_LOGW(TAG, "Same device connected again: old connection closed");

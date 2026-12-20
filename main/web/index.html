@@ -365,7 +365,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       </div>
       <div class="panel">
         <textarea class="field clip" id="clipText" spellcheck="false" style="margin-top:0"></textarea>
-        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="clipSend" data-t="clipSend" style="flex:2"></button><button class="btn ghost" id="clipClear" data-t="clipClear" style="flex:1"></button></div>
+        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="clipSend" data-t="clipSend" style="flex:1"></button><button class="btn ghost" id="clipClear" data-t="clipClear" style="flex:none;min-width:60px;padding:0 12px;font-size:15px"></button></div>
       </div>
       <div class="panel">
         <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
@@ -689,7 +689,7 @@ var T = {
     usbPcT: "Кубик подключён к компьютеру как флешка", usbPcX: "Файлы сейчас у компьютера, здесь они недоступны. Нажимайте «Обновить» только когда копирование на компьютере закончено.",
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
-    clip: "Буфер обмена", clipSend: "Отправить текст", clipClear: "Очистить", clipFmtT: "Буфер обмена: формат файла", clipFmtNote: "TXT: Clipboard.txt, открывается везде. Word: Clipboard.docx, удобно открывать в Word (каждая строка — абзац). Файл перезаписывается при каждой отправке текста.", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
+    clip: "Буфер обмена", clipSend: "Отправить текст", clipClear: "Очистить", clipCleared: "Буфер обмена очищен", clipFmtT: "Буфер обмена: формат файла", clipFmtNote: "TXT: Clipboard.txt, открывается везде. Word: Clipboard.docx, удобно открывать в Word (каждая строка — абзац). Файл перезаписывается при каждой отправке текста.", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
     cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры", face3: "Датчики",
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     theme: "Тема кубика", th0: "Тёмная", th1: "Светлая", th2: "Авто", thDark: "Тёмная", themeNote: "Авто — днём светлая, в указанные часы тёмная. Светлый экран тратит больше энергии и сильнее греется.", ctime: "Цветное время", scSum: "{0}% · приглушать {1} · гасить {2}", utcShow: "Показывать UTC", nVol: "Громкость уведомлений", saver: "Часы, когда экран погас", ssb0: "Тускло", ssb1: "Средне", ssb2: "Ярко", accent: "Цвет темы", sch: "Гасить по расписанию", schNote: "",
@@ -743,7 +743,7 @@ var T = {
     usbPcT: "CubiX is connected to a computer as a USB drive", usbPcX: "The files are with the computer now and not available here. Press Refresh only after copying on the computer has finished.",
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
-    clip: "Clipboard", clipSend: "Send text", clipClear: "Clear", clipFmtT: "Clipboard file format", clipFmtNote: "TXT: Clipboard.txt, opens anywhere. Word: Clipboard.docx, handy to open in Word (each line is a paragraph). The file is overwritten each time you send text.", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
+    clip: "Clipboard", clipSend: "Send text", clipClear: "Clear", clipCleared: "Clipboard cleared", clipFmtT: "Clipboard file format", clipFmtNote: "TXT: Clipboard.txt, opens anywhere. Word: Clipboard.docx, handy to open in Word (each line is a paragraph). The file is overwritten each time you send text.", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
     cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits", face3: "Sensors",
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     theme: "CubiX theme", th0: "Dark", th1: "Light", th2: "Auto", thDark: "Dark", themeNote: "Auto is light in the daytime and dark during the hours you set. A light screen uses more power and gets warmer.", ctime: "Colour the time", scSum: "{0}% · dim {1} · off {2}", utcShow: "Show UTC", nVol: "Notification volume", saver: "Clock when the screen is off", ssb0: "Low", ssb1: "Medium", ssb2: "High", accent: "Accent colour", sch: "Turn off on a schedule", schNote: "",
@@ -1897,7 +1897,13 @@ function setClipFmt(f) {
 }
 $("cfTxt").onclick = function () { setClipFmt("txt"); };
 $("cfDocx").onclick = function () { setClipFmt("docx"); };
-$("clipClear").onclick = function () { $("clipText").value = ""; $("clipText").focus(); };
+$("clipClear").onclick = function () {
+  var b = this; b.disabled = true;
+  $("clipText").value = "";
+  api.clipSet("").then(function () { toast(t("clipCleared")); })
+    .catch(function (e) { toast(e.message === "503" || e.message === "usb" ? t("usbBusy") : t("error", e.message)); })
+    .then(function () { b.disabled = false; });
+};
 $("recentSel").onchange = function () {
   var v = +this.value;
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });

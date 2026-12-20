@@ -1465,7 +1465,7 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     if (stat(other, &so) == 0 && remove(other) == 0) usb_mtp_file_removed(other);
     usb_mtp_file_changed(path);
     storage_fs_changed();
-    {
+    if (got) {                                  // очистка (пустой текст) — без галочки на кубике
         char ua[160] = "";
         esp_err_t ue = httpd_req_get_hdr_value_str(req, "User-Agent", ua, sizeof(ua));
         bool phone = (ue == ESP_OK || ue == ESP_ERR_HTTPD_RESULT_TRUNC) &&
