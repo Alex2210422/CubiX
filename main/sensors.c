@@ -12,6 +12,7 @@
 #include "nvs.h"
 #include "esp_timer.h"
 #include "esp_system.h"
+#include "esp_attr.h"
 #include "pmu.h"
 #include "bsp/esp-bsp.h"
 
@@ -25,6 +26,9 @@ static volatile bool s_auto = true;      // автопоправка нагре�
 static volatile int s_poff = 40;         // поправка давления, десятые гПа (NVS sens/poff): высота мостика ~35 м ≈ +4
 static float s_heat;                     // сглаженный «лишний» нагрев микросхемы питания, °C
 static bool s_heat_ok;
+static RTC_NOINIT_ATTR float s_heat_rtc;      // переживает перезапуск (не выключение питания)
+static RTC_NOINIT_ATTR uint32_t s_heat_magic;
+#define HEAT_MAGIC 0x4EA7C0DEu
 
 // Автопоправка (подобрана по журналу 11.12, термометр рядом): датчик в корпусе теплее комнаты
 // на постоянные ~3 °C (плата, экран, Wi-Fi) плюс нагрев от зарядки. Зарядку видно по температуре
@@ -42,8 +46,18 @@ static float auto_corr(void)
     float die = pmu_die_temp();
     float x = die > AUTO_DIE0 ? die - AUTO_DIE0 : 0;
     if (die < 1) x = 0;                                  // ещё не прочитана
-    if (!s_heat_ok) { s_heat = x; s_heat_ok = die > 1; }
-    else s_heat += (x - s_heat) * (1.0f - expf(-2.0f / AUTO_TAU_S));   // опрос раз в 2 с
+    if (!s_heat_ok) {
+        // Старт: нагрев не скачком от текущей температуры микросхемы (сразу после перезапуска на
+        // зарядке она ~60 °C, и поправка уходила на −16 °C). После сбоя или программного перезапуска
+        // берём сглаженное значение, сохранённое до него; после включения питания — с нуля.
+        if (esp_reset_reason() != ESP_RST_POWERON && s_heat_magic == HEAT_MAGIC &&
+            s_heat_rtc >= 0 && s_heat_rtc < 40) s_heat = s_heat_rtc;
+        else s_heat = 0;
+        s_heat_ok = true;
+    }
+    if (die > 1) s_heat += (x - s_heat) * (1.0f - expf(-2.0f / AUTO_TAU_S));   // опрос раз в 2 с
+    s_heat_rtc = s_heat;
+    s_heat_magic = HEAT_MAGIC;
     float base = AUTO_BASE;
     if (esp_reset_reason() == ESP_RST_POWERON) {
         float up = esp_timer_get_time() / 1e6f;

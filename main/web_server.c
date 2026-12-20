@@ -51,7 +51,8 @@ static int s_io_cur = 8 * 1024;
 #define IO_BUF_SIZE   s_io_cur
 static void *io_buf_alloc(void)
 {
-    if (!ble_enabled()) {
+    // Сетевой диск занимает ту же внутреннюю память, что освобождает Bluetooth: тогда буфер маленький
+    if (!ble_enabled() && !smb_share_running()) {
         void *p = heap_caps_malloc(32 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         if (p) { s_io_cur = 32 * 1024; return p; }
         p = heap_caps_malloc(16 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -1339,7 +1340,8 @@ esp_err_t web_server_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.max_uri_handlers = 44;
     cfg.stack_size = 10240;
-    cfg.max_open_sockets = 10;
+    // С сетевым диском соединений меньше: всего их 20 на кубик, айфон шлёт фото сразу несколькими
+    cfg.max_open_sockets = smb_share_wanted() ? 6 : 10;
     cfg.lru_purge_enable = true;
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;
