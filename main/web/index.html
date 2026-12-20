@@ -365,7 +365,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       </div>
       <div class="panel">
         <textarea class="field clip" id="clipText" spellcheck="false" style="margin-top:0"></textarea>
-        <button class="btn ghost wide" id="clipSend" data-t="clipSend" style="margin-top:10px"></button>
+        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="clipSend" data-t="clipSend" style="flex:2"></button><button class="btn ghost" id="clipClear" data-t="clipClear" style="flex:1"></button></div>
       </div>
       <div class="panel">
         <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
@@ -581,6 +581,11 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="note" data-t="smbNote"></div>
       </div>
       <div class="panel">
+        <h4 data-t="clipFmtT"></h4>
+        <div class="seg" style="margin-top:0"><button class="btn" id="cfTxt">TXT</button><button class="btn" id="cfDocx">Word</button></div>
+        <div class="note" data-t="clipFmtNote"></div>
+      </div>
+      <div class="panel">
         <h4 data-t="justGot"></h4>
         <select class="field" id="recentSel"></select>
         <div class="note" data-t="recentNote"></div>
@@ -684,7 +689,7 @@ var T = {
     usbPcT: "Кубик подключён к компьютеру как флешка", usbPcX: "Файлы сейчас у компьютера, здесь они недоступны. Нажимайте «Обновить» только когда копирование на компьютере закончено.",
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
-    clip: "Буфер обмена", clipSend: "Отправить текст", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
+    clip: "Буфер обмена", clipSend: "Отправить текст", clipClear: "Очистить", clipFmtT: "Буфер обмена: формат файла", clipFmtNote: "TXT: Clipboard.txt, открывается везде. Word: Clipboard.docx, удобно открывать в Word (каждая строка — абзац). Файл перезаписывается при каждой отправке текста.", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
     cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры", face3: "Датчики",
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
     theme: "Тема кубика", th0: "Тёмная", th1: "Светлая", th2: "Авто", thDark: "Тёмная", themeNote: "Авто — днём светлая, в указанные часы тёмная. Светлый экран тратит больше энергии и сильнее греется.", ctime: "Цветное время", scSum: "{0}% · приглушать {1} · гасить {2}", utcShow: "Показывать UTC", nVol: "Громкость уведомлений", saver: "Часы, когда экран погас", ssb0: "Тускло", ssb1: "Средне", ssb2: "Ярко", accent: "Цвет темы", sch: "Гасить по расписанию", schNote: "",
@@ -738,7 +743,7 @@ var T = {
     usbPcT: "CubiX is connected to a computer as a USB drive", usbPcX: "The files are with the computer now and not available here. Press Refresh only after copying on the computer has finished.",
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
-    clip: "Clipboard", clipSend: "Send text", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
+    clip: "Clipboard", clipSend: "Send text", clipClear: "Clear", clipFmtT: "Clipboard file format", clipFmtNote: "TXT: Clipboard.txt, opens anywhere. Word: Clipboard.docx, handy to open in Word (each line is a paragraph). The file is overwritten each time you send text.", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
     cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits", face3: "Sensors",
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
     theme: "CubiX theme", th0: "Dark", th1: "Light", th2: "Auto", thDark: "Dark", themeNote: "Auto is light in the daytime and dark during the hours you set. A light screen uses more power and gets warmer.", ctime: "Colour the time", scSum: "{0}% · dim {1} · off {2}", utcShow: "Show UTC", nVol: "Notification volume", saver: "Clock when the screen is off", ssb0: "Low", ssb1: "Medium", ssb2: "High", accent: "Accent colour", sch: "Turn off on a schedule", schNote: "",
@@ -851,6 +856,7 @@ var api = {
   clipGet: function () { return fetch("/api/clip", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }); },
   clipSet: function (txt) { return api.post("/api/clip", txt, "text/plain; charset=utf-8"); },
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
+  clipFmt: function (f) { return api.post("/api/clipfmt?f=" + f); },
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
     "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
     "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1) + "&abr=" + (o.abr === false ? 0 : 1)); },
@@ -921,6 +927,7 @@ if (demo) (function () {
   api.clipGet = function () { return wait(100, dclip); };
   api.clipSet = function (t) { dclip = t; return wait(150, { ok: true }); };
   api.recent = function (sec) { dkeep = sec; return wait(150, { ok: true }); };
+  api.clipFmt = function () { return wait(150, { ok: true }); };
   api.screen = function (o) { dscreen = o; return wait(150, { ok: true }); };
   api.battery = function (lim) { dlim = lim; return wait(150, { ok: true }); };
   api.alarm = function (a) { dalarm = JSON.parse(JSON.stringify(a)); return wait(150, { ok: true }); };
@@ -1776,6 +1783,7 @@ function renderSettings() {
   if (sdShow) $("sdNote").textContent = t(s.sdBad ? "sdBadNote" : "sdOkNote");
   $("sStor").textContent = s && s.ok ? (s.sd ? t("sd") : t("flash")) + ", " + t("free", fmtSize(s.free), fmtSize(s.total)) : "—";
   $("sUp").textContent = fmtUp(st.uptime || 0);
+  renderClipFmt();
   if (document.activeElement !== $("recentSel")) {
     $("recentSel").innerHTML = [0, 5, 10, 15, 30, 60].map(function (v) {
       return '<option value="' + v + '">' + (v === 0 ? t("recentOff") : v === 60 ? t("recentMin") : t("recentS", v)) + "</option>"; }).join("");
@@ -1880,6 +1888,16 @@ $("batLim").onchange = function () {
   var v = +this.value;
   api.battery(v).then(function () { if (st && st.batt) st.batt.lim = v; toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
 };
+function renderClipFmt() {
+  var d = st && st.clipFmt === "docx";
+  $("cfTxt").className = "btn" + (d ? " ghost" : ""); $("cfDocx").className = "btn" + (d ? "" : " ghost");
+}
+function setClipFmt(f) {
+  api.clipFmt(f).then(function () { if (st) st.clipFmt = f; renderClipFmt(); toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+}
+$("cfTxt").onclick = function () { setClipFmt("txt"); };
+$("cfDocx").onclick = function () { setClipFmt("docx"); };
+$("clipClear").onclick = function () { $("clipText").value = ""; $("clipText").focus(); };
 $("recentSel").onchange = function () {
   var v = +this.value;
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });

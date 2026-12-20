@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -68,6 +69,8 @@ static void *io_buf_alloc(void)
 static int s_recent_keep = -1;  // секунды, читается из NVS при первом обращении
 
 static bool recent_keep_ok(int v) { return v == 0 || v == 5 || v == 10 || v == 15 || v == 30 || v == 60; }
+
+static int clip_fmt(void);
 
 static int recent_keep(void)
 {
@@ -341,6 +344,7 @@ static esp_err_t h_status(httpd_req_t *req)
     }
     xSemaphoreGive(s_recent_lock);
     cJSON_AddNumberToObject(r, "recentKeep", keep);
+    cJSON_AddStringToObject(r, "clipFmt", clip_fmt() ? "docx" : "txt");
     cJSON_AddBoolToObject(r, "mute", audio_muted());
     int face, dim, off; bool night;
     ui_screen_get(&face, &dim, &off, &night);
@@ -1237,16 +1241,178 @@ static esp_err_t h_recent(httpd_req_t *req)
 /* ------------------------------------------------------------------ буфер обмена */
 
 #define CLIP_NAME "Clipboard.txt"
+#define CLIP_DOCX "Clipboard.docx"
+#define CLIP_COPY ".cube/clip.txt"      // текст для веб-страницы, когда файл сохраняется как Word
 #define CLIP_MAX  (64 * 1024)
+
+// Формат файла буфера обмена: 0 — TXT, 1 — Word (DOCX). NVS web/clipfmt
+static int s_clip_fmt = -1;
+static int clip_fmt(void)
+{
+    if (s_clip_fmt < 0) {
+        s_clip_fmt = 0;
+        nvs_handle_t h; uint8_t v;
+        if (nvs_open("web", NVS_READONLY, &h) == ESP_OK) {
+            if (nvs_get_u8(h, "clipfmt", &v) == ESP_OK && v <= 1) s_clip_fmt = v;
+            nvs_close(h);
+        }
+    }
+    return s_clip_fmt;
+}
+
+// POST /api/clipfmt?f=txt|docx
+static esp_err_t h_clipfmt(httpd_req_t *req)
+{
+    char v[8];
+    if (!get_param(req, "f", v, sizeof(v))) return send_err(req, "400 Bad Request", "f");
+    s_clip_fmt = strcmp(v, "docx") == 0 ? 1 : 0;
+    nvs_handle_t h;
+    if (nvs_open("web", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "clipfmt", (uint8_t)s_clip_fmt);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    return send_ok(req);
+}
+
+// ---- Простейший Word-файл: ZIP без сжатия из трёх частей, текст по строкам в абзацы
+static uint32_t crc32_buf(const uint8_t *p, size_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *p++;
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+    }
+    return ~c;
+}
+
+static void put16(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
+static void put32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
+
+typedef struct { const char *name; const uint8_t *data; size_t len; uint32_t crc, off; } zent_t;
+
+static const char DOCX_TYPES[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+    "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+    "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+    "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
+    "</Types>";
+static const char DOCX_RELS[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+    "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>"
+    "</Relationships>";
+
+// Собирает DOCX в PSRAM. Возвращает буфер (free) и длину в *out_len, или NULL.
+static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
+{
+    static const char head[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>";
+    static const char tail[] = "</w:body></w:document>";
+    static const char p_on[] = "<w:p><w:r><w:t xml:space=\"preserve\">";
+    static const char p_off[] = "</w:t></w:r></w:p>";
+    size_t cap = n * 6 + (n + 1) * (sizeof(p_on) + sizeof(p_off) + 16) + sizeof(head) + sizeof(tail);
+    char *doc = heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    if (!doc) return NULL;
+    size_t d = 0;
+#define DPUT(str) do { size_t l_ = strlen(str); memcpy(doc + d, str, l_); d += l_; } while (0)
+    DPUT(head);
+    DPUT(p_on);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = txt[i];
+        if (c == '\r') { if (i + 1 < n && txt[i + 1] == '\n') continue; c = '\n'; }
+        if (c == '\n') { DPUT(p_off); DPUT(p_on); }
+        else if (c == '\t') DPUT("</w:t><w:tab/><w:t xml:space=\"preserve\">");
+        else if (c == '&') DPUT("&amp;");
+        else if (c == '<') DPUT("&lt;");
+        else if (c == '>') DPUT("&gt;");
+        else if (c < 0x20) continue;
+        else doc[d++] = c;
+    }
+    DPUT(p_off);
+    DPUT(tail);
+#undef DPUT
+
+    zent_t e[3] = {
+        { "[Content_Types].xml", (const uint8_t *)DOCX_TYPES, sizeof(DOCX_TYPES) - 1 },
+        { "_rels/.rels",         (const uint8_t *)DOCX_RELS,  sizeof(DOCX_RELS) - 1 },
+        { "word/document.xml",   (const uint8_t *)doc,        d },
+    };
+    size_t total = 22;
+    for (int i = 0; i < 3; i++) total += 30 + 46 + 2 * strlen(e[i].name) + e[i].len;
+    uint8_t *z = heap_caps_malloc(total, MALLOC_CAP_SPIRAM);
+    if (!z) { free(doc); return NULL; }
+
+    // время файла для ZIP (DOS)
+    uint16_t dtime = 0, ddate = (1 << 5) | 1;
+    time_t now = time(NULL);
+    struct tm tm;
+    if (now > 1700000000 && localtime_r(&now, &tm)) {
+        dtime = (tm.tm_hour << 11) | (tm.tm_min << 5) | (tm.tm_sec / 2);
+        ddate = ((tm.tm_year - 80) << 9) | ((tm.tm_mon + 1) << 5) | tm.tm_mday;
+    }
+    size_t o = 0;
+    for (int i = 0; i < 3; i++) {
+        size_t nl = strlen(e[i].name);
+        e[i].crc = crc32_buf(e[i].data, e[i].len);
+        e[i].off = o;
+        uint8_t *h = z + o;
+        memset(h, 0, 30);
+        put32(h, 0x04034b50); put16(h + 4, 20); put16(h + 6, 0x0800); put16(h + 8, 0);
+        put16(h + 10, dtime); put16(h + 12, ddate);
+        put32(h + 14, e[i].crc); put32(h + 18, e[i].len); put32(h + 22, e[i].len);
+        put16(h + 26, nl); put16(h + 28, 0);
+        memcpy(h + 30, e[i].name, nl);
+        memcpy(h + 30 + nl, e[i].data, e[i].len);
+        o += 30 + nl + e[i].len;
+    }
+    size_t cd = o;
+    for (int i = 0; i < 3; i++) {
+        size_t nl = strlen(e[i].name);
+        uint8_t *h = z + o;
+        memset(h, 0, 46);
+        put32(h, 0x02014b50); put16(h + 4, 20); put16(h + 6, 20); put16(h + 8, 0x0800); put16(h + 10, 0);
+        put16(h + 12, dtime); put16(h + 14, ddate);
+        put32(h + 16, e[i].crc); put32(h + 20, e[i].len); put32(h + 24, e[i].len);
+        put16(h + 28, nl);
+        put32(h + 42, e[i].off);
+        memcpy(h + 46, e[i].name, nl);
+        o += 46 + nl;
+    }
+    uint8_t *h = z + o;
+    memset(h, 0, 22);
+    put32(h, 0x06054b50); put16(h + 8, 3); put16(h + 10, 3);
+    put32(h + 12, o - cd); put32(h + 16, cd);
+    o += 22;
+    free(doc);
+    *out_len = o;
+    return z;
+}
+
+// Записать во временный файл и подменить (при сбое старый не пропадёт)
+static bool write_replace(const char *path, const void *data, size_t len)
+{
+    char tmp[PATH_MAX_LEN];
+    snprintf(tmp, sizeof(tmp), "%s/.clip.part", storage_root());
+    FILE *f = fopen(tmp, "wb");
+    bool ok = f && fwrite(data, 1, len, f) == len;
+    if (f) fclose(f);
+    if (ok) { remove(path); ok = rename(tmp, path) == 0; }
+    if (!ok) remove(tmp);
+    return ok;
+}
 
 // GET /api/clip — текст из файла «Буфер обмена.txt» (его можно поменять и с компьютера)
 static esp_err_t h_clip_get(httpd_req_t *req)
 {
     char path[PATH_MAX_LEN];
-    if (!full_path(CLIP_NAME, path, sizeof(path))) return send_err(req, "400 Bad Request", "bad path");
+    if (!full_path(clip_fmt() ? CLIP_COPY : CLIP_NAME, path, sizeof(path))) return send_err(req, "400 Bad Request", "bad path");
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     FILE *f = fopen(path, "rb");
+    if (!f && full_path(clip_fmt() ? CLIP_NAME : CLIP_COPY, path, sizeof(path))) f = fopen(path, "rb");  // формат только что сменили
     if (!f) return httpd_resp_sendstr(req, "");
     char *buf = malloc(CLIP_MAX);
     size_t n = buf ? fread(buf, 1, CLIP_MAX, f) : 0;
@@ -1261,10 +1427,11 @@ static esp_err_t h_clip_get(httpd_req_t *req)
 static esp_err_t h_clip_set(httpd_req_t *req)
 {
     if (req->content_len > CLIP_MAX) return send_err(req, "413 Payload Too Large", "too big");
-    char path[PATH_MAX_LEN], tmp[PATH_MAX_LEN];
-    if (!full_path(CLIP_NAME, path, sizeof(path))) return send_err(req, "400 Bad Request", "bad path");
-    snprintf(tmp, sizeof(tmp), "%s/.clip.part", storage_root());
-    char *buf = malloc(req->content_len + 1);
+    bool docx = clip_fmt() == 1;
+    char path[PATH_MAX_LEN], other[PATH_MAX_LEN];
+    if (!full_path(docx ? CLIP_DOCX : CLIP_NAME, path, sizeof(path)) ||
+        !full_path(docx ? CLIP_NAME : CLIP_DOCX, other, sizeof(other))) return send_err(req, "400 Bad Request", "bad path");
+    char *buf = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
     if (!buf) return httpd_resp_send_500(req);
     size_t got = 0;
     int timeouts = 0;
@@ -1275,13 +1442,27 @@ static esp_err_t h_clip_set(httpd_req_t *req)
         timeouts = 0;
         got += r;
     }
-    FILE *f = fopen(tmp, "wb");
-    bool ok = f && fwrite(buf, 1, got, f) == got;
-    if (f) fclose(f);
+    bool ok;
+    if (docx) {
+        size_t zl = 0;
+        uint8_t *z = docx_build(buf, got, &zl);
+        ok = z && write_replace(path, z, zl);
+        free(z);
+        if (ok) {                       // текст для страницы — в служебной папке
+            char cp[PATH_MAX_LEN];
+            if (full_path(CLIP_COPY, cp, sizeof(cp))) {
+                FILE *f = fopen(cp, "wb");
+                if (f) { fwrite(buf, 1, got, f); fclose(f); }
+            }
+        }
+    } else {
+        ok = write_replace(path, buf, got);
+    }
     free(buf);
-    // пишем во временный файл и подменяем — так при сбое старый текст не пропадёт
-    if (ok) { remove(path); ok = rename(tmp, path) == 0; }
-    if (!ok) { remove(tmp); return send_err(req, "500 Internal Server Error", "write"); }
+    if (!ok) return send_err(req, "500 Internal Server Error", "write");
+    // файл другого формата больше не нужен — один буфер обмена, без путаницы
+    struct stat so;
+    if (stat(other, &so) == 0 && remove(other) == 0) usb_mtp_file_removed(other);
     usb_mtp_file_changed(path);
     storage_fs_changed();
     {
@@ -1367,6 +1548,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/ota",         .method = HTTP_POST, .handler = h_ota },
         { .uri = "/api/night",       .method = HTTP_POST, .handler = h_night },
         { .uri = "/api/recent",      .method = HTTP_POST, .handler = h_recent },
+        { .uri = "/api/clipfmt",     .method = HTTP_POST, .handler = h_clipfmt },
         { .uri = "/api/screen",      .method = HTTP_POST, .handler = h_screen },
         { .uri = "/api/battery",     .method = HTTP_POST, .handler = h_battery },
         { .uri = "/api/alarm",       .method = HTTP_POST, .handler = h_alarm },
