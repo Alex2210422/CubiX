@@ -51,6 +51,9 @@ bool ui_arot_get(void);
 // Авто-яркость по датчику света (вкл/выкл) и яркость, с которой экран светит сейчас, %
 bool ui_abr_get(void);
 void ui_abr_set(bool on);
+int  ui_abr_min(void);
+int  ui_abr_max(void);
+bool ui_abr_limits_set(int mn, int mx);   // пределы авто-яркости, %
 int  ui_bright_now(void);
 void ui_arot_set(bool on);
 // яркость «спящих» часов: 0 Low, 1 Medium, 2 High

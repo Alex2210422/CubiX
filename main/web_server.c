@@ -371,6 +371,8 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddBoolToObject(sc, "arot", ui_arot_get());
     cJSON_AddBoolToObject(sc, "imu", imu_present());
     cJSON_AddBoolToObject(sc, "abr", ui_abr_get());
+    cJSON_AddNumberToObject(sc, "abmn", ui_abr_min());
+    cJSON_AddNumberToObject(sc, "abmx", ui_abr_max());
     cJSON_AddNumberToObject(sc, "brNow", ui_bright_now());
     {
         cJSON *se = cJSON_AddObjectToObject(r, "sens");
@@ -1110,6 +1112,11 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "saver", v, sizeof(v))) ui_saver_set(atoi(v) != 0);
     if (get_param(req, "arot", v, sizeof(v))) ui_arot_set(atoi(v) != 0);
     if (get_param(req, "abr", v, sizeof(v))) ui_abr_set(atoi(v) != 0);
+    {
+        char v2[8];
+        if (get_param(req, "abmn", v, sizeof(v)) && get_param(req, "abmx", v2, sizeof(v2)) && !ui_abr_limits_set(atoi(v), atoi(v2)))
+            return send_err(req, "400 Bad Request", "bad value");
+    }
     if (get_param(req, "ssbr", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "ssc", v, sizeof(v)) && !ui_saver_col_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "acc", v, sizeof(v)) && !ui_accent_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
