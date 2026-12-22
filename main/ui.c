@@ -2767,8 +2767,8 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         lv_obj_add_flag(s_ss, LV_OBJ_FLAG_CLICKABLE);        // касание будит (и не нажимает то, что под ним)
         lv_obj_add_event_cb(s_ss, saver_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
         l_ss = mk_label(s_ss, &font_clk_saver, lv_color_hex(0x8E8E93));
-        l_ss_date = mk_label(s_ss, &font_cube_28, lv_color_hex(0x8E8E93));
-        lv_obj_set_style_text_opa(l_ss_date, LV_OPA_60, 0);  // дата тусклее времени
+        l_ss_date = mk_label(s_ss, &font_cube_44, lv_color_hex(0x8E8E93));   // крупная, почти во всю ширину времени
+        lv_obj_set_style_text_opa(l_ss_date, LV_OPA_80, 0);  // чуть тусклее времени
     }
     // тусклые часы всегда сверху: плеер мог открыться сам (пошла музыка) или пересоздаться при смене темы
     if (lv_obj_get_index(s_ss) != (int32_t)lv_obj_get_child_count(s_scr) - 1) lv_obj_move_foreground(s_ss);
@@ -2791,7 +2791,7 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         lv_obj_update_layout(s_ss);
         int w = lv_obj_get_width(l_ss), h = lv_obj_get_height(l_ss);
         int dw = lv_obj_get_width(l_ss_date), dh = dbuf[0] ? lv_obj_get_height(l_ss_date) : 0;
-        const int GAP = 2;
+        const int GAP = 6;
         int th = h + (dh ? GAP + dh : 0);
         // всегда по центру, раз в минуту переезжают по вертикали: верх → середина → низ → середина → …
         static int step = 0;
