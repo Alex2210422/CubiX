@@ -61,6 +61,8 @@ int  ui_saver_br_get(void);
 bool ui_saver_br_set(int v);
 int ui_saver_col_get(void);      // 0 белый/серый, 1..10 цвет темы, 11 Авто
 bool ui_saver_col_set(int v);
+int ui_saver_style_get(void);    // 0 тонкие, 1 пиксели, 2 точки
+bool ui_saver_style_set(int v);
 // цвет темы (акцент): 0 красный … 9 розовый
 int  ui_accent_get(void);
 bool ui_accent_set(int v);

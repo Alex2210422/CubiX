@@ -16,6 +16,7 @@
 #include "bsp/display.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
+#include "esp_random.h"
 #include "nvs.h"
 #include "app_state.h"
 #include "clock.h"
@@ -110,6 +111,7 @@ static volatile int s_theme = 0;         // 0 тёмная, 1 светлая, 2 
 static volatile bool s_utc = false;      // строка «UTC 13:13» под датой на всех циферблатах
 static volatile bool s_saver = true;     // погас по таймеру — тусклые часы, раз в минуту на новом месте
 static volatile int s_ssbr = 1;          // яркость этих часов: 0 Low, 1 Medium, 2 High
+static volatile int s_sss = 0;           // стиль этих часов: 0 тонкие цифры, 1 пиксели, 2 точки
 static volatile int s_ssc = 0;           // цвет этих часов: 0 белый/серый, 1..10 цвет темы №, 11 Авто (новый цвет каждую минуту)
 static volatile bool s_sch = false;      // гасить экран по расписанию
 static volatile int s_sch_from = 23 * 60, s_sch_to = 7 * 60;   // минуты от полуночи
@@ -143,6 +145,7 @@ static void settings_load(void)
     if (nvs_get_u8(h, "saver", &u8) == ESP_OK) s_saver = u8 != 0;
     if (nvs_get_u8(h, "ssbr", &u8) == ESP_OK && u8 < 3) s_ssbr = u8;
     if (nvs_get_u8(h, "ssc", &u8) == ESP_OK && u8 <= 11) s_ssc = u8;
+    if (nvs_get_u8(h, "sss", &u8) == ESP_OK && u8 <= 2) s_sss = u8;
     if (nvs_get_u8(h, "acc", &u8) == ESP_OK && u8 < 10) s_acc = u8;
     if (nvs_get_u8(h, "ctime", &u8) == ESP_OK) s_ctime = u8 != 0;
     if (nvs_get_u8(h, "sch", &u8) == ESP_OK) s_sch = u8 != 0;
@@ -184,6 +187,7 @@ static void settings_save(void)
     nvs_set_i8(h, "aboff", (int8_t)s_aboff);
     nvs_set_u8(h, "ssbr", (uint8_t)s_ssbr);
     nvs_set_u8(h, "ssc", (uint8_t)s_ssc);
+    nvs_set_u8(h, "sss", (uint8_t)s_sss);
     nvs_set_u8(h, "acc", (uint8_t)s_acc);
     nvs_set_u8(h, "ctime", s_ctime ? 1 : 0);
     nvs_set_u8(h, "sch", s_sch ? 1 : 0);
@@ -274,6 +278,8 @@ int  ui_bright_now(void) { return s_abr && s_abr_cur >= 0 ? (int)(s_abr_cur + 0.
 int ui_saver_br_get(void) { return s_ssbr; }
 bool ui_saver_br_set(int v) { if (v < 0 || v > 2) return false; s_ssbr = v; settings_save(); return true; }
 int ui_saver_col_get(void) { return s_ssc; }
+int ui_saver_style_get(void) { return s_sss; }
+bool ui_saver_style_set(int v) { if (v < 0 || v > 2) return false; s_sss = v; settings_save(); return true; }
 bool ui_saver_col_set(int v) { if (v < 0 || v > 11) return false; s_ssc = v; settings_save(); return true; }
 int ui_accent_get(void) { return s_acc; }
 bool ui_accent_set(int v) { if (v < 0 || v > 9) return false; s_acc = v; settings_save(); return true; }
@@ -572,7 +578,6 @@ static void face1_update(const struct tm *tm, bool time_ok)
 #define PXS_P   6                               // шаг квадратика секунд
 #define PXS_W   (60 * PXS_P)
 #define PXS_Y   330
-#define C_PXOFF TH(0x151517, 0xE5E5EA)
 
 static const uint8_t PX_GLYPH[11][7] = {        // строки по 5 бит, старший слева
     { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E }, { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E },
@@ -602,14 +607,14 @@ static void px_dig_draw_cb(lv_event_t *e)
     lv_layer_t *layer = lv_event_get_layer(e);
     lv_area_t c;
     lv_obj_get_coords(obj, &c);
-    lv_color_t off = C_PXOFF, hc = C_TIME, mc = C_IOS_RED;
+    lv_color_t hc = C_TIME, mc = C_IOS_RED;
     int x = c.x1;
     for (int i = 0; i < 4; i++) {
         int g = F2.hm[i] >= '0' && F2.hm[i] <= '9' ? F2.hm[i] - '0' : 10;
         for (int r = 0; r < 7; r++)
             for (int k = 0; k < 5; k++) {
-                bool on = PX_GLYPH[g][r] & (0x10 >> k);
-                px_rect(layer, x + k * PX_C, c.y1 + r * PX_C, PX_C - PX_G, PX_C - PX_G, on ? (i < 2 ? hc : mc) : off);
+                if (PX_GLYPH[g][r] & (0x10 >> k))            // только горящие клетки: погасшие не светятся вовсе
+                    px_rect(layer, x + k * PX_C, c.y1 + r * PX_C, PX_C - PX_G, PX_C - PX_G, i < 2 ? hc : mc);
             }
         x += PX_DW + PX_C;
         if (i == 1) {                                        // двоеточие: две серые клетки
@@ -655,7 +660,13 @@ static void face2_update(const struct tm *tm, bool time_ok)
     utc_fill(F2.utc, time_ok);
     char hm[5] = "----";
     if (time_ok) snprintf(hm, sizeof(hm), "%02d%02d", tm->tm_hour % 100, tm->tm_min % 100);
-    if (memcmp(hm, F2.hm, 4) != 0) { memcpy(F2.hm, hm, 4); lv_obj_invalidate(F2.dig); }
+    if (memcmp(hm, F2.hm, 4) != 0) {
+        memcpy(F2.hm, hm, 4);
+        // каждую минуту цифры встают в следующую из 16 позиций (сетка 4×4, шаг 4 px): квадратики не горят на одном месте
+        int k = time_ok ? (tm->tm_hour * 60 + tm->tm_min) % 16 : 0;
+        lv_obj_set_pos(F2.dig, (480 - PX_W) / 2 + (k % 4) * 4 - 6, PX_Y + (k / 4) * 4 - 6);
+        lv_obj_invalidate(F2.dig);
+    }
     int sec = time_ok ? tm->tm_sec + 1 : 0;                  // 1..60: квадратик загорается в начале своей секунды
     if (sec > 60) sec = 60;
     if (sec != F2.sec) { F2.sec = sec; lv_obj_invalidate(F2.bar); }
@@ -2737,9 +2748,18 @@ static void fill_qr(const app_state_t *st)
 // ---------------------------------------------------------------- часы при погасшем экране
 // Чёрный экран с маленькими тусклыми цифрами; раз в минуту они перескакивают на новое место.
 #define SCHED_IDLE_MS (30 * 1000)
-static lv_obj_t *s_ss, *l_ss, *l_ss_date;
+static lv_obj_t *s_ss, *l_ss, *l_ss_date, *s_ss_px;
 static int s_ss_min = -1;
 static int s_ss_auto = 0;                // текущий цвет в режиме Авто (0..9)
+static int s_ss_style = -1;              // стиль, в котором часы сейчас нарисованы
+static char s_ss_hm[4];                  // цифры для пиксельного/точечного стиля
+static int s_ss_x, s_ss_y, s_ss_vx = 1, s_ss_vy = 1;   // плавный дрейф по экрану
+static uint32_t s_ss_step_ms;
+
+#define SS_C      12                     // клетка пиксельных/точечных цифр
+#define SS_PW     (25 * SS_C)            // 4 цифры по 5 клеток + 3 промежутка + двоеточие с промежутком = 300
+#define SS_PH     (7 * SS_C)
+#define SS_DRIFT_MS 2000                 // раз в 2 с — на 1 px
 
 static void saver_tap_cb(lv_event_t *e) { ui_wake(); }
 
@@ -2751,11 +2771,66 @@ static lv_color_t saver_color(void)
     return lv_color_hex(SS_COL[s_ssbr]);
 }
 
+// пиксели — квадратики 10×10; точки — кружки ⌀6 (светится в 3–4 раза меньше площади)
+static void saver_px_draw_cb(lv_event_t *e)
+{
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t c;
+    lv_obj_get_coords(obj, &c);
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = saver_color();
+    d.bg_opa = LV_OPA_COVER;
+    const bool dots = s_ss_style == 2;
+    const int sz = dots ? 6 : SS_C - 2, in = dots ? (SS_C - 6) / 2 : 0;
+    d.radius = dots ? LV_RADIUS_CIRCLE : 0;
+    int x = c.x1;
+    for (int i = 0; i < 4; i++) {
+        int g = s_ss_hm[i] >= '0' && s_ss_hm[i] <= '9' ? s_ss_hm[i] - '0' : 10;
+        for (int r = 0; r < 7; r++)
+            for (int k = 0; k < 5; k++)
+                if (PX_GLYPH[g][r] & (0x10 >> k)) {
+                    lv_area_t a = { x + k * SS_C + in, c.y1 + r * SS_C + in, 0, 0 };
+                    a.x2 = a.x1 + sz - 1; a.y2 = a.y1 + sz - 1;
+                    lv_draw_rect(layer, &d, &a);
+                }
+        x += 6 * SS_C;
+        if (i == 1) {
+            for (int r = 2; r <= 4; r += 2) {
+                lv_area_t a = { x + in, c.y1 + r * SS_C + in, 0, 0 };
+                a.x2 = a.x1 + sz - 1; a.y2 = a.y1 + sz - 1;
+                lv_draw_rect(layer, &d, &a);
+            }
+            x += 2 * SS_C;
+        }
+    }
+}
+
+static void saver_place(void)
+{
+    int w = s_ss_px ? SS_PW : lv_obj_get_width(l_ss), h = s_ss_px ? SS_PH : lv_obj_get_height(l_ss);
+    const char *dt = lv_label_get_text(l_ss_date);
+    int dw = lv_obj_get_width(l_ss_date), dh = dt && dt[0] ? lv_obj_get_height(l_ss_date) : 0;
+    const int GAP = s_ss_px ? 14 : 6;
+    int gw = w > dw ? w : dw, gh = h + (dh ? GAP + dh : 0);
+    int xmin = 16, xmax = 480 - 16 - gw, ymin = 36, ymax = 480 - 36 - gh;
+    if (xmax < xmin) xmax = xmin;
+    if (ymax < ymin) ymax = ymin;
+    if (s_ss_x < xmin) { s_ss_x = xmin; s_ss_vx = 1; }
+    if (s_ss_x > xmax) { s_ss_x = xmax; s_ss_vx = -1; }
+    if (s_ss_y < ymin) { s_ss_y = ymin; s_ss_vy = 1; }
+    if (s_ss_y > ymax) { s_ss_y = ymax; s_ss_vy = -1; }
+    lv_obj_t *t = s_ss_px ? s_ss_px : l_ss;
+    lv_obj_set_pos(t, s_ss_x + (gw - w) / 2, s_ss_y);
+    lv_obj_set_pos(l_ss_date, s_ss_x + (gw - dw) / 2, s_ss_y + h + GAP);
+}
+
 static void saver_show(bool on, const struct tm *tm, bool time_ok)
 {
-    if (!on) {
-        if (s_ss) { lv_obj_delete(s_ss); s_ss = NULL; l_ss = NULL; l_ss_date = NULL; s_ss_min = -1; }
-        return;
+    if (!on || (s_ss && s_ss_style != s_sss)) {
+        if (s_ss) { lv_obj_delete(s_ss); s_ss = NULL; l_ss = NULL; l_ss_date = NULL; s_ss_px = NULL; s_ss_min = -1; s_ss_style = -1; }
+        if (!on) return;
     }
     if (!s_ss) {
         s_ss = lv_obj_create(s_scr);
@@ -2766,15 +2841,29 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         lv_obj_remove_flag(s_ss, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(s_ss, LV_OBJ_FLAG_CLICKABLE);        // касание будит (и не нажимает то, что под ним)
         lv_obj_add_event_cb(s_ss, saver_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
+        s_ss_style = s_sss;
         l_ss = mk_label(s_ss, &font_clk_saver, lv_color_hex(0x8E8E93));
+        if (s_ss_style != 0) {
+            lv_obj_add_flag(l_ss, LV_OBJ_FLAG_HIDDEN);
+            s_ss_px = mk_box(s_ss);
+            lv_obj_set_size(s_ss_px, SS_PW, SS_PH);
+            lv_obj_add_event_cb(s_ss_px, saver_px_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+            memset(s_ss_hm, '-', 4);
+        }
         l_ss_date = mk_label(s_ss, &font_cube_44, lv_color_hex(0x8E8E93));   // крупная, почти во всю ширину времени
         lv_obj_set_style_text_opa(l_ss_date, LV_OPA_80, 0);  // чуть тусклее времени
+        // старт в случайном месте и в случайную сторону
+        uint32_t r = esp_random();
+        s_ss_x = 16 + r % 160; s_ss_y = 36 + (r >> 8) % 260;
+        s_ss_vx = (r & 0x10000) ? 1 : -1; s_ss_vy = (r & 0x20000) ? 1 : -1;
+        s_ss_step_ms = app_millis();
     }
     // тусклые часы всегда сверху: плеер мог открыться сам (пошла музыка) или пересоздаться при смене темы
     if (lv_obj_get_index(s_ss) != (int32_t)lv_obj_get_child_count(s_scr) - 1) lv_obj_move_foreground(s_ss);
     int key = time_ok ? tm->tm_hour * 60 + tm->tm_min : -2;
+    bool moved = false;
     if (key != s_ss_min) {
-        if (s_ss_min != -1) s_ss_auto = (s_ss_auto + 1) % 10;     // Авто: каждый сдвиг — следующий цвет
+        if (s_ss_min != -1) s_ss_auto = (s_ss_auto + 1) % 10;     // Авто: каждую минуту следующий цвет
         s_ss_min = key;
         char buf[8], dbuf[24];
         static const char *WD[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
@@ -2788,22 +2877,28 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         }
         lv_label_set_text(l_ss, buf);
         lv_label_set_text(l_ss_date, dbuf);
+        if (s_ss_px) {
+            s_ss_hm[0] = buf[0]; s_ss_hm[1] = buf[1]; s_ss_hm[2] = buf[3]; s_ss_hm[3] = buf[4];
+            lv_obj_invalidate(s_ss_px);
+        }
         lv_obj_update_layout(s_ss);
-        int w = lv_obj_get_width(l_ss), h = lv_obj_get_height(l_ss);
-        int dw = lv_obj_get_width(l_ss_date), dh = dbuf[0] ? lv_obj_get_height(l_ss_date) : 0;
-        const int GAP = 6;
-        int th = h + (dh ? GAP + dh : 0);
-        // всегда по центру, раз в минуту переезжают по вертикали: верх → середина → низ → середина → …
-        static int step = 0;
-        static const int ROW[4] = { 0, 1, 2, 1 };
-        int r = ROW[step++ % 4];
-        int y = r == 0 ? 40 : r == 1 ? (480 - th) / 2 : 480 - 40 - th;
-        lv_obj_set_pos(l_ss, (480 - w) / 2, y);
-        lv_obj_set_pos(l_ss_date, (480 - dw) / 2, y + h + GAP);
+        moved = true;
     }
+    // медленный дрейф: на 1 px раз в 2 с, отскок от краёв — ни одна точка экрана не горит подолгу
+    uint32_t now = app_millis();
+    if (now - s_ss_step_ms >= SS_DRIFT_MS) {
+        s_ss_step_ms = now;
+        s_ss_x += s_ss_vx;
+        s_ss_y += s_ss_vy;
+        moved = true;
+    }
+    if (moved) saver_place();
     lv_color_t c = saver_color();
-    lv_obj_set_style_text_color(l_ss, c, 0);
-    lv_obj_set_style_text_color(l_ss_date, c, 0);
+    if (!lv_color_eq(lv_obj_get_style_text_color(l_ss, 0), c)) {
+        lv_obj_set_style_text_color(l_ss, c, 0);
+        lv_obj_set_style_text_color(l_ss_date, c, 0);
+        if (s_ss_px) lv_obj_invalidate(s_ss_px);
+    }
 }
 
 // Смена темы: фон, верхняя строка, OTA, циферблат заново; шторка/календарь/список закрываются, плеер пересоздаётся

@@ -1,3 +1,5 @@
+#include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 // Звук: кодек ES8311 (драйвер из BSP Waveshare) + синтез сигналов будильника.
 // Каждый сигнал — короткая «партитура» из нот, которую задача audio проигрывает по кругу.
 #include "audio.h"
@@ -12,6 +14,9 @@
 #include <stdio.h>
 #include "esp_heap_caps.h"
 #include "media.h"
+
+#define AUDIO_MIN_FREE  12000   // меньше — динамик (I2S + буферы ~10 КБ) не создаём, звук пропускаем
+#define AUDIO_MIN_BLOCK 4000
 
 static const char *TAG = "audio";
 
@@ -367,6 +372,15 @@ static void audio_task(void *arg)
             s_req_sound = -1;
             s_stop = false;
             const snd_t *snd = file[0] ? snd_get(file, loop) : NULL;   // нет такого — нарисованный кодом
+            // первый звук создаёт динамик (I2S и его буферы, ~14 КБ внутренней памяти). Если её мало (Bluetooth + Wi-Fi),
+            // лучше промолчать, чем упасть: будильник всё равно показывается на экране
+            if (!s_dev && (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < AUDIO_MIN_FREE ||
+                           heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) < AUDIO_MIN_BLOCK)) {
+                ESP_LOGW(TAG, "Sound skipped: not enough memory (free %u B, largest %u B)",
+                         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                         (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
+                break;
+            }
             if (!audio_codec()) { ESP_LOGE(TAG, "Speaker codec init failed"); break; }
             esp_codec_dev_sample_info_t fs = { .sample_rate = RATE, .channel = 2, .bits_per_sample = 16 };
             if (esp_codec_dev_open(s_dev, &fs) != ESP_CODEC_DEV_OK) { ESP_LOGE(TAG, "Codec open failed"); break; }
@@ -389,7 +403,8 @@ static void audio_task(void *arg)
 #define AUDIO_TASK_PRIO 10
 static bool task_ok(void)
 {
-    if (!s_task && xTaskCreate(audio_task, "audio", 4096, NULL, AUDIO_TASK_PRIO, &s_task) != pdPASS) {
+    // стек во внешней памяти (PSRAM): внутренняя нужна Bluetooth и Wi-Fi
+    if (!s_task && xTaskCreateWithCaps(audio_task, "audio", 4096, NULL, AUDIO_TASK_PRIO, &s_task, MALLOC_CAP_SPIRAM) != pdPASS) {
         s_task = NULL;
         return false;
     }
