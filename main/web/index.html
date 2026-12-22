@@ -231,6 +231,9 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .accs { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .accs button { aspect-ratio: 1; border-radius: 50%; padding: 0; }
 .accs button[data-a="9"] { box-shadow: inset 0 0 0 1px var(--line); }
+.accs.ssc { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
+.accs.ssc button[data-c="0"] { background: linear-gradient(135deg, #f2f2f7, #8e8e93); }
+.accs.ssc button[data-c="11"] { background: conic-gradient(#FF453A, #FFD60A, #30D158, #40C8E0, #0A84FF, #BF5AF2, #FF453A); color: #fff; font-size: 11px; font-weight: 800; }
 .accs button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 .fp .bl { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
@@ -483,6 +486,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="note" style="margin-top:6px" data-t="themeNote"></div>
         <div class="kv" style="margin-top:12px;align-items:center"><span data-t="saver"></span><button class="sw" id="saverSw" aria-label="clock"></button></div>
         <div class="seg three" id="ssbrBox" style="margin-top:6px"><button class="btn" id="ss0" data-t="ssb0"></button><button class="btn" id="ss1" data-t="ssb1"></button><button class="btn" id="ss2" data-t="ssb2"></button></div>
+        <div class="accs ssc" id="sscRow"></div>
         <div class="kv" style="margin-top:4px;align-items:center"><span data-t="sch"></span><button class="sw" id="schSw" aria-label="schedule"></button></div>
         <div class="kv hidden" id="schBox" style="margin-top:4px;gap:8px;justify-content:flex-start"><input class="field" type="time" id="schF" style="width:120px;height:40px"><span>–</span><input class="field" type="time" id="schT" style="width:120px;height:40px"></div>
         <div class="kv" style="margin-top:12px;align-items:center"><span data-t="frcv"></span><button class="sw" id="frcvSw" aria-label="files"></button></div>
@@ -858,7 +862,7 @@ var api = {
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
   clipFmt: function (f) { return api.post("/api/clipfmt?f=" + f); },
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
-    "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
+    "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&ssc=" + (o.ssc || 0) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
     "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1) + "&abr=" + (o.abr === false ? 0 : 1)); },
   sens: function (q) { return api.post("/api/sens?" + q); },
   battery: function (lim) { return api.post("/api/battery?lim=" + lim); },
@@ -921,7 +925,7 @@ if (demo) (function () {
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
+  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, ssc: 0, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -1061,6 +1065,18 @@ function renderAcc() {
     b.onclick = function () { var v = +b.getAttribute("data-a"); if (!st || !st.screen || (st.screen.acc || 0) !== v) saveScreen({ acc: v }); };
   });
 }
+function renderSsc(v) {
+  var r = $("sscRow");
+  if (r.getAttribute("data-c") === String(v)) return;
+  r.setAttribute("data-c", v);
+  var h = '<button data-c="0" aria-label="white"' + (v === 0 ? ' class="on"' : "") + "></button>";
+  ACC.forEach(function (c, i) { h += '<button data-c="' + (i + 1) + '" style="background:' + c + '"' + (v === i + 1 ? ' class="on"' : "") + ' aria-label="colour ' + (i + 1) + '"></button>'; });
+  h += '<button data-c="11" aria-label="auto"' + (v === 11 ? ' class="on"' : "") + ">A</button>";
+  r.innerHTML = h;
+  Array.prototype.forEach.call(r.querySelectorAll("button"), function (b) {
+    b.onclick = function () { var c = +b.getAttribute("data-c"); if (!st || !st.screen || (st.screen.ssc || 0) !== c) saveScreen({ ssc: c }); };
+  });
+}
 function renderCube() {
   renderFaces();
   renderAcc();
@@ -1086,6 +1102,8 @@ function renderCube() {
   $("scSum").textContent = t("scSum", sc.br != null ? sc.br : 70, sc.dim ? dur(sc.dim) : t("never").toLowerCase(), sc.off ? dur(sc.off) : t("never").toLowerCase());
   $("saverSw").className = "sw" + (sc.saver !== false ? " on" : "");
   $("ssbrBox").classList.toggle("hidden", sc.saver === false);
+  $("sscRow").classList.toggle("hidden", sc.saver === false);
+  renderSsc(sc.ssc || 0);
   for (var si = 0; si < 3; si++) $("ss" + si).className = "btn" + ((sc.ssbr == null ? 1 : sc.ssbr) === si ? "" : " ghost");
   $("schSw").className = "sw" + (sc.sch ? " on" : "");
   $("schBox").classList.toggle("hidden", !sc.sch);
@@ -1909,7 +1927,7 @@ $("recentSel").onchange = function () {
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
 };
 function saveScreen(patch) {
-  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 }, st && st.screen, patch);
+  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, ssc: 0, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 }, st && st.screen, patch);
   if (st) st.screen = sc;
   renderCube();
   api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });

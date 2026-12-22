@@ -56,6 +56,8 @@ void ui_arot_set(bool on);
 // яркость «спящих» часов: 0 Low, 1 Medium, 2 High
 int  ui_saver_br_get(void);
 bool ui_saver_br_set(int v);
+int ui_saver_col_get(void);      // 0 белый/серый, 1..10 цвет темы, 11 Авто
+bool ui_saver_col_set(int v);
 // цвет темы (акцент): 0 красный … 9 розовый
 int  ui_accent_get(void);
 bool ui_accent_set(int v);
