@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           git config --global --add safe.directory '*'
-          export CUBE_VERSION="1.0.${{ github.run_number }}"
+          export CUBE_VERSION="${{ github.run_number }}"
           . $IDF_PATH/export.sh
           # при ошибке показать сразу все ошибки компиляции
           idf.py build || { ninja -C build -k 0 2>&1 | grep -E -B2 -A6 'error:' | head -300; exit 1; }
@@ -49,7 +49,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: CubiX 1.0.${{ github.run_number }}
+          name: CubiX ${{ github.run_number }}
           body: |
             **cubix.bin** — обновление по Wi-Fi: страница кубика → ⚙ Настройки → «Обновить прошивку».
             **cubix_full.bin** — первая прошивка через USB-кабель с компьютера (адрес 0x0), см. README.
@@ -63,7 +63,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: exp-${{ github.run_number }}
-          name: CubiX 1.0.${{ github.run_number }} (experiment)
+          name: CubiX ${{ github.run_number }} (experiment)
           body: Пробная сборка из рабочей ветки (ESP-IDF 6). Откат — обычная сборка build-193.
           files: |
             out/cubix.bin
