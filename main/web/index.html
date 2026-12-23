@@ -501,9 +501,8 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="kv hidden" id="thBox" style="margin-top:8px;gap:8px;justify-content:flex-start;align-items:center"><span data-t="thDark"></span><input class="field" type="time" id="thF" style="width:120px;height:40px"><span>–</span><input class="field" type="time" id="thT" style="width:120px;height:40px"></div>
         <div class="note" style="margin-top:6px" data-t="themeNote"></div>
         <div class="kv" style="margin-top:12px;align-items:center"><span data-t="saver"></span><button class="sw" id="saverSw" aria-label="clock"></button></div>
-        <div class="seg three" id="ssbrBox" style="margin-top:6px"><button class="btn" id="ss0" data-t="ssb0"></button><button class="btn" id="ss1" data-t="ssb1"></button><button class="btn" id="ss2" data-t="ssb2"></button></div>
+        <div class="qk" id="ssbrBox" style="margin-top:8px"><svg class="i"><use href="#i-sun"/></svg><input type="range" id="ssbpR" min="5" max="100" step="5" value="50" aria-label="brightness"><span class="pct" id="ssbpV">50%</span></div>
         <div class="seg three" id="sssBox" style="margin-top:6px"><button class="btn" id="sst0" data-t="sst0"></button><button class="btn" id="sst1" data-t="sst1"></button><button class="btn" id="sst2" data-t="sst2"></button></div>
-        <div class="qk" id="sszRow" style="margin-top:8px"><span data-t="ssz" style="color:var(--muted);font-size:15px"></span><input type="range" id="sszR" min="60" max="100" step="5" value="100" aria-label="size"><span class="pct" id="sszV">100%</span></div>
         <div class="kv" id="sstpRow" style="margin-top:4px;align-items:center"><span data-t="sstp"></span><button class="sw" id="sstpSw" aria-label="temperature"></button></div>
         <div class="accs ssc" id="sscRow"></div>
         <div class="kv" style="margin-top:4px;align-items:center"><span data-t="sch"></span><button class="sw" id="schSw" aria-label="schedule"></button></div>
@@ -881,7 +880,7 @@ var api = {
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
   clipFmt: function (f) { return api.post("/api/clipfmt?f=" + f); },
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
-    "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&ssc=" + (o.ssc || 0) + "&sss=" + (o.sss || 0) + "&ssz=" + (o.ssz || 100) + "&sstp=" + (o.sstp === false ? 0 : 1) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
+    "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbp=" + (o.ssbp || 50) + "&ssc=" + (o.ssc || 0) + "&sss=" + (o.sss || 0) + "&sstp=" + (o.sstp === false ? 0 : 1) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
     "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1) + "&abr=" + (o.abr === false ? 0 : 1) + "&abmn=" + (o.abmn || 15) + "&abmx=" + (o.abmx || 100)); },
   sens: function (q) { return api.post("/api/sens?" + q); },
   battery: function (lim) { return api.post("/api/battery?lim=" + lim); },
@@ -944,7 +943,7 @@ if (demo) (function () {
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, ssc: 0, sss: 0, ssz: 100, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 };
+  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbp: 50, ssc: 0, sss: 0, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -1137,12 +1136,10 @@ function renderCube() {
   $("sscRow").classList.toggle("hidden", sc.saver === false);
   renderSsc(sc.ssc || 0);
   $("sssBox").classList.toggle("hidden", sc.saver === false);
-  $("sszRow").classList.toggle("hidden", sc.saver === false);
   $("sstpRow").classList.toggle("hidden", sc.saver === false || !(st && st.sens && st.sens.env));
-  if (document.activeElement !== $("sszR")) { $("sszR").value = sc.ssz || 100; $("sszV").textContent = (sc.ssz || 100) + "%"; }
+  if (document.activeElement !== $("ssbpR")) { $("ssbpR").value = sc.ssbp || 50; $("ssbpV").textContent = (sc.ssbp || 50) + "%"; }
   $("sstpSw").className = "sw" + (sc.sstp !== false ? " on" : "");
   for (var ti = 0; ti < 3; ti++) $("sst" + ti).className = "btn" + ((sc.sss || 0) === ti ? "" : " ghost");
-  for (var si = 0; si < 3; si++) $("ss" + si).className = "btn" + ((sc.ssbr == null ? 1 : sc.ssbr) === si ? "" : " ghost");
   $("schSw").className = "sw" + (sc.sch ? " on" : "");
   $("schBox").classList.toggle("hidden", !sc.sch);
   function hm(m) { m = m == null ? 0 : m; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
@@ -1977,7 +1974,7 @@ $("recentSel").onchange = function () {
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
 };
 function saveScreen(patch) {
-  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, ssc: 0, sss: 0, ssz: 100, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 }, st && st.screen, patch);
+  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbp: 50, ssc: 0, sss: 0, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 }, st && st.screen, patch);
   if (st) st.screen = sc;
   renderCube();
   api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
@@ -1986,10 +1983,9 @@ $("dimSel").onchange = function () { saveScreen({ dim: +this.value }); };
 $("dimPct").onchange = function () { saveScreen({ dimp: +this.value }); };
 $("utcSw").onclick = function () { saveScreen({ utc: !(st && st.screen && st.screen.utc) }); };
 $("ctimeSw").onclick = function () { saveScreen({ ctime: !(st && st.screen && st.screen.ctime) }); };
-[0, 1, 2].forEach(function (i) { $("ss" + i).onclick = function () { saveScreen({ ssbr: i }); }; });
 [0, 1, 2].forEach(function (i) { $("sst" + i).onclick = function () { saveScreen({ sss: i }); }; });
-$("sszR").oninput = function () { $("sszV").textContent = this.value + "%"; };
-$("sszR").onchange = function () { var v = +this.value; this.blur(); saveScreen({ ssz: v }); };
+$("ssbpR").oninput = function () { $("ssbpV").textContent = this.value + "%"; };
+$("ssbpR").onchange = function () { var v = +this.value; this.blur(); saveScreen({ ssbp: v }); };
 $("sstpSw").onclick = function () { saveScreen({ sstp: !(st && st.screen && st.screen.sstp !== false) }); };
 $("saverSw").onclick = function () { saveScreen({ saver: !(st && st.screen && st.screen.saver !== false) }); };
 $("schSw").onclick = function () { saveScreen({ sch: !(st && st.screen && st.screen.sch) }); };

@@ -111,7 +111,7 @@ static volatile int s_off_s = 0;         // погасить через, с (0 =
 static volatile int s_theme = 0;         // 0 тёмная, 1 светлая, 2 авто (светлая 07–22)
 static volatile bool s_utc = false;      // строка «UTC 13:13» под датой на всех циферблатах
 static volatile bool s_saver = true;     // погас по таймеру — тусклые часы, раз в минуту на новом месте
-static volatile int s_ssbr = 1;          // яркость этих часов: 0 Low, 1 Medium, 2 High
+static volatile int s_ssbr = 50;         // яркость этих часов, % обычной яркости (5…100)
 static volatile int s_sss = 0;           // стиль этих часов: 0 тонкие цифры, 1 пиксели, 2 точки
 static volatile int s_ssz = 100;         // размер этих часов, % (60…100)
 static volatile bool s_sstp = true;      // температура в строке даты
@@ -146,10 +146,10 @@ static void settings_load(void)
     }
     if (nvs_get_u8(h, "utc", &u8) == ESP_OK) s_utc = u8 != 0;
     if (nvs_get_u8(h, "saver", &u8) == ESP_OK) s_saver = u8 != 0;
-    if (nvs_get_u8(h, "ssbr", &u8) == ESP_OK && u8 < 3) s_ssbr = u8;
+    if (nvs_get_u8(h, "ssbp", &u8) == ESP_OK && u8 >= 5 && u8 <= 100) s_ssbr = u8;
+    else if (nvs_get_u8(h, "ssbr", &u8) == ESP_OK && u8 < 3) s_ssbr = u8 == 0 ? 25 : u8 == 1 ? 50 : 100;   // было Low/Medium/High
     if (nvs_get_u8(h, "ssc", &u8) == ESP_OK && u8 <= 11) s_ssc = u8;
     if (nvs_get_u8(h, "sss", &u8) == ESP_OK && u8 <= 2) s_sss = u8;
-    if (nvs_get_u8(h, "ssz", &u8) == ESP_OK && u8 >= 60 && u8 <= 100) s_ssz = u8;
     if (nvs_get_u8(h, "sstp", &u8) == ESP_OK) s_sstp = u8 != 0;
     if (nvs_get_u8(h, "acc", &u8) == ESP_OK && u8 < 10) s_acc = u8;
     if (nvs_get_u8(h, "ctime", &u8) == ESP_OK) s_ctime = u8 != 0;
@@ -190,7 +190,7 @@ static void settings_save(void)
     nvs_set_u8(h, "abmn", (uint8_t)s_abmn);
     nvs_set_u8(h, "abmx", (uint8_t)s_abmx);
     nvs_set_i8(h, "aboff", (int8_t)s_aboff);
-    nvs_set_u8(h, "ssbr", (uint8_t)s_ssbr);
+    nvs_set_u8(h, "ssbp", (uint8_t)s_ssbr);
     nvs_set_u8(h, "ssc", (uint8_t)s_ssc);
     nvs_set_u8(h, "sss", (uint8_t)s_sss);
     nvs_set_u8(h, "ssz", (uint8_t)s_ssz);
@@ -283,7 +283,7 @@ bool ui_abr_limits_set(int mn, int mx)
 }
 int  ui_bright_now(void) { return s_abr && s_abr_cur >= 0 ? (int)(s_abr_cur + 0.5f) : s_br_day; }
 int ui_saver_br_get(void) { return s_ssbr; }
-bool ui_saver_br_set(int v) { if (v < 0 || v > 2) return false; s_ssbr = v; settings_save(); return true; }
+bool ui_saver_br_set(int v) { if (v < 5 || v > 100) return false; s_ssbr = v; settings_save(); return true; }
 int ui_saver_col_get(void) { return s_ssc; }
 int ui_saver_style_get(void) { return s_sss; }
 int ui_saver_size_get(void) { return s_ssz; }
@@ -346,6 +346,7 @@ static bool s_screen_off = false;        // погашен кнопкой PWR
 static int s_sleep = 0;                  // от простоя: 0 светит, 1 приглушён, 2 погашен
 static int s_ovr = 0;                    // после уведомления вернуться в сон: 1 приглушить, 2 погасить
 static uint32_t s_ovr_ms;
+static bool s_ss_force;                  // бегущие часы включены двойным нажатием PWR
 static int s_back = 0;                   // каким был экран до уведомления: 0 светил, 1/2 сон, 3 погашен PWR
 static lv_obj_t *s_fr, *l_fr_name, *l_fr_icon, *s_fr_check;   // «Файл получен»
 static uint32_t s_fr_ms;
@@ -585,10 +586,10 @@ static void face1_update(const struct tm *tm, bool time_ok)
 #define PX_DW   (5 * PX_C)                      // ширина цифры
 #define PX_W    (4 * PX_DW + 5 * PX_C)          // 4 цифры, 3 промежутка, двоеточие с промежутком = 350
 #define PX_H    (7 * PX_C)
-#define PX_Y    120
+#define PX_Y    96
 #define PXS_P   6                               // шаг квадратика секунд
 #define PXS_W   (60 * PXS_P)
-#define PXS_Y   330
+#define PXS_Y   284
 
 static const uint8_t PX_GLYPH[11][7] = {        // строки по 5 бит, старший слева
     { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E }, { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E },
@@ -599,7 +600,7 @@ static const uint8_t PX_GLYPH[11][7] = {        // строки по 5 бит, �
     { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 },                                   // «-» пока нет времени
 };
 
-static struct { lv_obj_t *dig, *bar, *date, *utc; char hm[4]; int sec; } F2;
+static struct { lv_obj_t *dig, *bar, *date, *utc, *env; char hm[4]; int sec; } F2;
 
 static void px_rect(lv_layer_t *layer, int x, int y, int w, int h, lv_color_t c)
 {
@@ -656,13 +657,17 @@ static void face2_build(lv_obj_t *p)
     lv_obj_set_pos(F2.dig, (480 - PX_W) / 2, PX_Y);
     lv_obj_add_event_cb(F2.dig, px_dig_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
     F2.date = mk_label(p, &font_cube_34, C_TEXT);
-    lv_obj_align(F2.date, LV_ALIGN_TOP_MID, 0, 252);
+    lv_obj_align(F2.date, LV_ALIGN_TOP_MID, 0, 222);
     F2.bar = mk_box(p);
     lv_obj_set_size(F2.bar, PXS_W, 7);
     lv_obj_set_pos(F2.bar, (480 - PXS_W) / 2, PXS_Y);
     lv_obj_add_event_cb(F2.bar, px_bar_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
-    F2.utc = mk_label(p, &font_cube_28, C_GREY);
-    lv_obj_align(F2.utc, LV_ALIGN_TOP_MID, 0, 360);
+    F2.utc = mk_label(p, &font_cube_34, C_GREY);
+    lv_obj_align(F2.utc, LV_ALIGN_TOP_MID, 0, 312);
+    F2.env = mk_label(p, &font_cube_34, C_GREY);           // «23.4°   41% RH   1013 hPa ↑» — крупно, вместо общей мелкой строки
+    lv_label_set_recolor(F2.env, true);
+    lv_label_set_text(F2.env, "");
+    lv_obj_align(F2.env, LV_ALIGN_TOP_MID, 0, 372);
 }
 
 static void face2_update(const struct tm *tm, bool time_ok)
@@ -2030,6 +2035,91 @@ static void pl_update(const struct tm *tm, bool time_ok)
 
 bool ui_player_open(void) { return s_pl != NULL; }
 
+// ---------------------------------------------------------------- громкость у кнопок
+// Нажали KEY/BOOT в плеере: у края экрана напротив кнопок (вверху справа, с учётом поворота) на секунду появляется
+// полоска громкости и «вдавливается» внутрь, как будто кнопка продавила экран.
+#define EV_LEN   150
+#define EV_TH    10
+#define EV_SHOW_MS 1400
+static lv_obj_t *s_ev, *s_ev_fill;
+static uint32_t s_ev_ms;
+static int s_ev_rot = -1;
+
+static void ev_geom(int inset, int th)
+{
+    // в координатах интерфейса: физический верх при повороте 0 — верх, 180 — низ, 90/270 — бок
+    int r = display_rotation(), x, y, w, h;
+    const int along = 480 - 40 - EV_LEN;                 // ближе к правому верхнему углу (там кнопки)
+    if (r == 0)        { w = EV_LEN; h = th; x = along; y = inset; }
+    else if (r == 180) { w = EV_LEN; h = th; x = 40; y = 480 - inset - th; }
+    else if (r == 90)  { w = th; h = EV_LEN; x = inset; y = 40; }
+    else               { w = th; h = EV_LEN; x = 480 - inset - th; y = along; }
+    lv_obj_set_pos(s_ev, x, y);
+    lv_obj_set_size(s_ev, w, h);
+    s_ev_rot = r;
+}
+
+static void ev_anim_cb(void *var, int32_t v)            // 0..1000: вдавливается и возвращается
+{
+    int k = v < 500 ? v : 1000 - v;                       // 0..500..0
+    ev_geom(6 + k * 10 / 500, EV_TH + k * 6 / 500);
+}
+
+static void ev_fill(void)
+{
+    ble_music_t m;
+    ble_music_get(&m);
+    float f = m.volume < 0 ? 0 : m.volume > 1 ? 1 : m.volume;
+    bool horiz = s_ev_rot == 0 || s_ev_rot == 180;
+    int len = (int)(f * EV_LEN);
+    // громкость растёт от кнопки «тише» к «громче»: при повороте 0 — слева направо
+    if (horiz) {
+        lv_obj_set_size(s_ev_fill, len, LV_PCT(100));
+        lv_obj_set_align(s_ev_fill, s_ev_rot == 0 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID);
+    } else {
+        lv_obj_set_size(s_ev_fill, LV_PCT(100), len);
+        lv_obj_set_align(s_ev_fill, s_ev_rot == 90 ? LV_ALIGN_TOP_MID : LV_ALIGN_BOTTOM_MID);
+    }
+}
+
+void ui_vol_flash(void)
+{
+    if (!s_ev) {
+        s_ev = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(s_ev);
+        lv_obj_set_style_radius(s_ev, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_clip_corner(s_ev, true, 0);
+        lv_obj_set_style_bg_opa(s_ev, LV_OPA_COVER, 0);
+        lv_obj_remove_flag(s_ev, LV_OBJ_FLAG_CLICKABLE);
+        s_ev_fill = lv_obj_create(s_ev);
+        lv_obj_remove_style_all(s_ev_fill);
+        lv_obj_set_style_bg_opa(s_ev_fill, LV_OPA_COVER, 0);
+        lv_obj_remove_flag(s_ev_fill, LV_OBJ_FLAG_CLICKABLE);
+    }
+    lv_obj_set_style_bg_color(s_ev, C_LINE, 0);
+    lv_obj_set_style_bg_color(s_ev_fill, C_TEXT, 0);
+    lv_obj_remove_flag(s_ev, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_ev);
+    ev_geom(6, EV_TH);
+    ev_fill();
+    lv_anim_delete(s_ev, ev_anim_cb);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_ev);
+    lv_anim_set_exec_cb(&a, ev_anim_cb);
+    lv_anim_set_values(&a, 0, 1000);
+    lv_anim_set_duration(&a, 220);
+    lv_anim_start(&a);
+    s_ev_ms = app_millis();
+}
+
+static void ev_tick(void)                                // из ui_update: громкость догоняет iPhone, потом прячемся
+{
+    if (!s_ev || lv_obj_has_flag(s_ev, LV_OBJ_FLAG_HIDDEN)) return;
+    if (app_millis() - s_ev_ms > EV_SHOW_MS || !s_pl) { lv_obj_add_flag(s_ev, LV_OBJ_FLAG_HIDDEN); return; }
+    ev_fill();
+}
+
 // ---------------------------------------------------------------- шторка: яркость, звук, USB
 // Отдельный экран на весь дисплей (фон сплошной, часов за ним не видно), карточка по центру.
 // Закрывается касанием по пустому месту, свайпом вверх или сама через 8 с.
@@ -2779,7 +2869,7 @@ static lv_color_t saver_color(void)
     static const uint32_t SS_COL[3] = { 0x8E8E93, 0xC7C7CC, 0xF2F2F7 };      // Low / Medium / High
     if (s_ssc >= 1 && s_ssc <= 10) return lv_color_hex(ACC_D[s_ssc - 1]);
     if (s_ssc == 11) return lv_color_hex(ACC_D[s_ss_auto]);
-    return lv_color_hex(SS_COL[s_ssbr]);
+    return lv_color_hex(SS_COL[2]);                         // белый; тусклость — ползунком яркости
 }
 
 // пиксели — квадратики (зазор ~1/6 клетки); точки — кружки в половину клетки (светится в 3–4 раза меньше площади)
@@ -3073,7 +3163,23 @@ void ui_update(void)
     }
     // Температура, влажность, давление — внизу на любом циферблате (если датчик есть и место свободно)
     {
-        bool show = sensors_env_ok() && !usb_btn && !hint && s_face_built != 3;   // на «Датчиках» и так всё крупно
+        bool show = sensors_env_ok() && !usb_btn && !hint && s_face_built != 3 && s_face_built != 2;   // на «Датчиках» и «Пикселях» своя строка
+        if (s_face_built == 2 && F2.env) {
+            buf[0] = 0;
+            if (sensors_env_ok() && !usb_btn && !hint) {
+                int tt = (int)lroundf(sensors_temp() * 10);
+                int n = snprintf(buf, sizeof(buf), "%s%d.%d\xC2\xB0   ", tt < 0 ? "-" : "", abs(tt) / 10, abs(tt) % 10);
+                if (sensors_has_hum()) n += snprintf(buf + n, sizeof(buf) - n, "%d%% RH   ", (int)lroundf(sensors_hum()));
+                n += snprintf(buf + n, sizeof(buf) - n, "%d hPa", (int)lroundf(sensors_press()));
+                int tr = sensors_press_trend();
+                const char *arrow = tr > 0 ? "\xE2\x86\x91" : tr < 0 ? "\xE2\x86\x93" : tr == 0 ? "\xE2\x86\x92" : "";
+                if (*arrow) {
+                    lv_color_t a = C_IOS_RED;
+                    snprintf(buf + n, sizeof(buf) - n, " #%02X%02X%02X %s#", a.red, a.green, a.blue, arrow);
+                }
+            }
+            if (strcmp(lv_label_get_text(F2.env), buf) != 0) lv_label_set_text(F2.env, buf);
+        }
         if (show) {
             float t = sensors_temp();
             int tt = (int)lroundf(t * 10);
@@ -3235,6 +3341,7 @@ void ui_update(void)
         }
     }
     if (s_nl && idle_ms > NL_AUTOCLOSE_MS) nl_close();
+    ev_tick();
     fl_idle_close(idle_ms);
     if (s_shade) shade_fill_sound();
 
@@ -3255,7 +3362,8 @@ void ui_update(void)
     if (s_ovr > lvl) lvl = s_ovr;
     if (s_qr_open || s_nt || s_fr || s_nl) lvl = 0;
     s_sleep = lvl;
-    bool saver = !ringing && !s_screen_off && lvl == 2 && s_saver && !sched;
+    if (s_ss_force && lvl != 2) s_ss_force = false;      // экран тронули — режим кончился
+    bool saver = !ringing && !s_screen_off && lvl == 2 && ((s_saver && !sched) || s_ss_force);
     // на батарее бегущие часы горят 10 минут, потом экран чёрный; на зарядке — сколько угодно
     static uint32_t ss_since;
     if (!saver) ss_since = 0;
@@ -3269,7 +3377,7 @@ void ui_update(void)
     } else if (s_screen_off) {
         set_brightness(0);
     } else if (saver) {
-        int d = s_ssbr == 0 ? normal / 4 : s_ssbr == 1 ? normal / 2 : normal;   // Low / Medium / High
+        int d = normal * s_ssbr / 100;                        // ползунок яркости бегущих часов
         set_brightness(d < BRIGHT_MIN + 1 ? BRIGHT_MIN + 1 : d);
     } else if (lvl == 2) {
         set_brightness(0);
@@ -3305,8 +3413,22 @@ void ui_toggle_qr(void)
     }
 }
 
+// Двойное нажатие PWR: сразу бегущие часы (даже если в настройках выключены или идёт расписание)
+void ui_saver_now(void)
+{
+    if (s_qr_open) ui_toggle_qr();
+    cal_close(false);
+    shade_close(false);
+    nl_close();
+    s_screen_off = false;
+    s_ss_force = true;
+    s_ovr = 2;
+    s_ovr_ms = app_millis();
+}
+
 void ui_wake(void)
 {
+    s_ss_force = false;
     s_screen_off = false;
     s_sleep = 0; s_ovr = 0; s_back = 0;
     lv_display_trigger_activity(NULL);

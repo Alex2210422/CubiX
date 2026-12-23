@@ -390,7 +390,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddBoolToObject(se, "auto", sensors_auto_get());
         cJSON_AddNumberToObject(se, "poff", sensors_poff_get());
     }
-    cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
+    cJSON_AddNumberToObject(sc, "ssbp", ui_saver_br_get());
     cJSON_AddNumberToObject(sc, "ssc", ui_saver_col_get());
     cJSON_AddNumberToObject(sc, "sss", ui_saver_style_get());
     cJSON_AddNumberToObject(sc, "ssz", ui_saver_size_get());
@@ -1120,7 +1120,7 @@ static esp_err_t h_screen(httpd_req_t *req)
         if (get_param(req, "abmn", v, sizeof(v)) && get_param(req, "abmx", v2, sizeof(v2)) && !ui_abr_limits_set(atoi(v), atoi(v2)))
             return send_err(req, "400 Bad Request", "bad value");
     }
-    if (get_param(req, "ssbr", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "ssbp", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "ssc", v, sizeof(v)) && !ui_saver_col_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "sss", v, sizeof(v)) && !ui_saver_style_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "ssz", v, sizeof(v)) && !ui_saver_size_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");

@@ -8,6 +8,8 @@ void ui_init(void);
 void ui_update(void);        // раз в полсекунды
 void ui_toggle_qr(void);     // показать/спрятать QR-код (короткое нажатие KEY)
 void ui_toggle_screen(void); // погасить/зажечь экран
+void ui_saver_now(void);
+void ui_vol_flash(void);     // полоска громкости у кнопок (плеер)     // сразу бегущие часы (двойное нажатие PWR)
 void ui_wake(void);          // разбудить приглушённый экран
 bool ui_is_lit(void);
 bool ui_is_awake(void);      // экран светится нормально (не погашен и не приглушён)
