@@ -547,9 +547,9 @@ static esp_err_t h_file(httpd_req_t *req)
     const char *name = strrchr(fp, '/') ? strrchr(fp, '/') + 1 : fp;
     char ctype[96];
     content_type_for(name, ctype, sizeof(ctype));
-    // Настоящий тип и при скачивании: iPhone тогда показывает PDF/фото/документ, а не «данные»,
-    // а «attachment» ниже всё равно просит браузер сохранить файл
-    httpd_resp_set_type(req, ctype);
+    // Скачивание — «просто данные»: иначе Safari на iPhone открывает PDF/фото просмотром вместо «Загрузить?».
+    // Имя с расширением (.pdf и т.д.) остаётся в Content-Disposition, так что в «Файлах» он будет как надо
+    httpd_resp_set_type(req, download ? "application/octet-stream" : ctype);
 
     // Content-Disposition: ASCII-запасное имя + настоящее имя в UTF-8 (для кириллицы)
     char *cd = malloc(1024);
