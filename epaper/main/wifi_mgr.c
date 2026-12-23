@@ -1,0 +1,359 @@
+#include "wifi_mgr.h"
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "esp_wifi.h"
+#include "esp_netif.h"
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "esp_mac.h"
+#include "nvs.h"
+#include "mdns.h"
+#include "net_state.h"
+#include "dns_captive.h"
+#include "esp_heap_caps.h"
+
+static const char *TAG = "wifi";
+
+#define NVS_NS            "wifi"
+#define AP_DEFAULT_PASS   "cube1234"     // пароль своей точки доступа по умолчанию
+#define CONNECT_GIVEUP_MS 20000          // столько ждём сеть, потом включаем точку доступа
+#define AP_OFF_DELAY_MS   60000          // после подключения точка доступа гаснет через минуту (чтобы увидеть новый IP)
+#define JOIN_RETRY_MS     20000          // новая сеть: столько повторяем вход, даже если телефон на точке доступа
+#define RETRY_AP_MS       60000          // в режиме настройки пробуем сеть раз в минуту
+
+static esp_netif_t *s_sta, *s_ap;
+static bool s_have_creds = false;
+static bool s_ap_on = false;
+static bool s_connected = false;
+static bool s_scanning = false;
+static uint32_t s_connect_start_ms = 0;
+static uint32_t s_last_try_ms = 0;
+static uint32_t s_join_until_ms = 0;         // до этого времени повторяем вход в только что выбранную сеть
+static volatile uint32_t s_retry_at_ms = 0;  // когда повторить подключение (0 = не нужно)
+static SemaphoreHandle_t s_lock;
+
+static void set_mode_state(net_mode_t m)
+{
+    app_state_t *st = app_state_lock();
+    st->mode = m;
+    if (m != NET_CONNECTED) st->ip[0] = 0;
+    app_state_unlock();
+}
+
+static void ap_enable(bool on)
+{
+    if (on == s_ap_on) return;
+    s_ap_on = on;
+    app_state_t *st = app_state_lock();
+    st->ap_on = on;
+    if (!on) st->ap_forced = false;
+    app_state_unlock();
+    esp_wifi_set_mode(on ? WIFI_MODE_APSTA : WIFI_MODE_STA);
+    if (on) {
+        dns_captive_start();
+        ESP_LOGI(TAG, "Access point on");
+    } else {
+        dns_captive_stop();
+        ESP_LOGI(TAG, "Access point off");
+    }
+}
+
+static bool joining(void)
+{
+    return s_join_until_ms && (int32_t)(s_join_until_ms - app_millis()) > 0;
+}
+
+static void try_connect(void)
+{
+    if (!s_have_creds || s_scanning) return;
+    s_last_try_ms = app_millis();
+    esp_wifi_connect();
+}
+
+// Раз в секунду: решаем, когда включить/выключить точку доступа и когда повторять подключение
+static void tick(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    uint32_t now = app_millis();
+    if (s_retry_at_ms && (int32_t)(now - s_retry_at_ms) >= 0) {
+        s_retry_at_ms = 0;
+        if (!s_connected && (!s_ap_on || joining())) try_connect();
+    }
+    if (!s_connected) {
+        if (!s_ap_on && (!s_have_creds || (int32_t)(now - s_connect_start_ms) > CONNECT_GIVEUP_MS)) {
+            ap_enable(true);
+            set_mode_state(NET_SETUP_AP);
+        }
+        if (s_have_creds && s_ap_on && now - s_last_try_ms > RETRY_AP_MS) {
+            // не мешаем человеку, который сейчас настраивает кубик через точку доступа
+            wifi_sta_list_t list;
+            if (esp_wifi_ap_get_sta_list(&list) != ESP_OK || list.num == 0) try_connect();
+            else s_last_try_ms = now;
+        }
+    } else if (s_ap_on && (int32_t)(now - s_connect_start_ms) > AP_OFF_DELAY_MS) {
+        ap_enable(false);
+    }
+    if (s_connected) {
+        wifi_ap_record_t ap;
+        if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+            app_state_lock()->rssi = ap.rssi;
+            app_state_unlock();
+        }
+    }
+    xSemaphoreGive(s_lock);
+}
+
+static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        try_connect();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        bool was = s_connected;
+        s_connected = false;
+        if (was) {
+            ESP_LOGW(TAG, "Network connection lost");
+            s_connect_start_ms = app_millis();
+        }
+        if (!s_ap_on) {
+            set_mode_state(NET_CONNECTING);
+            s_retry_at_ms = app_millis() + 1500;   // повтор через 1.5 с (из задачи wifi)
+            if (!s_retry_at_ms) s_retry_at_ms = 1;
+        } else {
+            set_mode_state(NET_SETUP_AP);
+            if (joining()) s_retry_at_ms = app_millis() + 1500;
+        }
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
+        s_connected = true;
+        s_connect_start_ms = app_millis();   // отсчёт до выключения точки доступа
+        app_state_t *st = app_state_lock();
+        st->mode = NET_CONNECTED;
+        st->ap_forced = false;
+        snprintf(st->ip, sizeof(st->ip), IPSTR, IP2STR(&e->ip_info.ip));
+        app_state_unlock();
+        ESP_LOGI(TAG, "Connected, IP " IPSTR, IP2STR(&e->ip_info.ip));
+    }
+}
+
+static void wifi_task(void *arg)
+{
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        tick();
+    }
+}
+
+static void load_creds(wifi_config_t *sta)
+{
+    nvs_handle_t h;
+    s_have_creds = false;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    size_t l1 = sizeof(sta->sta.ssid), l2 = sizeof(sta->sta.password);
+    if (nvs_get_str(h, "ssid", (char *)sta->sta.ssid, &l1) == ESP_OK && sta->sta.ssid[0]) {
+        if (nvs_get_str(h, "pass", (char *)sta->sta.password, &l2) != ESP_OK) sta->sta.password[0] = 0;
+        s_have_creds = true;
+    }
+    nvs_close(h);
+}
+
+static void load_ap_pass(char *out, size_t size)
+{
+    nvs_handle_t h;
+    strlcpy(out, AP_DEFAULT_PASS, size);
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    size_t l = size;
+    if (nvs_get_str(h, "ap_pass", out, &l) != ESP_OK || strlen(out) < 8) strlcpy(out, AP_DEFAULT_PASS, size);
+    nvs_close(h);
+}
+
+void wifi_mgr_start(void)
+{
+    s_lock = xSemaphoreCreateMutex();
+    ESP_ERROR_CHECK(esp_netif_init());
+    s_sta = esp_netif_create_default_wifi_sta();
+    s_ap = esp_netif_create_default_wifi_ap();
+    esp_netif_set_hostname(s_sta, "cubix-paper");
+
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    // Не падать, если памяти не хватило: несколько попыток, потом работаем без Wi-Fi
+    esp_err_t werr = ESP_FAIL;
+    for (int i = 0; i < 5 && werr != ESP_OK; i++) {
+        werr = esp_wifi_init(&cfg);
+        if (werr != ESP_OK) {
+            ESP_LOGE(TAG, "Wi-Fi init failed (%s), free internal %u B, try %d", esp_err_to_name(werr),
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), i + 1);
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+    }
+    if (werr != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi did not start: %s", esp_err_to_name(werr));
+        return;
+    }
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
+
+    // Точка доступа: имя CubiX-Paper-XXXX (по MAC), пароль из настроек
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    wifi_config_t ap = { 0 };
+    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "CubiX-Paper-%02X%02X", mac[4], mac[5]);
+    ap.ap.ssid_len = strlen((char *)ap.ap.ssid);
+    load_ap_pass((char *)ap.ap.password, sizeof(ap.ap.password));
+    ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ap.ap.max_connection = 4;
+    ap.ap.channel = 1;
+
+    wifi_config_t sta = { 0 };
+    load_creds(&sta);
+    sta.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    sta.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    sta.sta.threshold.authmode = WIFI_AUTH_OPEN;
+
+    app_state_t *st = app_state_lock();
+    strlcpy(st->ap_ssid, (char *)ap.ap.ssid, sizeof(st->ap_ssid));
+    strlcpy(st->ap_pass, (char *)ap.ap.password, sizeof(st->ap_pass));
+    strlcpy(st->ssid, (char *)sta.sta.ssid, sizeof(st->ssid));
+    st->mode = s_have_creds ? NET_CONNECTING : NET_SETUP_AP;
+    app_state_unlock();
+
+    // Сразу APSTA, чтобы обе конфигурации применились; лишнюю точку доступа потом выключим
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_config(WIFI_IF_AP, &ap));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_config(WIFI_IF_STA, &sta));
+    s_ap_on = !s_have_creds;
+    app_state_lock()->ap_on = s_ap_on;
+    app_state_unlock();
+    if (s_have_creds) {
+        esp_wifi_set_mode(WIFI_MODE_STA);
+    } else {
+        dns_captive_start();
+    }
+    s_connect_start_ms = app_millis();
+    esp_err_t serr = esp_wifi_start();
+    if (serr != ESP_OK) ESP_LOGE(TAG, "Wi-Fi start failed: %s", esp_err_to_name(serr));
+
+    // mDNS: адрес http://cubix-paper.local
+    if (mdns_init() == ESP_OK) {
+        mdns_hostname_set("cubix-paper");
+        mdns_instance_name_set("CubiX Paper");
+        mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
+    }
+
+    xTaskCreate(wifi_task, "wifi_mgr", 4096, NULL, 4, NULL);
+}
+
+esp_err_t wifi_mgr_set_network(const char *ssid, const char *pass)
+{
+    if (!ssid || !ssid[0] || strlen(ssid) > 32 || (pass && strlen(pass) > 63)) return ESP_ERR_INVALID_ARG;
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    nvs_set_str(h, "ssid", ssid);
+    nvs_set_str(h, "pass", pass ? pass : "");
+    nvs_commit(h);
+    nvs_close(h);
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    wifi_config_t sta = { 0 };
+    esp_wifi_get_config(WIFI_IF_STA, &sta);
+    memset(sta.sta.ssid, 0, sizeof(sta.sta.ssid));
+    memset(sta.sta.password, 0, sizeof(sta.sta.password));
+    strlcpy((char *)sta.sta.ssid, ssid, sizeof(sta.sta.ssid));
+    strlcpy((char *)sta.sta.password, pass ? pass : "", sizeof(sta.sta.password));
+    s_have_creds = true;
+    esp_wifi_disconnect();
+    esp_wifi_set_config(WIFI_IF_STA, &sta);
+    app_state_t *st = app_state_lock();
+    strlcpy(st->ssid, ssid, sizeof(st->ssid));
+    if (!s_ap_on) st->mode = NET_CONNECTING;
+    app_state_unlock();
+    s_connect_start_ms = app_millis();
+    s_join_until_ms = s_connect_start_ms + JOIN_RETRY_MS;
+    try_connect();
+    xSemaphoreGive(s_lock);
+    return ESP_OK;
+}
+
+void wifi_mgr_forget(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_erase_key(h, "ssid");
+        nvs_erase_key(h, "pass");
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_have_creds = false;
+    esp_wifi_disconnect();
+    app_state_lock()->ssid[0] = 0;
+    app_state_unlock();
+    ap_enable(true);
+    set_mode_state(NET_SETUP_AP);
+    xSemaphoreGive(s_lock);
+}
+
+void wifi_mgr_start_setup_ap(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    ap_enable(true);
+    app_state_lock()->ap_forced = true;
+    app_state_unlock();
+    // если сеть уже есть — точка доступа поработает 5 минут, потом погаснет
+    if (s_connected) s_connect_start_ms = app_millis() + 5 * 60 * 1000 - AP_OFF_DELAY_MS;
+    else set_mode_state(NET_SETUP_AP);
+    xSemaphoreGive(s_lock);
+}
+
+static void json_str(char **p, char *end, const char *s)
+{
+    // строка JSON с экранированием
+    if (*p < end) *(*p)++ = '"';
+    for (; *s && *p < end - 2; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') { *(*p)++ = '\\'; *(*p)++ = c; }
+        else if (c < 0x20) { /* пропускаем */ }
+        else *(*p)++ = c;
+    }
+    if (*p < end) *(*p)++ = '"';
+}
+
+int wifi_mgr_scan_json(char *buf, size_t size)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_scanning = true;
+    wifi_scan_config_t sc = { .show_hidden = false };
+    esp_err_t err = esp_wifi_scan_start(&sc, true);
+    s_scanning = false;
+    if (err != ESP_OK) { xSemaphoreGive(s_lock); return -1; }
+    uint16_t n = 20;
+    wifi_ap_record_t *recs = calloc(n, sizeof(wifi_ap_record_t));
+    if (!recs) { xSemaphoreGive(s_lock); return -1; }
+    esp_wifi_scan_get_ap_records(&n, recs);
+    xSemaphoreGive(s_lock);
+
+    char *p = buf, *end = buf + size - 1;
+    *p++ = '[';
+    int count = 0;
+    for (int i = 0; i < n && p < end - 120; i++) {
+        if (!recs[i].ssid[0]) continue;
+        bool dup = false;   // одинаковые сети (несколько роутеров) показываем один раз
+        for (int j = 0; j < i; j++) if (!strcmp((char *)recs[i].ssid, (char *)recs[j].ssid)) { dup = true; break; }
+        if (dup) continue;
+        if (count++) *p++ = ',';
+        p += snprintf(p, end - p, "{\"ssid\":");
+        json_str(&p, end, (char *)recs[i].ssid);
+        p += snprintf(p, end - p, ",\"rssi\":%d,\"open\":%s}", recs[i].rssi,
+                      recs[i].authmode == WIFI_AUTH_OPEN ? "true" : "false");
+    }
+    *p++ = ']';
+    *p = 0;
+    free(recs);
+    return p - buf;
+}

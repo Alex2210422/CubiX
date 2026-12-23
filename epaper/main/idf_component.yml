@@ -1,0 +1,5 @@
+dependencies:
+  idf: ">=5.5"
+  lvgl/lvgl:
+    version: "9.*"
+  espressif/mdns: "^1.4.0"

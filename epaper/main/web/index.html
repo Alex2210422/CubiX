@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CubiX Paper</title>
+<style>
+:root { --bg:#f4f5f7; --card:#fff; --card2:#eef0f3; --text:#121721; --muted:#677083; --line:#e3e6eb; --accent:#2563eb; --red:#dc2626; color-scheme:light; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#000; --card:#1c1c1e; --card2:#2c2c2e; --text:#f2f2f7; --muted:#8e8e93; --line:#2c2c2e; --accent:#5b93ff; --red:#f85149; color-scheme:dark; }
+}
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:560px; margin:0 auto; padding:calc(18px + env(safe-area-inset-top)) 16px 40px; display:grid; gap:14px; }
+h1 { font-size:22px; margin:0; }
+h2 { font-size:17px; margin:0 0 12px; }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; }
+.row { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
+.row span:first-child, .msg { color:var(--muted); }
+.row span:last-child { text-align:right; overflow-wrap:anywhere; }
+button, input { font:inherit; color:inherit; width:100%; height:48px; border-radius:12px; border:0; }
+button { background:var(--card2); font-weight:600; cursor:pointer; }
+button.main { background:var(--accent); color:#fff; }
+button:disabled { opacity:.45; }
+input { background:var(--card2); padding:0 14px; }
+input[type=file] { display:none; }
+.gap { display:grid; gap:10px; }
+.net { display:flex; justify-content:space-between; align-items:center; padding:0 14px; font-weight:500; }
+.meter { height:6px; border-radius:3px; background:var(--card2); overflow:hidden; }
+.meter i { display:block; height:100%; width:0; background:var(--accent); }
+.msg { font-size:14px; min-height:20px; margin:0; }
+.msg.bad { color:var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CubiX Paper</h1>
+
+  <section class="panel">
+    <div class="row"><span>Version</span><span id="ver">…</span></div>
+    <div class="row"><span>Network</span><span id="net">…</span></div>
+    <div class="row"><span>IP address</span><span id="ip">…</span></div>
+  </section>
+
+  <section class="panel gap">
+    <h2 style="margin:0">Update firmware</h2>
+    <input type="file" id="file">
+    <button class="main" id="pick">Choose cubix_paper.bin</button>
+    <div class="meter"><i id="bar"></i></div>
+    <p class="msg" id="otaMsg"></p>
+  </section>
+
+  <section class="panel gap">
+    <h2 style="margin:0">Wi-Fi</h2>
+    <button id="scan">Find networks</button>
+    <div class="gap" id="nets"></div>
+    <input id="ssid" placeholder="Network name" maxlength="32" autocapitalize="none" autocorrect="off">
+    <input id="pass" placeholder="Password" maxlength="63" type="password" autocapitalize="none" autocorrect="off">
+    <button class="main" id="join">Connect</button>
+    <p class="msg" id="wifiMsg"></p>
+  </section>
+
+  <section class="panel gap">
+    <button id="log">Open log</button>
+    <button id="restart">Restart</button>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const say = (id, text, bad) => { $(id).textContent = text; $(id).classList.toggle('bad', !!bad); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let busy = false, joining = '';
+
+async function status() {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
+  try { return await (await fetch('/api/status', { signal: c.signal, cache: 'no-store' })).json(); }
+  finally { clearTimeout(t); }
+}
+function show(s) {
+  $('ver').textContent = s.version;
+  $('net').textContent = s.connected ? s.ssid + ' (' + s.rssi + ' dBm)' : 'not connected';
+  $('ip').textContent = s.connected ? s.ip : '–';
+  if (joining && s.connected && s.ssid === joining) {
+    say('wifiMsg', 'Connected. Join "' + s.ssid + '" on your phone and open http://' + s.ip);
+    joining = '';
+  }
+}
+async function poll() {
+  while (true) {
+    if (!busy) try { show(await status()); } catch (e) {}
+    await sleep(3000);
+  }
+}
+poll();
+
+$('pick').onclick = () => $('file').click();
+$('file').onchange = () => {
+  const f = $('file').files[0];
+  $('file').value = '';
+  if (!f) return;
+  busy = true;
+  $('pick').disabled = true;
+  say('otaMsg', 'Sending…');
+  const x = new XMLHttpRequest();
+  x.open('POST', '/api/ota');
+  x.upload.onprogress = e => { $('bar').style.width = (100 * e.loaded / e.total) + '%'; };
+  const end = (text, bad) => { say('otaMsg', text, bad); $('pick').disabled = false; $('bar').style.width = 0; busy = false; };
+  x.onload = async () => {
+    if (x.status !== 200) {
+      let m = 'error ' + x.status;
+      try { m = JSON.parse(x.responseText).error; } catch (e) {}
+      return end('Update failed: ' + m, true);
+    }
+    say('otaMsg', 'Installed, restarting…');
+    await sleep(5000);
+    for (let i = 0; i < 20; i++) {
+      try { const s = await status(); show(s); return end('Done, version ' + s.version); } catch (e) { await sleep(2000); }
+    }
+    end('No answer yet. Check the address on the screen.', true);
+  };
+  x.onerror = () => end('Update failed: connection lost', true);
+  x.send(f);
+};
+
+$('scan').onclick = async () => {
+  $('scan').disabled = true;
+  say('wifiMsg', 'Searching…');
+  try {
+    const r = await fetch('/api/wifi/scan');
+    if (!r.ok) throw 0;
+    const list = await r.json();
+    $('nets').replaceChildren(...list.map(n => {
+      const b = document.createElement('button'), a = document.createElement('span'), d = document.createElement('span');
+      b.className = 'net';
+      a.textContent = n.ssid;
+      d.textContent = n.rssi + ' dBm';
+      b.append(a, d);
+      b.onclick = () => { $('ssid').value = n.ssid; $('nets').replaceChildren(); $('pass').focus(); };
+      return b;
+    }));
+    say('wifiMsg', list.length ? '' : 'No networks found');
+  } catch (e) { say('wifiMsg', 'Search failed, try again', true); }
+  $('scan').disabled = false;
+};
+$('join').onclick = async () => {
+  const ssid = $('ssid').value;
+  if (!ssid) return say('wifiMsg', 'Enter the network name', true);
+  joining = ssid;
+  setTimeout(() => {
+    if (joining !== ssid) return;
+    joining = '';
+    say('wifiMsg', 'Could not connect. Check the password and try again.', true);
+  }, 25000);
+  say('wifiMsg', 'Connecting… The new address will appear on the screen.');
+  try {
+    const r = await fetch('/api/wifi', { method: 'POST', body: ssid + '\n' + $('pass').value });
+    if (!r.ok) { joining = ''; say('wifiMsg', (await r.json()).error, true); }
+  } catch (e) {}
+};
+$('log').onclick = () => { location.href = '/api/log'; };
+$('restart').onclick = async () => { try { await fetch('/api/restart', { method: 'POST' }); } catch (e) {} };
+</script>
+</body>
+</html>

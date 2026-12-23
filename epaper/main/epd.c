@@ -1,0 +1,135 @@
+// Последовательности команд и таблица формы сигнала — из официального примера Waveshare
+// (02_Example/ESP-IDF/V2/10_LVGL_V9_Test/components/epaper_driver_bsp).
+#include "epd.h"
+#include <string.h>
+#include <stdbool.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "driver/spi_master.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "board.h"
+
+static const char *TAG = "epd";
+static spi_device_handle_t s_spi;
+static uint8_t *s_dma;
+
+static const uint8_t WF_FULL[159] = {
+    0x80, 0x48, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x40, 0x48, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x80, 0x48, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x40, 0x48, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0xA, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x8, 0x1, 0x0, 0x8, 0x1, 0x0, 0x2,
+    0xA, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x0, 0x0, 0x0,
+    0x22, 0x17, 0x41, 0x0, 0x32, 0x20
+};
+
+// Высокий уровень BUSY = экран занят. Без ответа не зависаем: Wi-Fi и обновление важнее картинки.
+static bool wait_ready(void)
+{
+    for (int i = 0; i < 1000; i++) {
+        if (gpio_get_level(PIN_EPD_BUSY) == 0) return true;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    ESP_LOGE(TAG, "Display stays busy");
+    return false;
+}
+
+static void send(bool data, const uint8_t *buf, size_t len)
+{
+    spi_transaction_t t = { .length = len * 8, .tx_buffer = buf };
+    gpio_set_level(PIN_EPD_DC, data);
+    gpio_set_level(PIN_EPD_CS, 0);
+    esp_err_t err = spi_device_polling_transmit(s_spi, &t);
+    gpio_set_level(PIN_EPD_CS, 1);
+    if (err != ESP_OK) ESP_LOGE(TAG, "SPI: %s", esp_err_to_name(err));
+}
+
+static void cmd(uint8_t c) { send(false, &c, 1); }
+static void dat(uint8_t d) { send(true, &d, 1); }
+
+static void block(uint8_t c, const uint8_t *buf, size_t len)
+{
+    memcpy(s_dma, buf, len);             // SPI читает только из внутренней памяти с DMA
+    cmd(c);
+    send(true, s_dma, len);
+}
+
+static bool panel_wake(void)
+{
+    gpio_set_level(PIN_EPD_RST, 1);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    gpio_set_level(PIN_EPD_RST, 0);
+    vTaskDelay(pdMS_TO_TICKS(20));
+    gpio_set_level(PIN_EPD_RST, 1);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    if (!wait_ready()) return false;
+    cmd(0x12);                                          // программный сброс
+    vTaskDelay(pdMS_TO_TICKS(10));
+    if (!wait_ready()) return false;
+
+    cmd(0x01); dat(0xC7); dat(0x00); dat(0x01);         // 200 строк
+    cmd(0x11); dat(0x01);                               // X вправо, Y от 199 к 0
+    cmd(0x44); dat(0); dat((EPD_W - 1) >> 3);
+    cmd(0x45); dat(EPD_H - 1); dat(0); dat(0); dat(0);
+    cmd(0x3C); dat(0x01);                               // рамка
+    cmd(0x18); dat(0x80);                               // встроенный датчик температуры
+    cmd(0x22); dat(0xB1); cmd(0x20);
+    cmd(0x4E); dat(0);
+    cmd(0x4F); dat(EPD_H - 1); dat(0);
+    if (!wait_ready()) return false;
+
+    block(0x32, WF_FULL, 153);
+    if (!wait_ready()) return false;
+    cmd(0x3F); dat(WF_FULL[153]);
+    cmd(0x03); dat(WF_FULL[154]);
+    cmd(0x04); dat(WF_FULL[155]); dat(WF_FULL[156]); dat(WF_FULL[157]);
+    cmd(0x2C); dat(WF_FULL[158]);
+    return true;
+}
+
+void epd_init(void)
+{
+    gpio_config_t out = {
+        .pin_bit_mask = 1ULL << PIN_EPD_RST | 1ULL << PIN_EPD_DC | 1ULL << PIN_EPD_CS | 1ULL << PIN_EPD_PWR,
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    gpio_config_t in = { .pin_bit_mask = 1ULL << PIN_EPD_BUSY, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
+    gpio_config(&out);
+    gpio_config(&in);
+    gpio_set_level(PIN_EPD_CS, 1);
+    gpio_set_level(PIN_EPD_RST, 1);
+    gpio_set_level(PIN_EPD_PWR, 0);
+    vTaskDelay(pdMS_TO_TICKS(100));
+
+    s_dma = heap_caps_malloc(EPD_BUF_LEN, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    spi_bus_config_t bus = {
+        .mosi_io_num = PIN_EPD_MOSI, .miso_io_num = -1, .sclk_io_num = PIN_EPD_SCK,
+        .quadwp_io_num = -1, .quadhd_io_num = -1, .max_transfer_sz = EPD_BUF_LEN,
+    };
+    spi_device_interface_config_t dev = { .clock_speed_hz = 10 * 1000 * 1000, .mode = 0, .spics_io_num = -1, .queue_size = 1 };
+    esp_err_t err = spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO);
+    if (err == ESP_OK) err = spi_bus_add_device(SPI2_HOST, &dev, &s_spi);
+    if (err != ESP_OK) { ESP_LOGE(TAG, "Init: %s", esp_err_to_name(err)); s_spi = NULL; }
+}
+
+void epd_show(const uint8_t *img)
+{
+    if (!s_spi || !s_dma || !panel_wake()) return;
+    block(0x24, img, EPD_BUF_LEN);
+    block(0x26, img, EPD_BUF_LEN);
+    cmd(0x22); dat(0xC7); cmd(0x20);
+    if (wait_ready()) { cmd(0x10); dat(0x01); }         // глубокий сон, картинка остаётся
+}

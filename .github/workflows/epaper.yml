@@ -1,0 +1,46 @@
+name: Build e-Paper firmware
+
+on:
+  push:
+    paths: [ 'epaper/**', '.github/workflows/epaper.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        working-directory: epaper
+        run: |
+          git config --global --add safe.directory '*'
+          export CUBE_VERSION="0.${{ github.run_number }}"
+          . $IDF_PATH/export.sh
+          idf.py build || { ninja -C build -k 0 2>&1 | grep -E -B2 -A6 'error:' | head -300; exit 1; }
+          mkdir -p out
+          cp build/cubix_paper.bin out/cubix_paper.bin
+          cd build && python -m esptool --chip esp32s3 merge_bin -o ../out/cubix_paper_full.bin @flash_args && cd ..
+          ls -la out
+
+      # Отдельный pre-release: «последним» релизом репозитория остаётся прошивка кубика
+      - name: Publish pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: paper-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: CubiX Paper 0.${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          body: |
+            Waveshare ESP32-S3-ePaper-1.54.
+            **cubix_paper_full.bin** — первая прошивка по USB (адрес 0x0).
+            **cubix_paper.bin** — обновление по Wi-Fi через страницу устройства.
+          files: |
+            epaper/out/cubix_paper.bin
+            epaper/out/cubix_paper_full.bin
