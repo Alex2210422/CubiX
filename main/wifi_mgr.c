@@ -291,6 +291,8 @@ void wifi_mgr_start(void)
         cfg.rx_ba_win = 16;
         cfg.static_tx_buf_num = 12;
         cfg.dynamic_tx_buf_num = 64;
+    } else if (ble_enabled()) {
+        cfg.static_rx_buf_num = 4;      // с Bluetooth каждый килобайт на счету: −2 буфера = +3 КБ внутренней
     }
     ESP_LOGI(TAG, "Wi-Fi buffers: %s (RX %d, BA %d, TX %d)", fast ? "fast, Bluetooth off" : "small, Bluetooth on",
              cfg.static_rx_buf_num, cfg.rx_ba_win, cfg.static_tx_buf_num);

@@ -1536,6 +1536,9 @@ esp_err_t web_server_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.max_uri_handlers = 44;
     cfg.stack_size = 10240;
+    // Стек веб-сервера во внешней памяти: +10 КБ внутренней для Bluetooth.
+    // Прошивка исполняется из PSRAM (XIP), поэтому запись во flash (OTA, настройки) стек не теряет.
+    cfg.task_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     // С сетевым диском соединений меньше: всего их 20 на кубик, айфон шлёт фото сразу несколькими
     cfg.max_open_sockets = smb_share_wanted() ? 6 : 10;
     cfg.lru_purge_enable = true;

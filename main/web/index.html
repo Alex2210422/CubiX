@@ -1457,8 +1457,11 @@ function poll() {
     if (screen === "browse" && !selecting && s.fsRev != null && rev != null && s.fsRev !== rev) loadDir(true);
   })
     .catch(function () {
-      if (++fails >= 2) { $("onDot").className = "ond off"; $("sigBars").classList.add("hidden"); }           // две проверки подряд без ответа
-      if (!offline) { offline = true; toast(t("offline")); }
+      // кубик может быть занят отдачей файла: «нет связи» только после трёх проверок подряд без ответа
+      if (++fails >= 3) {
+        $("onDot").className = "ond off"; $("sigBars").classList.add("hidden");
+        if (!offline) { offline = true; toast(t("offline")); }
+      }
     });
 }
 // Главная: яркость кубика и звук (вкл/выкл полностью)
