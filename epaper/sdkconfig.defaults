@@ -1,6 +1,7 @@
 # --- Waveshare ESP32-S3-ePaper-1.54 V2 (ESP32-S3-PICO-1-N8R8), по официальным примерам Waveshare ---
 CONFIG_IDF_TARGET="esp32s3"
-CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+# DIO, а не QIO: подходит любой флеш-памяти и запускается в эмуляторе QEMU
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
