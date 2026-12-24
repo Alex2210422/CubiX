@@ -819,13 +819,53 @@ static esp_err_t h_wifi_forget(httpd_req_t *req)
     return ESP_OK;
 }
 
+// Разделы обновления в ESP-IDF читаются через отображение flash в память, а оно ненадолго останавливает кэш.
+// Стек веб-сервера лежит во внешней памяти, и оттуда это сразу сбой (в сборке 225 не вставало ни одно обновление).
+// Поэтому такие вызовы — в отдельной короткой задаче со стеком во внутренней памяти.
+typedef struct { void (*fn)(void *); void *arg; TaskHandle_t caller; } inner_t;
+
+static void inner_task(void *arg)
+{
+    inner_t *t = arg;
+    t->fn(t->arg);
+    ESP_LOGD(TAG, "Inner task: stack left %u B", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+    xTaskNotifyGive(t->caller);
+    vTaskDelete(NULL);
+}
+
+static bool run_inner(void (*fn)(void *), void *arg)
+{
+    inner_t t = { fn, arg, xTaskGetCurrentTaskHandle() };
+    ulTaskNotifyTake(pdTRUE, 0);
+    if (xTaskCreate(inner_task, "inner", 5120, &t, uxTaskPriorityGet(NULL), NULL) != pdPASS) return false;
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    return true;
+}
+
+static void mark_valid(void *arg) { esp_ota_mark_app_valid_cancel_rollback(); }
+
+typedef struct { const esp_partition_t *part; esp_ota_handle_t h; const char *err; } ota_t;
+
+static void ota_begin(void *arg)
+{
+    ota_t *o = arg;
+    if (esp_ota_begin(o->part, OTA_WITH_SEQUENTIAL_WRITES, &o->h) != ESP_OK) o->err = "ota begin failed";
+}
+
+static void ota_finish(void *arg)
+{
+    ota_t *o = arg;
+    if (esp_ota_end(o->h) != ESP_OK) o->err = "image check failed";
+    else if (esp_ota_set_boot_partition(o->part) != ESP_OK) o->err = "set boot failed";
+}
+
 /* ------------------------------------------------------------------ прошивка */
 
 static void reboot_cb(void *arg)
 {
     // Перезапуск по просьбе пользователя: прошивка явно работает, закрепляем её, чтобы
     // перезапуск в первую минуту после обновления не откатил её на прошлую версию.
-    esp_ota_mark_app_valid_cancel_rollback();
+    run_inner(mark_valid, NULL);
     ble_boot_guard_clear();          // это не сбой — Bluetooth не выключать
     esp_restart();
 }
@@ -858,7 +898,7 @@ static esp_err_t h_ota(httpd_req_t *req)
     char *buf = io_buf_alloc();
     if (!buf) return send_err(req, "500 Internal Server Error", "no memory");
 
-    esp_ota_handle_t h = 0;
+    ota_t ota = { .part = part };
     bool begun = false;
     const char *err = NULL;
     size_t left = req->content_len, done = 0;
@@ -885,19 +925,20 @@ static esp_err_t h_ota(httpd_req_t *req)
                 err = "not a CubiX firmware"; break;
             }
             ESP_LOGI(TAG, "Updating to version %s", nd->version);
-            if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) { err = "ota begin failed"; break; }
+            if (!run_inner(ota_begin, &ota)) ota.err = "no memory, turn Bluetooth off";
+            if (ota.err) { err = ota.err; break; }
             begun = true;
         }
-        if (esp_ota_write(h, buf, n) != ESP_OK) { err = "flash write failed"; break; }
+        if (esp_ota_write(ota.h, buf, n) != ESP_OK) { err = "flash write failed"; break; }
         left -= n;
         done += n;
         ota_progress(true, (int)(done * 100 / req->content_len));
     }
     free(buf);
 
-    if (!err && esp_ota_end(h) != ESP_OK) err = "image check failed";
-    else if (err && begun) esp_ota_abort(h);
-    if (!err && esp_ota_set_boot_partition(part) != ESP_OK) err = "set boot failed";
+    if (err && begun) esp_ota_abort(ota.h);
+    if (!err && !run_inner(ota_finish, &ota)) { esp_ota_abort(ota.h); err = "no memory, turn Bluetooth off"; }
+    if (!err) err = ota.err;
     if (err) {
         ESP_LOGE(TAG, "OTA: %s", err);
         ota_progress(false, 0);
@@ -964,7 +1005,7 @@ static esp_err_t h_reboot(httpd_req_t *req)
 
 static void poweroff_cb(void *arg)
 {
-    esp_ota_mark_app_valid_cancel_rollback();
+    run_inner(mark_valid, NULL);
     pmu_power_off();
     vTaskDelay(pdMS_TO_TICKS(2000));
     ESP_LOGW(TAG, "Power off did not work (USB power keeps CubiX on?), restarting");
