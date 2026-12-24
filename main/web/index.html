@@ -597,6 +597,18 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         </div>
       </div>
       <div class="panel">
+        <h4>CubiX Paper</h4>
+        <div class="kv"><span data-t="syConn"></span><span id="syConn" style="text-align:right"></span></div>
+        <div class="kv" style="align-items:center"><span data-t="syOn"></span><button class="sw" id="sySw" aria-label="sync"></button></div>
+        <div class="kv"><span data-t="syLast"></span><span id="syLast" style="text-align:right"></span></div>
+        <div class="note" id="sySt" style="margin-top:4px"></div>
+        <div class="stack">
+          <select class="field" id="syIv"></select>
+          <button class="btn ghost wide" id="syNow"><svg class="i"><use href="#i-refresh"/></svg><span data-t="syNow"></span></button>
+        </div>
+        <div class="note" data-t="syNote"></div>
+      </div>
+      <div class="panel">
         <h4 data-t="smbT"></h4>
         <div class="kv" style="align-items:center"><span data-t="smbOn"></span><button class="sw" id="smbSw" aria-label="network drive"></button></div>
         <div class="note" id="smbState"></div>
@@ -729,6 +741,8 @@ var T = {
     timeNote: "Если время на кубике не задано, оно само берётся с телефона, когда вы открываете эту страницу. В сети с интернетом кубик сверяет время сам.",
     device: "Устройство", battery: "Батарея", storage: "Хранилище", uptime: "Работает", reboot: "Перезагрузить кубик", poweroff: "Выключить кубик", confirmOff: "Выключить кубик? Включить снова — долго держать PWR.", offDone: "Кубик выключается…",
     logBtn: "Лог", journalBtn: "Журнал", logCopy: "Копировать лог", journalCopy: "Копировать журнал", loading: "Загрузка…", copyAgain: "Текст ниже — нажмите «Скопировать»", logNote: "Лог — всё, что кубик пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: кубик понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… Кубик перезапустится, подождите около минуты", confirmReboot: "Перезагрузить кубик?", rebooting: "Перезагрузка…", noBatt: "нет (питание от USB)", charging: "заряжается",
+    syConn: "Связь", syOn: "Синхронизация файлов", syLast: "Последняя сверка", syNow: "Синхронизировать сейчас", syGo: "Сверяю файлы…", syYes: "На связи", syNo: "Не на связи", syNoSeen: "Не на связи, был {0}", syNever: "ещё не было", syN: "файлов: {0}", syAt: "Сразу после изменений", syEach: "Каждые {0} мин", agoH: "{0} ч назад", agoD: "{0} д назад", syWork: "Копирую файлы…", syErr: "Не получается, причина видна в настройках CubiX Paper.",
+    syNote: "CubiX Paper — вторая плата с бумажным экраном. Новые и изменённые файлы копируются в обе стороны, когда обе в одной сети Wi-Fi. Удаление не передаётся. Если один файл изменили с обеих сторон, сохранятся оба. Выключатель и частота общие для обеих плат.",
     days: "д", hours: "ч", mins: "мин",
     demo: "Демо-режим: это предпросмотр страницы без кубика. Файлы никуда не отправляются."
   },
@@ -783,6 +797,8 @@ var T = {
     timeNote: "If CubiX has no time yet, it takes it from your phone when you open this page. On a network with internet CubiX syncs time itself.",
     device: "Device", battery: "Battery", storage: "Storage", uptime: "Uptime", reboot: "Restart CubiX", poweroff: "Turn off CubiX", confirmOff: "Turn off CubiX? To turn it on again, hold PWR.", offDone: "CubiX is turning off…",
     logBtn: "Log", journalBtn: "Journal", logCopy: "Copy log", journalCopy: "Copy journal", loading: "Loading…", copyAgain: "Text is below: tap Copy", logNote: "Log: everything CubiX printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX will restart, wait about a minute", confirmReboot: "Restart CubiX?", rebooting: "Restarting…", noBatt: "none (USB power)", charging: "charging",
+    syConn: "Connection", syOn: "Sync files", syLast: "Last sync", syNow: "Sync now", syGo: "Checking files…", syYes: "Connected", syNo: "Not connected", syNoSeen: "Not connected, seen {0}", syNever: "not yet", syN: "files: {0}", syAt: "Right after changes", syEach: "Every {0} min", agoH: "{0} h ago", agoD: "{0} d ago", syWork: "Copying files…", syErr: "Not working, see the reason in CubiX Paper settings.",
+    syNote: "CubiX Paper is the second device, with a paper screen. New and changed files are copied both ways while both are on the same Wi-Fi. Deleting is not passed on. If the same file was changed on both, both are kept. The switch and the interval are shared by both devices.",
     days: "d", hours: "h", mins: "min",
     demo: "Demo mode: a preview of the page without CubiX. Files are not sent anywhere."
   }
@@ -898,6 +914,7 @@ var api = {
   smb: function (on) { return api.post("/api/smb?on=" + (on ? 1 : 0)); },
   sip: function (on, ip, m, g) { return api.post("/api/wifi/ip?on=" + (on ? 1 : 0) + (on ? "&ip=" + enc(ip) + "&mask=" + enc(m) + "&gw=" + enc(g) : "")); },
   mute: function (on) { return api.post("/api/mute?on=" + (on ? 1 : 0)); },
+  psync: function (o) { return api.post("/api/psync?" + Object.keys(o).map(function (k) { return k + "=" + o[k]; }).join("&")); },
   usbReconnect: function () { return api.post("/api/usb/reconnect"); },
   time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
   fileUrl: function (p, dl) { return "/api/file?path=" + enc(p) + (dl ? "&dl=1" : ""); },
@@ -941,9 +958,10 @@ if (demo) (function () {
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, peer: dpeer, fsRev: 1 });
   };
   var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbp: 50, ssc: 0, sss: 0, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 };
+  var dpeer = { on: true, iv: 0, conn: true, seen: 4, ip: "192.168.1.61", ver: "0.4", last: now() - 300, st: "ok", n: 3 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
@@ -982,6 +1000,7 @@ if (demo) (function () {
   api.sip = function () { return wait(150, { ok: true }); };
   api.mute = function (on) { dmute = on; return wait(150, { ok: true }); };
   api.sens = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="); dsens[p[0]] = p[0] === "auto" ? p[1] === "1" : +p[1]; }); return wait(150, { ok: true }); };
+  api.psync = function (o) { if (o.on != null) dpeer.on = !!o.on; if (o.iv != null) dpeer.iv = o.iv; return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
   api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
   api.time = function (e, tz) { dtz = tz; dset = true; return wait(150, { ok: true }); };
@@ -1394,7 +1413,7 @@ $("setBtn").onclick = function () { show("settings"); };
 // Кнопка ставится ПОСЛЕ подписи (подписи с data-t переписываются при смене языка).
 (function infoButtons() {
   var skip = { setupHint: 1, joinNote: 1 };
-  var whole = { toffNote: 1, screenNote: 1, sdNote: 1, alarmNote: 1, playerNote: 1, ntNote: 1, usbNote: 1, nightNote: 1, recentNote: 1, logNote: 1 };   // про весь раздел — к заголовку
+  var whole = { toffNote: 1, screenNote: 1, sdNote: 1, alarmNote: 1, playerNote: 1, ntNote: 1, usbNote: 1, nightNote: 1, recentNote: 1, logNote: 1, syNote: 1 };   // про весь раздел — к заголовку
   Array.prototype.forEach.call(document.querySelectorAll(".note[data-t]"), function (n) {
     if (n.id || skip[n.getAttribute("data-t")]) return;
     var k = n.getAttribute("data-t"), host = null, el = n.previousElementSibling;
@@ -1845,6 +1864,7 @@ function renderSettings() {
     $("batLim").value = String(b.lim || 80);
   }
   renderBle();
+  renderPeer();
   var s = st.storage;
   var sdShow = !!(s && (s.sd || s.sdBad));
   $("sdPanel").classList.toggle("hidden", !sdShow);
@@ -1944,6 +1964,27 @@ $("wsyncSw").onclick = function () {
   api.usbWsync(on).then(function () { if (st && st.usb) st.usb.wsync = on; renderUsb(); })
     .catch(function (e) { toast(t("error", e.message)); });
 };
+/* ---------- CubiX Paper: связь и синхронизация ---------- */
+function agoLong(s) { return s < 3600 ? ago(s) : s < 86400 ? t("agoH", Math.floor(s / 3600)) : t("agoD", Math.floor(s / 86400)); }
+function renderPeer() {
+  var y = st && st.peer;
+  if (!y) return;
+  $("sySw").className = "sw" + (y.on ? " on" : "");
+  $("syConn").textContent = y.conn ? t("syYes") + (y.ip ? " · " + y.ip : "") : y.seen >= 0 ? t("syNoSeen", agoLong(y.seen)) : t("syNo");
+  $("syLast").textContent = y.last ? agoLong(Math.max(0, st.time - y.last)) + (y.n ? " · " + t("syN", y.n) : "") : t("syNever");
+  var tx = y.on && y.st && y.st !== "ok" ? t(y.st === "work" ? "syWork" : "syErr") : "";
+  $("sySt").textContent = tx; $("sySt").classList.toggle("hidden", !tx);
+  $("syNow").disabled = !y.on || !y.conn;
+  if (document.activeElement !== $("syIv")) {
+    var l = [0, 5, 15, 30, 60, 180]; if (l.indexOf(y.iv) < 0) l.push(y.iv);
+    $("syIv").innerHTML = l.map(function (m) { return '<option value="' + m + '">' + (m ? t("syEach", m) : t("syAt")) + "</option>"; }).join("");
+    $("syIv").value = String(y.iv);
+  }
+}
+function savePeer(o, msg) { api.psync(o).then(function () { toast(t(msg || "nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); poll(); }); }
+$("sySw").onclick = function () { if (st && st.peer) savePeer({ on: st.peer.on ? 0 : 1 }); };
+$("syIv").onchange = function () { var v = +this.value; this.blur(); savePeer({ iv: v }); };
+$("syNow").onclick = function () { savePeer({ now: 1 }, "syGo"); };
 /* ---------- ночная перезагрузка ---------- */
 function saveNight(on) {
   var v = ($("nrTime").value || "04:00").split(":"), min = (+v[0]) * 60 + (+v[1] || 0);

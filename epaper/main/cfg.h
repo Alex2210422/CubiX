@@ -1,0 +1,18 @@
+// Настройки экрана и уведомлений (NVS "paper")
+#pragma once
+#include <stdbool.h>
+#include "audio.h"
+
+typedef struct {
+    bool inv;                      // светлое на чёрном
+    bool led;                      // мигать зелёным, когда получен файл
+    bool snd;                      // звук, когда получен файл
+    char nsf[AUDIO_NAME_MAX];      // какой: "" — Bell
+    int  vol;                      // 10..100 %
+    bool quiet;                    // тихие часы: без звука и светодиода
+    int  qf, qt;                   // с и до, минуты от полуночи
+} cfg_t;
+
+void cfg_init(void);
+void cfg_get(cfg_t *out);
+bool cfg_set(const cfg_t *c);      // false — неверные значения

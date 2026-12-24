@@ -1,5 +1,10 @@
 dependencies:
-  idf: ">=5.5"
+  idf: ">=6.0"
   lvgl/lvgl:
     version: "9.*"
   espressif/mdns: "^1.4.0"
+  # USB: MTP («телефон») и режим флешки
+  espressif/esp_tinyusb: "^3.0.1"
+  # кодек ES8311 (динамик)
+  espressif/esp_codec_dev: "^1.5.0"
+  espressif/cjson: "*"

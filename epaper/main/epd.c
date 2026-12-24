@@ -2,7 +2,6 @@
 // (02_Example/ESP-IDF/V2/10_LVGL_V9_Test/components/epaper_driver_bsp).
 #include "epd.h"
 #include <string.h>
-#include <stdbool.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/spi_master.h"
@@ -13,6 +12,8 @@
 static const char *TAG = "epd";
 static spi_device_handle_t s_spi;
 static uint8_t *s_dma;
+static uint8_t s_prev[EPD_BUF_LEN];        // картинка, которая сейчас на экране
+static bool s_shown;
 
 static const uint8_t WF_FULL[159] = {
     0x80, 0x48, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
@@ -67,14 +68,45 @@ static void block(uint8_t c, const uint8_t *buf, size_t len)
     send(true, s_dma, len);
 }
 
+// Частичное обновление: меняются только отличающиеся точки, без мигания всего экрана
+static const uint8_t WF_PART[159] = {
+    0x0, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x80, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x40, 0x40, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0xF, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,
+    0x1, 0x1, 0x0, 0x0, 0x0, 0x0, 0x0,
+    [74 ... 143] = 0x0,
+    0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x0, 0x0, 0x0,
+    0x02, 0x17, 0x41, 0xB0, 0x32, 0x28
+};
+
+static bool lut(const uint8_t *wf)
+{
+    block(0x32, wf, 153);
+    if (!wait_ready()) return false;
+    cmd(0x3F); dat(wf[153]);
+    cmd(0x03); dat(wf[154]);
+    cmd(0x04); dat(wf[155]); dat(wf[156]); dat(wf[157]);
+    cmd(0x2C); dat(wf[158]);
+    return true;
+}
+
+static void cursor(void)
+{
+    cmd(0x4E); dat(0);
+    cmd(0x4F); dat(EPD_H - 1); dat(0);
+}
+
 static bool panel_wake(void)
 {
     gpio_set_level(PIN_EPD_RST, 1);
-    vTaskDelay(pdMS_TO_TICKS(50));
+    vTaskDelay(pdMS_TO_TICKS(10));
     gpio_set_level(PIN_EPD_RST, 0);
     vTaskDelay(pdMS_TO_TICKS(20));
     gpio_set_level(PIN_EPD_RST, 1);
-    vTaskDelay(pdMS_TO_TICKS(50));
+    vTaskDelay(pdMS_TO_TICKS(20));
     if (!wait_ready()) return false;
     cmd(0x12);                                          // программный сброс
     vTaskDelay(pdMS_TO_TICKS(10));
@@ -84,19 +116,7 @@ static bool panel_wake(void)
     cmd(0x11); dat(0x01);                               // X вправо, Y от 199 к 0
     cmd(0x44); dat(0); dat((EPD_W - 1) >> 3);
     cmd(0x45); dat(EPD_H - 1); dat(0); dat(0); dat(0);
-    cmd(0x3C); dat(0x01);                               // рамка
     cmd(0x18); dat(0x80);                               // встроенный датчик температуры
-    cmd(0x22); dat(0xB1); cmd(0x20);
-    cmd(0x4E); dat(0);
-    cmd(0x4F); dat(EPD_H - 1); dat(0);
-    if (!wait_ready()) return false;
-
-    block(0x32, WF_FULL, 153);
-    if (!wait_ready()) return false;
-    cmd(0x3F); dat(WF_FULL[153]);
-    cmd(0x03); dat(WF_FULL[154]);
-    cmd(0x04); dat(WF_FULL[155]); dat(WF_FULL[156]); dat(WF_FULL[157]);
-    cmd(0x2C); dat(WF_FULL[158]);
     return true;
 }
 
@@ -125,11 +145,48 @@ void epd_init(void)
     if (err != ESP_OK) { ESP_LOGE(TAG, "Init: %s", esp_err_to_name(err)); s_spi = NULL; }
 }
 
-void epd_show(const uint8_t *img)
+static void refresh(uint8_t mode)
 {
-    if (!s_spi || !s_dma || !panel_wake()) return;
+    cmd(0x22); dat(mode); cmd(0x20);
+    // глубокий сон: картинка остаётся, экран не под напряжением. Кадр держим у себя (s_prev),
+    // поэтому память контроллера после сна не нужна
+    if (wait_ready()) { cmd(0x10); dat(0x01); }
+}
+
+static void show_full(const uint8_t *img)
+{
+    cmd(0x3C); dat(0x01);                               // рамка
+    cmd(0x22); dat(0xB1); cmd(0x20);
+    if (!wait_ready() || !lut(WF_FULL)) return;
+    cursor();
     block(0x24, img, EPD_BUF_LEN);
+    cursor();
     block(0x26, img, EPD_BUF_LEN);
-    cmd(0x22); dat(0xC7); cmd(0x20);
-    if (wait_ready()) { cmd(0x10); dat(0x01); }         // глубокий сон, картинка остаётся
+    refresh(0xC7);
+}
+
+static void show_part(const uint8_t *img)
+{
+    if (!lut(WF_PART)) return;
+    static const uint8_t opt[10] = { 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0 };
+    block(0x37, opt, sizeof(opt));
+    cmd(0x3C); dat(0x80);
+    cmd(0x22); dat(0xC0); cmd(0x20);
+    if (!wait_ready()) return;
+    cursor();
+    block(0x26, s_prev, EPD_BUF_LEN);                   // что на экране сейчас
+    cursor();
+    block(0x24, img, EPD_BUF_LEN);                      // что должно стать
+    refresh(0xCF);
+}
+
+void epd_show(const uint8_t *img, bool full)
+{
+    if (!s_spi || !s_dma) return;
+    if (!full && s_shown && memcmp(img, s_prev, EPD_BUF_LEN) == 0) return;
+    if (!panel_wake()) return;
+    if (full || !s_shown) show_full(img);
+    else show_part(img);
+    memcpy(s_prev, img, EPD_BUF_LEN);
+    s_shown = true;
 }

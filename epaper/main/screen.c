@@ -6,7 +6,7 @@
 #include "esp_log.h"
 #include "board.h"
 #include "epd.h"
-#include "net_state.h"
+#include "app_state.h"
 
 static lv_display_t *s_disp;
 static uint8_t s_mono[EPD_BUF_LEN];
@@ -41,11 +41,11 @@ void screen_init(void)
     lv_display_set_buffers(s_disp, buf, NULL, sz, LV_DISPLAY_RENDER_MODE_FULL);
 }
 
-void screen_show(const view_model_t *m)
+void screen_show(const view_model_t *m, bool full)
 {
     if (!s_disp) return;
     views_draw(m);
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(s_disp);
-    epd_show(s_mono);
+    epd_show(s_mono, full);
 }

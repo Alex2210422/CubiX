@@ -38,6 +38,7 @@
 #include "nvs.h"
 #include "pmu.h"
 #include "smb_share.h"
+#include "peer.h"
 
 static const char *TAG = "web";
 static const char *usb_state_name(usb_state_t s);
@@ -121,13 +122,14 @@ static bool get_param(httpd_req_t *req, const char *key, char *out, size_t size)
     out[0] = 0;
     size_t ql = httpd_req_get_url_query_len(req);
     if (ql == 0) return false;
-    char *q = malloc(ql + 1);
+    char *q = malloc(2 * (ql + 1)), *raw = q + ql + 1;      // значение в строке запроса (%D0%9F…) длиннее самого текста
     if (!q) return false;
     bool ok = false;
     if (httpd_req_get_url_query_str(req, q, ql + 1) == ESP_OK &&
-        httpd_query_key_value(q, key, out, size) == ESP_OK) {
-        url_decode(out);
-        ok = true;
+        httpd_query_key_value(q, key, raw, ql + 1) == ESP_OK) {
+        url_decode(raw);
+        ok = strlcpy(out, raw, size) < size;
+        if (!ok) out[0] = 0;
     }
     free(q);
     return ok;
@@ -227,6 +229,11 @@ void web_recent_add(const char *rel, uint32_t size)
 {
     if (s_recent_lock && rel && rel_path_ok(rel)) recent_add(rel, size);
 }
+
+bool web_param(httpd_req_t *req, const char *key, char *out, size_t size) { return get_param(req, key, out, size); }
+esp_err_t web_send_json(httpd_req_t *req, cJSON *root) { return send_json(req, root); }
+esp_err_t web_send_err(httpd_req_t *req, const char *status, const char *msg) { return send_err(req, status, msg); }
+esp_err_t web_send_ok(httpd_req_t *req) { return send_ok(req); }
 
 /* ------------------------------------------------------------------ страницы */
 
@@ -457,6 +464,7 @@ static esp_err_t h_status(httpd_req_t *req)
             cJSON_AddItemToArray(apps, it);
         }
     }
+    peer_status(r);
     cJSON_AddNumberToObject(r, "fsRev", storage_fs_rev());
     return send_json(req, r);
 }
@@ -571,7 +579,8 @@ static esp_err_t h_file(httpd_req_t *req)
     }
     char len[24];
     snprintf(len, sizeof(len), "%ld", (long)st.st_size);
-    httpd_resp_set_hdr(req, "Content-Length", len);   // браузер покажет прогресс скачивания
+    // Браузер по длине покажет прогресс. CubiX Paper (raw=1) вместе с передачей кусками её не понимает
+    if (!get_param(req, "raw", dl, sizeof(dl))) httpd_resp_set_hdr(req, "Content-Length", len);
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
 
     char *buf = io_buf_alloc();
@@ -592,12 +601,14 @@ static esp_err_t h_file(httpd_req_t *req)
 }
 
 // POST /api/upload?path=папка&name=имя — тело запроса = содержимое файла
+// От CubiX Paper (синхронизация): over=1 — заменить одноимённый, без галочки, звука и значка на экране
 static esp_err_t h_upload(httpd_req_t *req)
 {
-    char rel[256], name[160], dir[PATH_MAX_LEN], dst[PATH_MAX_LEN], tmp[PATH_MAX_LEN];
+    char rel[256], name[256], v[4], dir[PATH_MAX_LEN], dst[PATH_MAX_LEN], tmp[PATH_MAX_LEN];
     get_param(req, "path", rel, sizeof(rel));
     if (!get_param(req, "name", name, sizeof(name)) || !name[0]) return send_err(req, "400 Bad Request", "no name");
     clean_name(name);
+    bool over = get_param(req, "over", v, sizeof(v)) && v[0] == '1';
     if (!full_path(rel, dir, sizeof(dir))) return send_err(req, "400 Bad Request", "bad path");
 
     // Свободное место
@@ -607,15 +618,24 @@ static esp_err_t h_upload(httpd_req_t *req)
     if ((uint64_t)req->content_len + 64 * 1024 > st.storage_free) return send_err(req, "507 Insufficient Storage", "no space");
 
     // Если такое имя уже есть: "image.jpg" -> "image (1).jpg"
-    char base[160], ext[40] = "";
+    char base[256], ext[40] = "";
     strlcpy(base, name, sizeof(base));
     char *dot = strrchr(base, '.');
     if (dot && dot != base && strlen(dot) < sizeof(ext)) { strlcpy(ext, dot, sizeof(ext)); *dot = 0; }
     if (snprintf(dst, sizeof(dst), "%s/%s", dir, name) >= (int)sizeof(dst)) return send_err(req, "400 Bad Request", "long name");
-    for (int i = 1; exists(dst) && i < 1000; i++) {
+    for (int i = 1; !over && exists(dst) && i < 1000; i++) {
         snprintf(name, sizeof(name), "%s (%d)%s", base, i, ext);
         snprintf(dst, sizeof(dst), "%s/%s", dir, name);
     }
+    if (over && rel[0])                 // папки, которой здесь ещё нет
+        for (char *s = dir + strlen(storage_root()) + 1; ; ) {
+            char *sl = strchr(s, '/');
+            if (sl) *sl = 0;
+            mkdir(dir, 0775);
+            if (!sl) break;
+            *sl = '/';
+            s = sl + 1;
+        }
     snprintf(tmp, sizeof(tmp), "%s/.%s.part", dir, name);
 
     FILE *f = fopen(tmp, "wb");
@@ -649,12 +669,13 @@ static esp_err_t h_upload(httpd_req_t *req)
         ESP_LOGW(TAG, "Upload aborted: %s", name);
         return send_err(req, "500 Internal Server Error", "upload failed");
     }
+    bool replaced = over && unlink(dst) == 0;
     if (rename(tmp, dst) != 0) {
         unlink(tmp);
         return send_err(req, "500 Internal Server Error", "rename failed");
     }
 
-    char relfile[200];
+    char relfile[512];
     const char *r = rel; while (*r == '/') r++;
     snprintf(relfile, sizeof(relfile), "%s%s%s", r, *r ? "/" : "", name);
     recent_add(relfile, req->content_len);
@@ -664,10 +685,11 @@ static esp_err_t h_upload(httpd_req_t *req)
     s->files_received++;
     app_state_unlock();
     storage_update_usage();
-    usb_mtp_file_added(dst);            // компьютеру по MTP: появился новый файл
+    if (replaced) usb_mtp_file_changed(dst);
+    else usb_mtp_file_added(dst);       // компьютеру по MTP: появился новый файл
     storage_fs_changed();
     ESP_LOGI(TAG, "Received file %s (%u bytes)", relfile, (unsigned)req->content_len);
-    {
+    if (!over) {
         // на экране кубика — «Файл получен» со значком: телефон или компьютер
         char ua[160] = "";
         esp_err_t ue = httpd_req_get_hdr_value_str(req, "User-Agent", ua, sizeof(ua));
@@ -680,6 +702,11 @@ static esp_err_t h_upload(httpd_req_t *req)
     cJSON_AddBoolToObject(res, "ok", true);
     cJSON_AddStringToObject(res, "name", name);
     cJSON_AddStringToObject(res, "path", relfile);
+    struct stat fs;
+    if (over && stat(dst, &fs) == 0) {
+        cJSON_AddNumberToObject(res, "size", (double)fs.st_size);
+        cJSON_AddNumberToObject(res, "t", (double)fs.st_mtime);
+    }
     return send_json(req, res);
 }
 
@@ -717,7 +744,7 @@ static esp_err_t h_delete(httpd_req_t *req)
 
 static esp_err_t h_rename(httpd_req_t *req)
 {
-    char rel[256], to[160], fp[PATH_MAX_LEN], np[PATH_MAX_LEN];
+    char rel[256], to[256], fp[PATH_MAX_LEN], np[PATH_MAX_LEN];
     get_param(req, "path", rel, sizeof(rel));
     get_param(req, "to", to, sizeof(to));
     clean_name(to);
@@ -1504,6 +1531,7 @@ static esp_err_t g_file(httpd_req_t *req)   { return guarded(req, h_file); }
 static esp_err_t g_upload(httpd_req_t *req) { return guarded(req, h_upload); }
 static esp_err_t g_delete(httpd_req_t *req) { return guarded(req, h_delete); }
 static esp_err_t g_rename(httpd_req_t *req) { return guarded(req, h_rename); }
+static esp_err_t g_tree(httpd_req_t *req)   { return guarded(req, peer_h_tree); }
 static esp_err_t g_mkdir(httpd_req_t *req)  { return guarded(req, h_mkdir); }
 static esp_err_t g_clip_get(httpd_req_t *req) { return guarded(req, h_clip_get); }
 static esp_err_t g_journal(httpd_req_t *req) { return guarded(req, h_journal); }
@@ -1533,8 +1561,9 @@ static esp_err_t h_not_found(httpd_req_t *req, httpd_err_code_t code)
 esp_err_t web_server_start(void)
 {
     s_recent_lock = xSemaphoreCreateMutex();
+    peer_init();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 44;
+    cfg.max_uri_handlers = 48;
     cfg.stack_size = 10240;
     // Стек веб-сервера во внешней памяти: +10 КБ внутренней для Bluetooth.
     // Прошивка исполняется из PSRAM (XIP), поэтому запись во flash (OTA, настройки) стек не теряет.
@@ -1586,6 +1615,9 @@ esp_err_t web_server_start(void)
         { .uri = "/api/mute",        .method = HTTP_POST, .handler = h_mute },
         { .uri = "/api/sens",        .method = HTTP_POST, .handler = h_sens },
         { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },
+        { .uri = "/api/peer",        .method = HTTP_POST, .handler = peer_h_ping },
+        { .uri = "/api/psync",       .method = HTTP_POST, .handler = peer_h_set },
+        { .uri = "/api/tree",        .method = HTTP_GET,  .handler = g_tree },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/poweroff",    .method = HTTP_POST, .handler = h_poweroff },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },

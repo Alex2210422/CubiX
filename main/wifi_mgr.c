@@ -93,7 +93,7 @@ static void tick(void)
             if (esp_wifi_ap_get_sta_list(&list) != ESP_OK || list.num == 0) try_connect();
             else s_last_try_ms = now;
         }
-    } else if (s_ap_on && now - s_connect_start_ms > AP_OFF_DELAY_MS) {
+    } else if (s_ap_on && (int32_t)(now - s_connect_start_ms) > AP_OFF_DELAY_MS) {
         ap_enable(false);
     }
     if (s_connected) {

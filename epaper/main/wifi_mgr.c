@@ -13,9 +13,13 @@
 #include "esp_mac.h"
 #include "nvs.h"
 #include "mdns.h"
-#include "net_state.h"
+#include "app_state.h"
 #include "dns_captive.h"
 #include "esp_heap_caps.h"
+#include "esp_netif_sntp.h"
+#include "lwip/ip4_addr.h"
+#include "clock.h"
+#include "health.h"
 
 static const char *TAG = "wifi";
 
@@ -36,6 +40,12 @@ static uint32_t s_last_try_ms = 0;
 static uint32_t s_join_until_ms = 0;         // до этого времени повторяем вход в только что выбранную сеть
 static volatile uint32_t s_retry_at_ms = 0;  // когда повторить подключение (0 = не нужно)
 static SemaphoreHandle_t s_lock;
+static bool s_sntp_started = false;
+
+static void sntp_synced(struct timeval *tv)
+{
+    clock_sntp_synced();     // сохранить точное время в микросхеме часов
+}
 
 static void set_mode_state(net_mode_t m)
 {
@@ -137,6 +147,12 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         snprintf(st->ip, sizeof(st->ip), IPSTR, IP2STR(&e->ip_info.ip));
         app_state_unlock();
         ESP_LOGI(TAG, "Connected, IP " IPSTR, IP2STR(&e->ip_info.ip));
+        if (!s_sntp_started) {
+            s_sntp_started = true;
+            esp_sntp_config_t c = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+            c.sync_cb = sntp_synced;
+            esp_netif_sntp_init(&c);
+        }
     }
 }
 
@@ -171,6 +187,99 @@ static void load_ap_pass(char *out, size_t size)
     nvs_close(h);
 }
 
+// ---- Постоянный адрес (static IP). NVS wifi/sip (вкл), sip_ip, sip_mask, sip_gw (u32 как в esp_ip4_addr)
+static void static_ip_apply(void)
+{
+    nvs_handle_t h;
+    uint8_t on = 0;
+    uint32_t ip = 0, mask = 0, gw = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, "sip", &on);
+        nvs_get_u32(h, "sip_ip", &ip);
+        nvs_get_u32(h, "sip_mask", &mask);
+        nvs_get_u32(h, "sip_gw", &gw);
+        nvs_close(h);
+    }
+    if (!on || !ip || !mask) {
+        esp_netif_dhcpc_start(s_sta);     // уже запущен — вернёт ошибку, это нормально
+        return;
+    }
+    esp_netif_dhcpc_stop(s_sta);
+    esp_netif_ip_info_t info = { 0 };
+    info.ip.addr = ip;
+    info.netmask.addr = mask;
+    info.gw.addr = gw;
+    esp_err_t e = esp_netif_set_ip_info(s_sta, &info);
+    esp_netif_dns_info_t dns = { 0 };
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    dns.ip.u_addr.ip4.addr = gw;
+    esp_netif_set_dns_info(s_sta, ESP_NETIF_DNS_MAIN, &dns);
+    dns.ip.u_addr.ip4.addr = ESP_IP4TOADDR(8, 8, 8, 8);
+    esp_netif_set_dns_info(s_sta, ESP_NETIF_DNS_BACKUP, &dns);
+    ESP_LOGW(TAG, "Fixed address " IPSTR " (gateway " IPSTR ")%s", IP2STR(&info.ip), IP2STR(&info.gw),
+             e == ESP_OK ? "" : " - could not set");
+}
+
+static void static_ip_clear(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "sip", 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+esp_err_t wifi_mgr_set_static_ip(bool on, const char *ip, const char *mask, const char *gw)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return ESP_FAIL;
+    if (on) {
+        ip4_addr_t a, m, g;
+        if (!ip4addr_aton(ip, &a) || !ip4addr_aton(mask, &m) || !ip4addr_aton(gw, &g) ||
+            !ip4_addr_netmask_valid(m.addr) || a.addr == 0 || ip4_addr_isany_val(m) ||
+            (a.addr & m.addr) != (g.addr & m.addr) || a.addr == g.addr) {
+            nvs_close(h);
+            return ESP_ERR_INVALID_ARG;
+        }
+        nvs_set_u32(h, "sip_ip", a.addr);
+        nvs_set_u32(h, "sip_mask", m.addr);
+        nvs_set_u32(h, "sip_gw", g.addr);
+    }
+    nvs_set_u8(h, "sip", on ? 1 : 0);
+    nvs_commit(h);
+    nvs_close(h);
+    return ESP_OK;
+}
+
+void wifi_mgr_static_ip(bool *on, char *ip, char *mask, char *gw, size_t n)
+{
+    nvs_handle_t h;
+    uint8_t o = 0;
+    uint32_t a = 0, m = 0, g = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, "sip", &o);
+        nvs_get_u32(h, "sip_ip", &a);
+        nvs_get_u32(h, "sip_mask", &m);
+        nvs_get_u32(h, "sip_gw", &g);
+        nvs_close(h);
+    }
+    *on = o && a;
+    esp_ip4_addr_t x;
+    x.addr = a; snprintf(ip, n, a ? IPSTR : "", IP2STR(&x));
+    x.addr = m; snprintf(mask, n, m ? IPSTR : "", IP2STR(&x));
+    x.addr = g; snprintf(gw, n, g ? IPSTR : "", IP2STR(&x));
+}
+
+void wifi_mgr_current_net(char *mask, char *gw, size_t n)
+{
+    esp_netif_ip_info_t info = { 0 };
+    mask[0] = gw[0] = 0;
+    if (!s_sta || !s_connected || esp_netif_get_ip_info(s_sta, &info) != ESP_OK) return;
+    snprintf(mask, n, IPSTR, IP2STR(&info.netmask));
+    snprintf(gw, n, IPSTR, IP2STR(&info.gw));
+}
+
 void wifi_mgr_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
@@ -178,6 +287,7 @@ void wifi_mgr_start(void)
     s_sta = esp_netif_create_default_wifi_sta();
     s_ap = esp_netif_create_default_wifi_ap();
     esp_netif_set_hostname(s_sta, "cubix-paper");
+    static_ip_apply();
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     // Не падать, если памяти не хватило: несколько попыток, потом работаем без Wi-Fi
@@ -191,7 +301,7 @@ void wifi_mgr_start(void)
         }
     }
     if (werr != ESP_OK) {
-        ESP_LOGE(TAG, "Wi-Fi did not start: %s", esp_err_to_name(werr));
+        health_log("Wi-Fi did not start: %s", esp_err_to_name(werr));
         return;
     }
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_storage(WIFI_STORAGE_RAM));
@@ -236,7 +346,7 @@ void wifi_mgr_start(void)
     }
     s_connect_start_ms = app_millis();
     esp_err_t serr = esp_wifi_start();
-    if (serr != ESP_OK) ESP_LOGE(TAG, "Wi-Fi start failed: %s", esp_err_to_name(serr));
+    if (serr != ESP_OK) health_log("Wi-Fi start failed: %s", esp_err_to_name(serr));
 
     // mDNS: адрес http://cubix-paper.local
     if (mdns_init() == ESP_OK) {
@@ -262,6 +372,10 @@ esp_err_t wifi_mgr_set_network(const char *ssid, const char *pass)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     wifi_config_t sta = { 0 };
     esp_wifi_get_config(WIFI_IF_STA, &sta);
+    if (strncmp((char *)sta.sta.ssid, ssid, sizeof(sta.sta.ssid)) != 0) {
+        static_ip_clear();    // другая сеть — постоянный адрес от старой не подойдёт
+        static_ip_apply();
+    }
     memset(sta.sta.ssid, 0, sizeof(sta.sta.ssid));
     memset(sta.sta.password, 0, sizeof(sta.sta.password));
     strlcpy((char *)sta.sta.ssid, ssid, sizeof(sta.sta.ssid));
@@ -292,6 +406,8 @@ void wifi_mgr_forget(void)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_have_creds = false;
     esp_wifi_disconnect();
+    static_ip_clear();        // другая сеть — адрес снова автоматически
+    static_ip_apply();
     app_state_lock()->ssid[0] = 0;
     app_state_unlock();
     ap_enable(true);
@@ -356,4 +472,11 @@ int wifi_mgr_scan_json(char *buf, size_t size)
     *p = 0;
     free(recs);
     return p - buf;
+}
+
+// Без экономии энергии Wi-Fi вдвое-втрое быстрее, но греет плату (и датчик температуры) — включаем только на время передачи
+void wifi_mgr_fast(bool on)
+{
+    static int last = -1;
+    if (on != last && esp_wifi_set_ps(on ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) last = on;
 }

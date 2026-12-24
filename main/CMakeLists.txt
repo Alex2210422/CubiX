@@ -23,6 +23,7 @@ idf_component_register(
         "sensors.c"
         "media.c"
         "smb_share.c"
+        "peer.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"

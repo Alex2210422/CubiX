@@ -1,164 +1,1704 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CubiX Paper">
 <title>CubiX Paper</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico">
 <style>
-:root { --bg:#f4f5f7; --card:#fff; --card2:#eef0f3; --text:#121721; --muted:#677083; --line:#e3e6eb; --accent:#2563eb; --red:#dc2626; color-scheme:light; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#000; --card:#1c1c1e; --card2:#2c2c2e; --text:#f2f2f7; --muted:#8e8e93; --line:#2c2c2e; --accent:#5b93ff; --red:#f85149; color-scheme:dark; }
+:root {
+  --bg: #f4f5f7; --card: #ffffff; --card2: #eef0f3; --text: #121721; --muted: #677083;
+  --line: #e3e6eb; --accent: #2563eb; --accent-soft: #e6edff; --green: #15803d; --green-soft: #e3f4e8;
+  --red: #dc2626; --on-accent: #ffffff; --shadow: 0 1px 3px rgba(16,24,40,.07);
+  color-scheme: light;
 }
-* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-.wrap { max-width:560px; margin:0 auto; padding:calc(18px + env(safe-area-inset-top)) 16px 40px; display:grid; gap:14px; }
-h1 { font-size:22px; margin:0; }
-h2 { font-size:17px; margin:0 0 12px; }
-.panel { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; }
-.row { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
-.row span:first-child, .msg { color:var(--muted); }
-.row span:last-child { text-align:right; overflow-wrap:anywhere; }
-button, input { font:inherit; color:inherit; width:100%; height:48px; border-radius:12px; border:0; }
-button { background:var(--card2); font-weight:600; cursor:pointer; }
-button.main { background:var(--accent); color:#fff; }
-button:disabled { opacity:.45; }
-input { background:var(--card2); padding:0 14px; }
-input[type=file] { display:none; }
-.gap { display:grid; gap:10px; }
-.net { display:flex; justify-content:space-between; align-items:center; padding:0 14px; font-weight:500; }
-.meter { height:6px; border-radius:3px; background:var(--card2); overflow:hidden; }
-.meter i { display:block; height:100%; width:0; background:var(--accent); }
-.msg { font-size:14px; min-height:20px; margin:0; }
-.msg.bad { color:var(--red); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000; --card: #1c1c1e; --card2: #2c2c2e; --text: #f2f2f7; --muted: #8e8e93;
+    --line: #2c2c2e; --accent: #5b93ff; --accent-soft: #172440; --green: #3fb950; --green-soft: #12261a;
+    --red: #f85149; --on-accent: #ffffff; --shadow: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --card: #1c1c1e; --card2: #2c2c2e; --text: #f2f2f7; --muted: #8e8e93;
+  --line: #2c2c2e; --accent: #5b93ff; --accent-soft: #172440; --green: #3fb950; --green-soft: #12261a;
+  --red: #f85149; --on-accent: #ffffff; --shadow: none; color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; transition: transform .08s, opacity .08s; }
+button:active { transform: scale(.97); opacity: .8; }
+button:disabled { opacity: .45; }
+svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.wrap { max-width: 720px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom)); }
+.hidden { display: none !important; }
+
+header { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 12px; }
+header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logo { width: 36px; height: 36px; border-radius: 11px; background: #000; color: #fff; display: grid; place-items: center; flex: none; }
+:root[data-theme="dark"] .logo { background: #000; color: #fff; box-shadow: inset 0 0 0 1.5px #3a3a3c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logo { background: #000; color: #fff; box-shadow: inset 0 0 0 1.5px #3a3a3c; } }
+.chip { height: 40px; min-width: 40px; padding: 0 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 600; flex: none; }
+.chip.soft { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.back { width: 36px; height: 40px; display: grid; place-items: center; color: var(--accent); margin-left: -8px; flex: none; }
+.ond { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8e8e93; transition: background .3s; }
+.ond.on { background: #34c759; }
+.ond.off { background: #ff3b30; }
+.batt { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; margin-right: 2px; }
+.sub { color: var(--muted); font-size: 14px; margin: -4px 2px 16px; }
+.demo { background: #fff4d6; color: #6b4e00; border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; }
+:root[data-theme="dark"] .demo { background: #2e2610; color: #f0d58a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo { background: #2e2610; color: #f0d58a; } }
+
+/* главная */
+.home { display: grid; gap: 14px; margin-top: 2vh; }
+.big { border-radius: 22px; padding: 24px 20px; display: flex; align-items: center; gap: 18px; text-align: left;
+  font-size: 21px; font-weight: 700; box-shadow: var(--shadow); width: 100%; }
+.big .c { width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; flex: none; }
+.big .c svg.i { width: 30px; height: 30px; }
+.big small { display: block; font-size: 14px; font-weight: 500; opacity: .75; margin-top: 2px; }
+.big.send { background: var(--accent); color: var(--on-accent); }
+.big.send .c { background: rgba(255,255,255,.18); }
+.big.browse { background: var(--card); border: 1px solid var(--line); }
+.big.browse .c { background: var(--green-soft); color: var(--green); }
+.panel { padding: 14px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.panel .rt { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted); }
+.meter { height: 6px; border-radius: 3px; background: var(--card2); margin-top: 8px; overflow: hidden; }
+.qk { display: flex; align-items: center; gap: 10px; }
+.qk .i { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.qk input[type=range] { flex: 1 1 0; width: 0; min-width: 0; }
+.qk .pct { font-size: 15px; color: var(--muted); width: 38px; text-align: right; flex: none; }
+.qk .snd { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--card2); display: grid; place-items: center; margin-left: 4px; padding: 0; cursor: pointer; }
+.qk .snd .i { color: var(--text); width: 22px; height: 22px; }
+.qk .snd.off { background: #ff3b30; border-color: #ff3b30; }
+.qk .snd.off .i { color: #fff; }
+.qk .auto { flex: none; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; }
+.qk .auto.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.qk input[type=range]:disabled { opacity: .45; }
+.qkl { margin-top: -6px; font-size: 14px; color: var(--muted); }
+.qkl .pct { width: 42px; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); }
+.recent .head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
+.recent .head b { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--green); display: inline-flex; align-items: center; gap: 6px; }
+.recent .head b i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: blink 1.4s infinite; }
+.recent .head button { color: var(--accent); font-weight: 600; font-size: 14px; }
+.recent .timer { height: 4px; border-radius: 4px; background: var(--line); margin: 0 4px 8px; overflow: hidden; }
+.recent .timer i { display: block; height: 100%; width: 100%; background: var(--green); transition: width 1s linear; }
+.recent .card { border-color: var(--green); }
+@keyframes blink { 50% { opacity: .3; } }
+.credit { text-align: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+/* списки */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 12px; border-bottom: 1px solid var(--line); min-height: 64px; }
+.row:last-child { border-bottom: 0; }
+.row.click { cursor: pointer; }
+.row.sel { background: var(--accent-soft); }
+.badge { width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #fff;
+  font-size: 11px; font-weight: 800; letter-spacing: .3px; position: relative; overflow: hidden; }
+.badge img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nm { flex: 1; min-width: 0; }
+.nm b { display: block; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm small { color: var(--muted); font-size: 12.5px; }
+.ib { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.ib.dl { color: var(--accent); background: var(--accent-soft); }
+.ib.more { color: var(--muted); }
+.ib svg.i { width: 19px; height: 19px; }
+.tick { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); flex: none; display: grid; place-items: center; color: #fff; margin: 0 6px; }
+.tick svg.i { width: 15px; height: 15px; stroke-width: 3; opacity: 0; }
+.row.sel .tick { background: var(--accent); border-color: var(--accent); }
+.row.sel .tick svg.i { opacity: 1; }
+.empty { padding: 42px 16px; text-align: center; color: var(--muted); }
+
+.tools { display: grid; grid-template-columns: minmax(0,1fr) 44px 44px 44px; gap: 8px; margin-bottom: 10px; }
+.tools select, .field { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); outline: none; }
+.field:focus { border-color: var(--accent); }
+.sq { height: 44px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; }
+.sq.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.sq.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.search { position: relative; margin-bottom: 10px; }
+.search svg.i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); width: 20px; height: 20px; }
+.search .field { padding-left: 40px; }
+.tools select { -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 19px, calc(100% - 13px) 19px; background-size: 5px 5px; background-repeat: no-repeat; }
+.filters { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px 2px; scrollbar-width: none; }
+.filters::-webkit-scrollbar { display: none; }
+.chip-f { flex: none; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--card);
+  border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--muted); }
+.chip-f.on { background: var(--text); color: var(--bg); border-color: transparent; }
+.chip-f span { opacity: .6; margin-left: 4px; font-weight: 500; }
+.crumbs { font-size: 14px; color: var(--muted); margin: 0 2px 10px; white-space: nowrap; overflow-x: auto; }
+.crumbs button { color: var(--accent); font-size: 14px; }
+
+/* отправка */
+.drop { border: 2px dashed var(--line); border-radius: 20px; padding: 30px 18px; text-align: center; background: var(--card); }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.dropAll { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); padding: 24px; }
+.dropAll.show { display: flex; }
+.dropAll div { width: 100%; max-width: 640px; height: 60vh; border: 3px dashed var(--accent); border-radius: 28px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 20px; font-weight: 700; color: var(--accent); pointer-events: none; }
+.dropAll svg.i { width: 48px; height: 48px; }
+.lc { display: none; }
+@media (min-width: 1000px) {
+  .wrap { max-width: 1000px; }
+  #list .lc { display: block; flex: none; color: var(--muted); font-size: 13.5px; text-align: right; }
+  #list .lc.s { width: 90px; } #list .lc.t { width: 160px; }
+  #list .nm small { display: none; }
+  #list .lhd { min-height: 0; padding-top: 8px; padding-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; cursor: default; }
+  #list .lhd .nm { padding-left: 54px; }
+  #list .lhd .gap { width: 92px; flex: none; }
+}
+.drop .c { width: 66px; height: 66px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin: 0 auto; }
+.drop .c svg.i { width: 32px; height: 32px; }
+.drop p { color: var(--muted); margin: 12px 0 18px; }
+.btn { height: 52px; padding: 0 22px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 17px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.wide { width: 100%; }
+.btn.ghost { background: var(--card2); color: var(--text); }
+.btn.danger { background: transparent; color: var(--red); border: 1px solid var(--line); }
+h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 22px 4px 8px; }
+.up { display: flex; align-items: center; gap: 10px; padding: 12px 8px 12px 14px; border-bottom: 1px solid var(--line); }
+.up:last-child { border-bottom: 0; }
+.up .body { flex: 1; min-width: 0; }
+.up .top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.up .top b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up .top span { color: var(--muted); white-space: nowrap; }
+.bar { height: 5px; background: var(--card2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.up.done .bar i { background: var(--green); }
+.up.err .bar i { background: var(--red); }
+
+/* настройки */
+.set { display: grid; gap: 14px; }
+.set .panel h4 { margin: 0 0 10px; font-size: 16px; }
+.kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 15px; border-bottom: 1px solid var(--line); }
+.kv:last-child { border-bottom: 0; }
+.kv span:first-child { color: var(--muted); }
+.kv span:last-child { text-align: right; overflow-wrap: anywhere; }
+.net { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--line); width: 100%; text-align: left; }
+.net:last-child { border-bottom: 0; }
+.net b { flex: 1; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net small { color: var(--muted); }
+.stack { display: grid; gap: 10px; margin-top: 10px; }
+.note { font-size: 14px; color: var(--muted); margin: 8px 2px 0; }
+.note.fold { display: none; }
+.ib { display: inline-block; box-sizing: border-box; width: 20px; height: 20px; margin-left: 8px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted);
+  font: italic 600 12px/17px Georgia, serif; cursor: pointer; vertical-align: middle; flex: none; }
+.ib, .kv span.ib { text-align: center; overflow-wrap: normal; }
+.ib.on { border-color: var(--accent); color: var(--accent); }
+.usb { padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); margin-bottom: 12px; }
+.usb b { display: block; margin-bottom: 4px; }
+.usb .btn { margin-top: 10px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.seg .btn { padding: 0 10px; font-size: 16px; }
+.seg.three { grid-template-columns: 1fr 1fr 1fr; }
+.seg.three .btn { padding: 0 6px; font-size: 14px; }
+.panel h4 { margin: 0 0 8px; }
+textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font: inherit; line-height: 1.35; display: block; }
+
+/* нижние панели, меню, уведомления */
+.dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom));
+  width: min(696px, calc(100% - 24px)); background: var(--text); color: var(--bg); border-radius: 18px;
+  padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 8px; z-index: 15; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.dock .lbl { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock button { height: 40px; padding: 0 12px; border-radius: 12px; background: rgba(127,127,127,.25); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+.dock .mini { flex: 1; min-width: 0; }
+.dock .bar { background: rgba(127,127,127,.35); margin-top: 6px; }
+.sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: flex-end; justify-content: center; z-index: 30; }
+.sheet-bg.show { display: flex; }
+.sheet { background: var(--card); width: 100%; max-width: 520px; border-radius: 22px 22px 0 0; padding: 8px 10px calc(14px + env(safe-area-inset-bottom)); }
+.sheet .title { padding: 12px; font-weight: 700; word-break: break-all; border-bottom: 1px solid var(--line); }
+.sheet button { width: 100%; text-align: left; padding: 14px 12px; font-size: 17px; border-radius: 12px; display: flex; align-items: center; gap: 14px; }
+.sheet button.danger { color: var(--red); }
+.faces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px 2px 6px; }
+.faces button { width: 100%; display: flex; flex-direction: column; border-radius: 12px; color: inherit; align-items: center; gap: 8px; padding: 8px 4px; font-size: 14px; font-weight: 600; text-align: center; }
+.fp { width: 92px; height: 92px; border-radius: 16px; background: #000; color: #fff; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; box-shadow: inset 0 0 0 1.5px #3a3a3c; font-family: Inter, -apple-system, sans-serif; }
+.faces button.on .fp { box-shadow: 0 0 0 3px var(--accent); }
+.fp .tk { position: absolute; inset: 5px; border: 2px dotted #636366; border-radius: 6px; }
+.fp .m { color: var(--acc, #ff453a); font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+.fp .t { font-size: 24px; font-weight: 200; line-height: 1; }
+.fp .t.l { font-size: 28px; font-weight: 300; letter-spacing: -1px; }
+.fp .d { color: #a1a1a6; font-size: 9px; }
+.fp .cs { display: flex; gap: 2px; align-items: center; }
+.fp .c { background: #1c1c1e; border-radius: 3px; width: 16px; height: 24px; display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+.fp .c.s { width: 10px; height: 14px; font-size: 9px; color: #8e8e93; }
+.accs { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.accs button { aspect-ratio: 1; border-radius: 50%; padding: 0; }
+.accs button[data-a="9"] { box-shadow: inset 0 0 0 1px var(--line); }
+.accs.ssc { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
+.accs.ssc button[data-c="0"] { background: linear-gradient(135deg, #f2f2f7, #8e8e93); }
+.accs.ssc button[data-c="11"] { background: conic-gradient(#FF453A, #FFD60A, #30D158, #40C8E0, #0A84FF, #BF5AF2, #FF453A); color: #fff; font-size: 11px; font-weight: 800; }
+.accs button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
+.fp .bl { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.rng { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; margin-top: 12px; font-size: 15px; }
+.rng span:first-child { color: var(--muted); }
+.rng input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); height: 28px; }
+.al { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.al:first-of-type { border-top: 0; }
+.al .top { display: flex; align-items: center; gap: 10px; }
+.al input[type=time] { flex: 1; font-size: 28px; font-weight: 300; height: 52px; padding: 0 12px; }
+.al .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 10px; }
+.al .days button { height: 34px; border-radius: 10px; background: var(--card2); font-size: 13px; font-weight: 600; color: var(--muted); }
+.al .days button.on { background: var(--accent); color: var(--on-accent); }
+.al .lbl { margin-top: 10px; width: 100%; }
+.al .snd, #sdBody .snd { display: grid; grid-template-columns: 1fr 52px; gap: 8px; margin-top: 10px; }
+#sndBox .snd { display: grid; grid-template-columns: 1fr 52px; gap: 8px; margin-top: 10px; }
+.al .snd .sq, #sdBody .snd .sq { height: 52px; color: var(--accent); font-size: 18px; }
+#sndBox .snd .sq { height: 52px; color: var(--accent); font-size: 18px; }
+.al.off .days, .al.off input[type=time] { opacity: .45; }
+.faces.two, #faceGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fp .hr { width: 56px; height: 1px; background: #3a3a3c; margin: 1px 0; }
+.fp .tp { font-size: 22px; font-weight: 300; line-height: 1; }
+.fp .tp small { font-size: 11px; vertical-align: top; }
+.fp .ar { color: var(--acc, #ff453a); }
+.fp .pxs { width: 76px; height: auto; display: block; }
+.fp .d.px { color: #f2f2f7; font-size: 10px; font-weight: 600; }
+.fp .pxb { width: 76px; height: 3px; background: repeating-linear-gradient(90deg, #3a3a3c 0 1px, transparent 1px 1.27px); position: relative; }
+.fp .pxb i { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, var(--acc, #ff453a) 0 1px, transparent 1px 1.27px); }
+#faceGrid.ct .fp .pxs { --pxh: var(--acc); }
+.fp.sn { gap: 1px; padding: 0 4px; }
+.fp.sn .t { font-size: 18px; }
+.fp.sn .d { font-size: 8px; white-space: nowrap; }
+.fp.sn .tp { font-size: 17px; }
+.fp.sn .tp small { font-size: 9px; }
+.fp .eg { position: absolute; inset: 3px; border: 1.5px solid; border-color: var(--acc, #ff453a) var(--acc, #ff453a) #3a3a3c #3a3a3c; border-radius: 13px; }
+.faces:not(.two) .pp { zoom: .77; }
+.pp .ck { position: absolute; left: 0; right: 0; top: 11px; text-align: center; font-size: 33px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
+.pp .cc { position: absolute; left: 7px; right: 15px; top: 54px; bottom: 7px; border-radius: 9px; background: #1c1c1e; }
+.pp .cn { position: absolute; left: 0; right: 0; top: 60px; text-align: center; font-size: 9px; font-weight: 700; }
+.pp .cb { position: absolute; left: 18px; right: 18px; top: 76px; height: 2px; border-radius: 1px; background: #3a3a3c; }
+.pp .cb::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 40%; background: var(--acc, #ff453a); border-radius: 1px; }
+.sig { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; margin-left: 6px; flex: none; }
+.sig i { width: 3px; border-radius: 1px; background: var(--line); }
+.sig i:nth-child(1) { height: 5px; } .sig i:nth-child(2) { height: 8px; } .sig i:nth-child(3) { height: 12px; }
+.sig i.on { background: var(--muted); }
+.pp { width: 120px; height: 120px; border-radius: 18px; background: #000; color: #fff; position: relative; overflow: hidden; box-shadow: inset 0 0 0 1.5px #3a3a3c; font-family: Inter, -apple-system, sans-serif; }
+.faces button.on .pp { box-shadow: 0 0 0 3px var(--accent); }
+.pp .ring { position: absolute; left: 22px; top: 10px; width: 76px; height: 76px; border-radius: 50%; background: conic-gradient(var(--acc, #ff453a) 0 40%, #1c1c1e 40% 100%); }
+.pp .ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #000; }
+.pp .rtm { position: absolute; left: 0; right: 0; top: 30px; text-align: center; font-size: 17px; font-weight: 200; z-index: 1; }
+.pp .rn { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font-size: 8px; font-weight: 600; z-index: 1; }
+.pp .vs { position: absolute; right: 5px; top: 26px; width: 3px; height: 50px; border-radius: 2px; background: #3a3a3c; overflow: hidden; }
+.pp .vs::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 60%; background: #fff; }
+.pp .ctl { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 11px; }
+.pp .ctl b { width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; font-size: 9px; }
+.pp .sq { position: absolute; left: 12px; top: 22px; width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(var(--acc, #ff453a), color-mix(in srgb, var(--acc, #ff453a) 50%, #000)); border: 0; }
+.pp .ct { position: absolute; left: 52px; top: 24px; right: 8px; font-size: 10px; font-weight: 700; text-align: left; }
+.pp .ca { position: absolute; left: 52px; top: 40px; font-size: 8px; color: #a1a1a6; }
+.pp .bar { position: absolute; left: 12px; right: 20px; top: 68px; height: 3px; border-radius: 2px; background: #2c2c2e; }
+.pp .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 40%; background: #fff; border-radius: 2px; }
+.app { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.app .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.app span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alHead { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.alHead .chev { width: 20px; height: 20px; color: var(--muted); transform: rotate(180deg); transition: transform .15s; flex: none; }
+.alHead.open .chev { transform: rotate(-90deg); }
+.alSum { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.sub { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.cdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 6px; vertical-align: 0; box-shadow: inset 0 0 0 1px var(--line); }
+#faceGrid.ct .fp .t, #faceGrid.ct .fp .c, #faceGrid.ct .fp .bl { color: var(--acc) !important; }
+.sw { width: 56px; height: 34px; border-radius: 17px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+.sw.on { background: #30d158; }
+.sw.on::after { left: 25px; }
+.sheet button.cancel { justify-content: center; color: var(--muted); font-weight: 600; }
+.toast { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translate(-50%, -140px); background: var(--text); color: var(--bg);
+  padding: 11px 18px; border-radius: 14px; font-size: 15px; font-weight: 600; transition: transform .25s; z-index: 40; max-width: 90%; }
+.toast.show { transform: translate(-50%, 0); }
+.viewer { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 35; display: none; align-items: center; justify-content: center; }
+.viewer.show { display: flex; }
+.viewer img { max-width: 100%; max-height: 100%; }
+.viewer button { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border-radius: 22px; background: rgba(255,255,255,.18); color: #fff; display: grid; place-items: center; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="M3.8 7.2 12 11.7l8.2-4.5M12 11.7v9.6"/><g transform="matrix(0.85,-0.45,0.85,0.45,3.5,7)"><rect x="1.8" y="1.8" width="3.4" height="3.4" vector-effect="non-scaling-stroke" stroke-width="1.3"/><g fill="currentColor" stroke="none"><rect x="6.5" y="2.2" width="1.8" height="1.8"/><rect x="6.3" y="6.3" width="2.2" height="2.2"/><rect x="2.3" y="6.6" width="1.8" height="1.8"/></g></g><g transform="matrix(0.85,0.45,0,1,3.5,7)" fill="currentColor" stroke="none"><rect x="2" y="2.2" width="2.4" height="2.2"/><rect x="5.6" y="5" width="2.2" height="2"/><rect x="2.2" y="6.8" width="2" height="2"/></g><g transform="matrix(0.85,-0.45,0,1,12,11.5)" fill="currentColor" stroke="none"><rect x="2" y="1.8" width="2" height="2"/><rect x="5.8" y="4.4" width="2.4" height="2.2"/><rect x="2.4" y="6.6" width="2" height="2"/></g></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H10l2 2.5h6.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
+  <symbol id="i-newdir" viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H10l2 2.5h6.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.5v6M9 13.5h6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-bell-off" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M3.5 3.5l17 17"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 3.5L20 15"/><path d="M20 20v-5h-5"/></symbol>
+</svg>
+
 <div class="wrap">
-  <h1>CubiX Paper</h1>
+  <div class="demo hidden" id="demoNote"></div>
 
-  <section class="panel">
-    <div class="row"><span>Version</span><span id="ver">…</span></div>
-    <div class="row"><span>Network</span><span id="net">…</span></div>
-    <div class="row"><span>IP address</span><span id="ip">…</span></div>
+  <!-- ГЛАВНАЯ -->
+  <section id="home" class="hidden">
+    <header>
+      <h1><span class="logo"><svg class="i"><use href="#i-cube"/></svg></span>CubiX Paper<span class="ond" id="onDot" aria-label="online"></span><span class="sig hidden" id="sigBars" aria-label="Wi-Fi"><i></i><i></i><i></i></span></h1>
+      <button class="chip" id="themeBtn" aria-label="theme"><svg class="i"><use id="themeIco" href="#i-moon"/></svg></button>
+      <button class="chip" id="setBtn" aria-label="settings"><svg class="i"><use href="#i-gear"/></svg></button>
+    </header>
+    <div class="sub" id="devLine"></div>
+    <div class="home">
+      <button class="big browse" id="goSend">
+        <span class="c"><svg class="i"><use href="#i-up"/></svg></span>
+        <span><span data-t="send"></span><small data-t="sendSub"></small></span>
+      </button>
+      <button class="big browse" id="goBrowse">
+        <span class="c"><svg class="i"><use href="#i-folder"/></svg></span>
+        <span><span data-t="browse"></span><small data-t="browseSub"></small></span>
+      </button>
+      <div class="usb hidden" id="usbBox">
+        <b id="usbTitle"></b>
+        <div class="note" style="margin:0" id="usbText"></div>
+        <button class="btn wide" id="usbBtn"></button>
+      </div>
+      <div class="recent hidden" id="recent">
+        <div class="head"><b><i></i><span data-t="justGot"></span></b><button id="recentAll" data-t="allFiles"></button></div>
+        <div class="timer"><i id="recentBar"></i></div>
+        <div class="card" id="recentList"></div>
+      </div>
+      <div class="panel">
+        <textarea class="field clip" id="clipText" spellcheck="false" style="margin-top:0"></textarea>
+        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="clipSend" data-t="clipSend" style="flex:1"></button><button class="btn ghost" id="clipClear" data-t="clipClear" style="flex:none;min-width:60px;padding:0 12px;font-size:15px"></button></div>
+      </div>
+      <div class="panel">
+        <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
+        <div class="meter"><i id="storBar"></i></div>
+      </div>
+      <div class="credit">by Oleksandr Shytikov · Hello from Moldova 🇲🇩</div>
+    </div>
   </section>
 
-  <section class="panel gap">
-    <h2 style="margin:0">Update firmware</h2>
-    <input type="file" id="file">
-    <button class="main" id="pick">Choose cubix_paper.bin</button>
-    <div class="meter"><i id="bar"></i></div>
-    <p class="msg" id="otaMsg"></p>
+  <!-- ОТПРАВИТЬ -->
+  <section id="send" class="hidden">
+    <header>
+      <h1 data-t="send"></h1>
+      <button class="chip soft" data-home><svg class="i"><use href="#i-home"/></svg><span data-t="home"></span></button>
+    </header>
+    <div class="drop" id="drop">
+      <div class="c"><svg class="i"><use href="#i-up"/></svg></div>
+      <p data-t="dropHint"></p>
+      <button class="btn" id="pickBtn"><svg class="i"><use href="#i-file"/></svg><span data-t="pick"></span></button>
+    </div>
+    <input type="file" id="fileIn" multiple class="hidden">
+    <h3 id="upTitle" class="hidden" data-t="uploads"></h3>
+    <div class="card hidden" id="upList"></div>
   </section>
 
-  <section class="panel gap">
-    <h2 style="margin:0">Wi-Fi</h2>
-    <button id="scan">Find networks</button>
-    <div class="gap" id="nets"></div>
-    <input id="ssid" placeholder="Network name" maxlength="32" autocapitalize="none" autocorrect="off">
-    <input id="pass" placeholder="Password" maxlength="63" type="password" autocapitalize="none" autocorrect="off">
-    <button class="main" id="join">Connect</button>
-    <p class="msg" id="wifiMsg"></p>
+  <!-- ВСЕ ФАЙЛЫ -->
+  <section id="browse" class="hidden">
+    <header>
+      <button class="back" id="upDir" aria-label="back"><svg class="i"><use href="#i-back"/></svg></button>
+      <h1 data-t="browse"></h1>
+      <button class="chip" id="refreshBtn" aria-label="refresh"><svg class="i"><use href="#i-refresh"/></svg></button>
+      <button class="chip soft" data-home><svg class="i"><use href="#i-home"/></svg><span data-t="home"></span></button>
+    </header>
+    <div class="search"><svg class="i"><use href="#i-search"/></svg><input class="field" type="search" id="search"></div>
+    <div class="tools">
+      <select id="sort">
+        <option value="new" data-t="sNew"></option><option value="old" data-t="sOld"></option>
+        <option value="name" data-t="sName"></option><option value="size" data-t="sSize"></option>
+      </select>
+      <button class="sq" id="selBtn" aria-label="select"><svg class="i"><use href="#i-select"/></svg></button>
+      <button class="sq" id="mkdirBtn" aria-label="new folder"><svg class="i"><use href="#i-newdir"/></svg></button>
+      <button class="sq primary" id="upHereBtn" aria-label="upload here"><svg class="i"><use href="#i-up"/></svg></button>
+    </div>
+    <div class="filters" id="filters"></div>
+    <div class="crumbs" id="crumbs"></div>
+    <div class="card" id="list"></div>
+    <input type="file" id="hereIn" multiple class="hidden">
   </section>
 
-  <section class="panel gap">
-    <button id="log">Open log</button>
-    <button id="restart">Restart</button>
+  <!-- НАСТРОЙКИ -->
+  <section id="settings" class="hidden">
+    <header>
+      <button class="back" data-home aria-label="back"><svg class="i"><use href="#i-back"/></svg></button>
+      <h1 data-t="settings"></h1>
+    </header>
+    <div class="set">
+      <div class="panel" id="apNote">
+        <h4 data-t="setupTitle"></h4>
+        <div class="note" style="margin:0" data-t="setupHint"></div>
+      </div>
+      <div class="panel">
+        <h4>Wi-Fi</h4>
+        <div class="kv"><span data-t="network"></span><span id="sNet"></span></div>
+        <div class="kv"><span data-t="address"></span><span id="sIp"></span></div>
+        <div class="stack">
+          <button class="btn ghost wide" id="scanBtn"><svg class="i"><use href="#i-wifi"/></svg><span data-t="scan"></span></button>
+        </div>
+        <div id="nets"></div>
+        <div class="stack hidden" id="joinBox">
+          <input class="field" id="jSsid" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <input class="field" id="jPass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button class="btn wide" id="joinBtn"><span data-t="connect"></span></button>
+          <div class="note" data-t="joinNote"></div>
+        </div>
+        <div class="stack">
+          <button class="btn ghost wide" id="manualBtn" data-t="manual"></button>
+          <button class="btn danger wide" id="forgetBtn" data-t="forget"></button>
+        </div>
+        <div class="kv" style="align-items:center;margin-top:12px"><span data-t="sipT"></span><button class="sw" id="sipSw" aria-label="fixed address"></button></div>
+        <div class="stack hidden" id="sipBox">
+          <input class="field" id="sipIp" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <input class="field" id="sipMask" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <input class="field" id="sipGw" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <button class="btn wide" id="sipSave" data-t="sipSave"></button>
+        </div>
+        <div class="note" data-t="sipNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="syT"></h4>
+        <div class="kv" style="align-items:center"><span data-t="syOn"></span><button class="sw" id="sySw" aria-label="sync"></button></div>
+        <div class="kv"><span>CubiX</span><span id="syConn" style="text-align:right"></span></div>
+        <div class="kv" id="syLastR"><span data-t="syLast"></span><span id="syLast" style="text-align:right"></span></div>
+        <div class="note" id="sySt" style="margin-top:4px"></div>
+        <div class="stack">
+          <select class="field" id="syIv"></select>
+          <button class="btn ghost wide" id="syNow"><svg class="i"><use href="#i-refresh"/></svg><span data-t="syNow"></span></button>
+          <input class="field" id="syHost" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="note" data-t="syNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="screen"></h4>
+        <div class="seg" style="margin-top:0"><button class="btn" id="inv0" data-t="inv0"></button><button class="btn" id="inv1" data-t="inv1"></button></div>
+        <div class="kv" style="margin-top:10px"><span data-t="room"></span><span id="snV"></span></div>
+        <select class="field" id="toffSel" style="margin-top:8px"></select>
+        <div class="note" data-t="screenNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="frcv"></h4>
+        <div class="kv" style="align-items:center"><span data-t="led"></span><button class="sw" id="ledSw" aria-label="light"></button></div>
+        <div class="kv" style="margin-top:6px;align-items:center"><span data-t="sndOn"></span><button class="sw" id="sndSw" aria-label="sound"></button></div>
+        <div id="sndBox">
+          <div class="snd"><select class="field" id="nSound"></select><button class="sq" id="nSoundPlay" aria-label="play">&#9654;</button></div>
+          <div class="rng"><span data-t="nVol"></span><span id="nVolV"></span><input type="range" id="nVol" min="10" max="100" step="10"></div>
+          <div class="kv" style="margin-top:6px;align-items:center"><span data-t="quiet"></span><button class="sw" id="quietSw" aria-label="quiet hours"></button></div>
+          <div class="kv hidden" id="quietBox" style="margin-top:4px;gap:8px;justify-content:flex-start;align-items:center"><input class="field" type="time" id="qF" style="width:120px;height:40px"><span>–</span><input class="field" type="time" id="qT" style="width:120px;height:40px"></div>
+        </div>
+        <div class="note" data-t="frcvNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="clock"></h4>
+        <div class="kv"><span data-t="cubeTime"></span><span id="sTime"></span></div>
+        <div class="stack">
+          <select class="field" id="tzSel"></select>
+          <button class="btn ghost wide" id="timeBtn"><svg class="i"><use href="#i-refresh"/></svg><span data-t="phoneTime"></span></button>
+          <div class="note" style="margin:0" data-t="timeNote"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h4>USB</h4>
+        <div class="seg three"><button class="btn" id="usbMtp" data-t="usbMtp"></button><button class="btn" id="usbFlash" data-t="usbFlash"></button><button class="btn" id="usbCharge" data-t="usbCharge"></button></div>
+        <div class="note" data-t="usbNote"></div>
+        <div id="wsyncBox">
+          <button class="btn ghost wide" id="usbRecBtn" style="margin-top:12px"><svg class="i"><use href="#i-refresh"/></svg><span data-t="urec"></span></button>
+          <div class="note" data-t="urecNote"></div>
+          <div class="kv" style="margin-top:12px;align-items:center"><span data-t="wsync"></span><button class="sw" id="wsyncSw" aria-label="sync"></button></div>
+          <div class="note" data-t="wsyncNote"></div>
+          <div class="kv" style="margin-top:12px;align-items:center"><span data-t="arec"></span><button class="sw" id="arecSw" aria-label="reconnect"></button></div>
+          <div class="note" data-t="arecNote"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h4 data-t="clipFmtT"></h4>
+        <div class="seg" style="margin-top:0"><button class="btn" id="cfTxt">TXT</button><button class="btn" id="cfDocx">Word</button></div>
+        <div class="note" data-t="clipFmtNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="justGot"></h4>
+        <select class="field" id="recentSel"></select>
+        <div class="note" data-t="recentNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="night"></h4>
+        <div class="seg" style="margin-top:0"><button class="btn" id="nrOn" data-t="on"></button><button class="btn" id="nrOff" data-t="off"></button></div>
+        <div class="kv" style="margin-top:10px"><span data-t="nightAt"></span><input class="field" type="time" id="nrTime" style="width:130px;height:40px"></div>
+        <div class="note" data-t="nightNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="fw"></h4>
+        <div class="kv"><span data-t="version"></span><span id="sVer"></span></div>
+        <div class="stack">
+          <button class="btn ghost wide" id="otaBtn"><svg class="i"><use href="#i-up"/></svg><span data-t="fwPick"></span></button>
+          <div class="bar hidden" id="otaBar"><i></i></div>
+          <div class="note" id="otaNote" data-t="fwNote"></div>
+        </div>
+        <input type="file" id="otaIn" accept=".bin" class="hidden">
+      </div>
+      <div class="panel">
+        <h4>Language / Язык</h4>
+        <div class="seg" style="margin-top:0"><button class="btn" id="langEn">English</button><button class="btn" id="langRu">Русский</button></div>
+      </div>
+      <div class="panel hidden" id="sdPanel">
+        <h4>microSD</h4>
+        <div class="note" id="sdNote" style="margin-top:0"></div>
+        <div class="stack"><button class="btn danger wide" id="sdFmtBtn" data-t="sdFmt"></button></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="device"></h4>
+        <div class="kv"><span data-t="storage"></span><span id="sStor"></span></div>
+        <div class="kv"><span data-t="uptime"></span><span id="sUp"></span></div>
+        <div class="kv"><span data-t="lastReset"></span><span id="sReset" style="text-align:right"></span></div>
+        <div class="seg"><button class="btn ghost" id="logBtn" data-t="logBtn"></button><button class="btn ghost" id="journalBtn" data-t="journalBtn"></button></div>
+        <div class="seg"><button class="btn ghost" id="logCopy" data-t="logCopy"></button><button class="btn ghost" id="journalCopy" data-t="journalCopy"></button></div>
+        <div id="logBox" class="hidden" style="margin-top:10px"><textarea id="logText" readonly style="width:100%;height:140px;font:12px ui-monospace,monospace;box-sizing:border-box"></textarea>
+          <div class="stack"><button class="btn wide" id="logBoxCopy" data-t="clipCopy"></button></div></div>
+        <div class="note" data-t="logNote"></div>
+        <div class="stack"><button class="btn ghost wide" id="rebootBtn" data-t="reboot"></button></div>
+      </div>
+      <div class="credit">by Oleksandr Shytikov · Hello from Moldova 🇲🇩</div>
+    </div>
   </section>
 </div>
+
+<div class="dock hidden" id="selDock">
+  <div class="lbl" id="selLbl"></div>
+  <button id="selAll" data-t="all"></button>
+  <button id="selDl" aria-label="download"><svg class="i"><use href="#i-down"/></svg></button>
+  <button id="selDel" aria-label="delete"><svg class="i"><use href="#i-trash"/></svg></button>
+  <button id="selX" aria-label="close"><svg class="i"><use href="#i-x"/></svg></button>
+</div>
+<div class="dock hidden" id="upDock">
+  <div class="mini"><div class="lbl" id="upDockLbl"></div><div class="bar"><i id="upDockBar"></i></div></div>
+  <button id="upDockX" aria-label="cancel"><svg class="i"><use href="#i-x"/></svg></button>
+</div>
+<div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
+<div class="viewer" id="viewer"><img id="viewImg" alt=""><button id="viewX" aria-label="close"><svg class="i"><use href="#i-x"/></svg></button></div>
+<div class="dropAll" id="dropAll"><div><svg class="i"><use href="#i-up"/></svg><span data-t="dropAll"></span></div></div>
+<div class="toast" id="toast"></div>
+
 <script>
-const $ = id => document.getElementById(id);
-const say = (id, text, bad) => { $(id).textContent = text; $(id).classList.toggle('bad', !!bad); };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let busy = false, joining = '';
+(function () {
+"use strict";
 
-async function status() {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
-  try { return await (await fetch('/api/status', { signal: c.signal, cache: 'no-store' })).json(); }
-  finally { clearTimeout(t); }
-}
-function show(s) {
-  $('ver').textContent = s.version;
-  $('net').textContent = s.connected ? s.ssid + ' (' + s.rssi + ' dBm)' : 'not connected';
-  $('ip').textContent = s.connected ? s.ip : '–';
-  if (joining && s.connected && s.ssid === joining) {
-    say('wifiMsg', 'Connected. Join "' + s.ssid + '" on your phone and open http://' + s.ip);
-    joining = '';
+/* ---------- тексты ---------- */
+var T = {
+  ru: {
+    send: "Отправить", sendSub: "Файлы и фото", browse: "Просмотреть", browseSub: "Все файлы",
+    home: "Главная", justGot: "Только что получено", allFiles: "Все файлы →",
+    dropHint: "Выберите файлы — они сразу загрузятся на CubiX Paper", dropAll: "Отпусти — файлы уйдут на CubiX Paper", colName: "Имя", colSize: "Размер", colDate: "Дата", pick: "Выбрать файлы",
+    uploads: "Загрузки", queued: "в очереди", done: "готово", failed: "ошибка", cancelled: "отменено",
+    upProg: "Загрузка {0} из {1} · {2}%", sNew: "Сначала новые", sOld: "Сначала старые", sName: "По имени", sSize: "По размеру",
+    search: "Поиск", empty: "Папка пуста", nothing: "Ничего не найдено", fAll: "Все", fImg: "Фото", fVideo: "Видео", fWord: "Word", fExcel: "Excel", fPdf: "PDF", fOther: "Другое", root: "CubiX Paper",
+    open: "Открыть", download: "Скачать", rename: "Переименовать", del: "Удалить", cancel: "Отмена",
+    newDir: "Название новой папки:", newName: "Новое имя:", confirmDel: "Удалить «{0}»?", confirmDelN: "Удалить выбранное ({0})?",
+    deleted: "Удалено", renamed: "Переименовано", created: "Папка создана", uploadedN: "Загружено файлов: {0}", upErrN: "Не загрузилось: {0}",
+    error: "Ошибка: {0}", offline: "Нет связи с CubiX Paper", selected: "Выбрано: {0}", all: "Все",
+    agoNow: "только что", agoS: "{0} с назад", agoM: "{0} мин назад",
+    sd: "Карта microSD", flash: "Память CubiX Paper", free: "свободно {0} из {1}",
+    settings: "Настройки", setupTitle: "Настройка Wi-Fi", setupHint: "Выберите сеть Wi-Fi и введите пароль. CubiX Paper подключится к ней, а эта временная сеть через минуту выключится. Новый адрес появится на экране CubiX Paper.",
+    network: "Сеть", address: "Адрес", scan: "Найти сети", scanning: "Ищу сети…", connect: "Подключить",
+    sipT: "Постоянный адрес", sipSave: "Сохранить и перезапустить", sipIp: "Адрес, напр. 10.0.2.250", sipMask: "Маска, напр. 255.255.255.0", sipGw: "Шлюз (роутер), напр. 10.0.2.1", sipBad: "Неверный адрес: проверь, что адрес и шлюз из одной сети.", sipNote: "Плата всегда будет по одному адресу. Бери адрес в конце диапазона (например .251), не такой, как у CubiX, чтобы они не мешали друг другу. Выключатель выключен — адрес снова автоматически. Если плата пропала из сети: держи BOOT 2 секунды, включится её точка доступа. Плата перезапустится.",
+    ssid: "Имя сети", pass: "Пароль (если есть)", manual: "Ввести имя сети вручную", forget: "Забыть сеть",
+    confirmForget: "Забыть сеть? CubiX Paper включит свою точку доступа для настройки.",
+    joinNote: "Если страница перестанет отвечать — подключите телефон к той же сети Wi-Fi и откройте адрес с экрана CubiX Paper.",
+    joining: "Подключаюсь к «{0}»…", notConnected: "не подключено", setupMode: "точка доступа {0}",
+    fw: "Прошивка", version: "Версия", fwPick: "Обновить прошивку (.bin)", fwNote: "Файл cubix_paper.bin со страницы Releases на GitHub. Если новая версия не запустится, CubiX Paper сам вернёт старую.",
+    fwUp: "Загрузка прошивки… {0}%", fwDone: "Готово! CubiX Paper перезагружается…", fwConfirm: "Установить прошивку «{0}»?",
+    usbMtp: "Телефон", usbFlash: "Флешка", usbCharge: "Зарядка",
+    urec: "Переподключить к компьютеру", urecNote: "Если компьютер перестал видеть CubiX Paper (Windows его усыпила), нажми: плата переподключится, как будто кабель вынули и вставили.", urecDone: "CubiX Paper переподключается…",
+    toff: "Поправка температуры",
+    arec: "Переподключаться самому", arecNote: "Если CubiX Paper проспал, когда компьютер будил USB, и пропал из проводника, он сам переподключится. Windows при этом покажет окно подключения. Выключено — нажми «Переподключиться» или переткни кабель.",
+    wsync: "Файлы с Wi-Fi сразу на компьютере", wsyncNote: "Если компьютер усыпил USB, CubiX Paper после файла с Wi-Fi переподключится, и файл сразу появится в проводнике. Windows при этом издаст звук подключения. Выключено — файл появится, когда откроешь CubiX Paper на компьютере.",
+    usbNote: "Телефон (MTP): компьютер видит CubiX Paper как телефон Android. Файлы доступны и на компьютере, и здесь одновременно, ничего переключать не надо. Буквы диска нет, некоторые программы открывают файл только после копирования на компьютер. Флешка: CubiX Paper виден как обычная флешка, но файлы в это время только у компьютера. Зарядка: компьютер CubiX Paper не видит. После смены CubiX Paper перезапустится. По USB медленнее, чем по Wi-Fi: большие файлы удобнее по Wi-Fi.",
+    usbPcT: "CubiX Paper подключён к компьютеру как флешка", usbPcX: "Файлы сейчас у компьютера, здесь они недоступны. Нажимайте «Обновить» только когда копирование на компьютере закончено.",
+    usbRefresh: "Обновить", usbCubeT: "Файлы у CubiX Paper", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
+    usbConfirm: "Сменить режим USB? CubiX Paper перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
+    clipSend: "Отправить текст", clipClear: "Очистить", clipCleared: "Буфер обмена очищен", clipFmtT: "Буфер обмена: формат файла", clipFmtNote: "TXT: Clipboard.txt, открывается везде. Word: Clipboard.docx, удобно открывать в Word (каждая строка — абзац). Файл перезаписывается при каждой отправке текста.", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на CubiX Paper", clipCopied: "Скопировано",
+    screen: "Экран",
+    theme: "Тема CubiX Paper", nVol: "Громкость",
+    screenNote: "Кнопки: BOOT коротко — календарь и обратно к часам, PWR коротко — QR-код и адрес этой страницы, держать BOOT 2 секунды — точка доступа для настройки Wi-Fi. Экран без подсветки, обновляется раз в минуту, раз в час мигает целиком, чтобы стереть следы. Датчик стоит на плате и немного греется: если расходится с градусником, поправь здесь.",
+    frcv: "Файл получен", nsound: "Звук уведомления", bell: "Колокольчик", sdNote: "Этот же звук играет на «Файл получен» и «Текст получен», даже когда Bluetooth выключен. Будильник начинает тише и за полминуты доходит до своей громкости.",
+    blRestart: "CubiX Paper перезапускается…",
+    playing: "Играет на плате…",
+    night: "Ночная перезагрузка", on: "Включена", off: "Выключена", nightAt: "Время", nightSaved: "Сохранено", recentOff: "Не показывать", recentS: "{0} с", recentMin: "1 минута", recentNote: "Сколько новые файлы видны на главной в блоке «Только что получено». Сами файлы всегда есть в «Просмотреть».",
+    nightNote: "Раз в сутки плата тихо перезапускается, чтобы работать стабильно. Только когда она не занята: никто не загружает файлы и компьютер не работает с картой. Если занята — попробует в течение часа.",
+    lastReset: "Последний перезапуск",
+    clock: "Часы", cubeTime: "Время на CubiX Paper", phoneTime: "Взять время с телефона", tz: "Часовой пояс", timeSet: "Время на CubiX Paper обновлено", notSet: "не задано",
+    timeNote: "Если время на CubiX Paper не задано, оно само берётся с телефона, когда вы открываете эту страницу. В сети с интернетом CubiX Paper сверяет время сам.",
+    device: "Устройство", storage: "Хранилище", uptime: "Работает", reboot: "Перезагрузить CubiX Paper",
+    logBtn: "Лог", journalBtn: "Журнал", logCopy: "Копировать лог", journalCopy: "Копировать журнал", loading: "Загрузка…", copyAgain: "Текст ниже — нажмите «Скопировать»", logNote: "Лог — всё, что CubiX Paper пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: CubiX Paper понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… CubiX Paper перезапустится, подождите около минуты", confirmReboot: "Перезагрузить CubiX Paper?", rebooting: "Перезагрузка…",
+    room: "В комнате",
+    inv0: "Чёрным на белом",
+    inv1: "Белым на чёрном",
+    led: "Мигать зелёным индикатором",
+    sndOn: "Звук",
+    quiet: "Не шуметь ночью",
+    frcvNote: "Когда файл пришёл, на экране на пару секунд появляется большая галочка, индикатор мигает два раза и играет звук. Ночью, если включено, галочка и индикатор остаются, звука нет.",
+    syT: "Синхронизация с CubiX",
+    syOn: "Включить",
+    syLast: "Последняя сверка",
+    syNow: "Синхронизировать сейчас",
+    syGo: "Сверяю файлы…",
+    syYes: "На связи",
+    syNo: "Не на связи",
+    syNoSeen: "Не на связи, был {0}",
+    syNever: "ещё не было",
+    syN: "файлов: {0}",
+    syAt: "Сразу после изменений",
+    syEach: "Каждые {0} мин",
+    syHostP: "Адрес CubiX (пусто — найти самому)",
+    agoH: "{0} ч назад",
+    agoD: "{0} д назад",
+    syNote: "Новые и изменённые файлы копируются в обе стороны, когда обе платы в одной сети Wi-Fi. Удаление не передаётся: удалил здесь — на CubiX файл останется. Если один файл изменили с обеих сторон, сохранятся оба: второй получит пометку «(CubiX)». Выключатель и частота общие с CubiX: меняешь на одном, меняется и на другом. Если CubiX не находится сам, впиши его адрес.",
+    sy_work: "Копирую файлы…",
+    sy_file: "Часть файлов скопировать не удалось, подробности в логе.",
+    sy_old: "Обнови прошивку CubiX: эта ещё не умеет синхронизацию.",
+    sy_nosd: "Здесь нет карты microSD.",
+    sy_pcusb: "Карта этой платы сейчас у компьютера (режим «Флешка»).",
+    sy_cubeusb: "Карта CubiX сейчас у компьютера (режим «Флешка»).",
+    sy_cubesd: "В CubiX нет карты microSD.",
+    sy_cubefull: "На карте CubiX не хватает места.",
+    sy_full: "На карте этой платы не хватает места.",
+    sy_net: "Связь прервалась, попробую ещё раз.",
+    sy_card: "Карта не читается.",
+    sy_many: "Слишком много файлов на карте.",
+    sy_mem: "Не хватило памяти, попробую ещё раз.",
+    days: "д", hours: "ч", mins: "мин",
+    demo: "Демо-режим: это предпросмотр страницы без CubiX Paper. Файлы никуда не отправляются."
+  },
+  en: {
+    send: "Send", sendSub: "Files & photos", browse: "Browse", browseSub: "All files",
+    home: "Home", justGot: "Just received", allFiles: "All files →",
+    dropHint: "Pick files — they upload straight to CubiX Paper", dropAll: "Drop to send to CubiX Paper", colName: "Name", colSize: "Size", colDate: "Date", pick: "Choose files",
+    uploads: "Uploads", queued: "queued", done: "done", failed: "failed", cancelled: "cancelled",
+    upProg: "Uploading {0} of {1} · {2}%", sNew: "Newest first", sOld: "Oldest first", sName: "By name", sSize: "By size",
+    search: "Search", empty: "Folder is empty", nothing: "Nothing found", fAll: "All", fImg: "Photos", fVideo: "Video", fWord: "Word", fExcel: "Excel", fPdf: "PDF", fOther: "Other", root: "CubiX Paper",
+    open: "Open", download: "Download", rename: "Rename", del: "Delete", cancel: "Cancel",
+    newDir: "New folder name:", newName: "New name:", confirmDel: "Delete “{0}”?", confirmDelN: "Delete selected ({0})?",
+    deleted: "Deleted", renamed: "Renamed", created: "Folder created", uploadedN: "Files uploaded: {0}", upErrN: "Not uploaded: {0}",
+    error: "Error: {0}", offline: "Can't reach CubiX Paper", selected: "Selected: {0}", all: "All",
+    agoNow: "just now", agoS: "{0} s ago", agoM: "{0} min ago",
+    sd: "microSD card", flash: "Internal memory", free: "{0} free of {1}",
+    settings: "Settings", setupTitle: "Wi-Fi setup", setupHint: "Pick a Wi-Fi network and enter its password. CubiX Paper will join it and this temporary network will turn off in a minute. The new address appears on CubiX Paper screen.",
+    network: "Network", address: "Address", scan: "Find networks", scanning: "Scanning…", connect: "Connect",
+    sipT: "Fixed address", sipSave: "Save and restart", sipIp: "Address, e.g. 10.0.2.250", sipMask: "Mask, e.g. 255.255.255.0", sipGw: "Gateway (router), e.g. 10.0.2.1", sipBad: "Wrong address: check that the address and gateway are on the same network.", sipNote: "The board always keeps the same address. Pick one at the end of the range (e.g. .251), different from CubiX so they do not clash. Switch off = automatic address again. If the board drops off the network: hold BOOT for 2 seconds to turn on its access point. It restarts.",
+    ssid: "Network name", pass: "Password (if any)", manual: "Enter network name manually", forget: "Forget network",
+    confirmForget: "Forget the network? CubiX Paper will start its own setup hotspot.",
+    joinNote: "If this page stops responding, join the same Wi-Fi network on your phone and open the address shown on CubiX Paper.",
+    joining: "Connecting to “{0}”…", notConnected: "not connected", setupMode: "hotspot {0}",
+    fw: "Firmware", version: "Version", fwPick: "Update firmware (.bin)", fwNote: "Use cubix_paper.bin from the GitHub Releases page. If the new version fails to start, CubiX Paper rolls back by itself.",
+    fwUp: "Uploading firmware… {0}%", fwDone: "Done! CubiX Paper is restarting…", fwConfirm: "Install firmware “{0}”?",
+    usbMtp: "Phone", usbFlash: "Flash drive", usbCharge: "Charge only",
+    urec: "Reconnect to computer", urecNote: "If the computer no longer sees CubiX Paper (Windows put it to sleep), tap this: it reconnects as if the cable was unplugged and plugged back in.", urecDone: "CubiX Paper is reconnecting…",
+    toff: "Temperature correction",
+    arec: "Reconnect by itself", arecNote: "If CubiX Paper slept through the computer waking USB and dropped out of Explorer, it reconnects by itself. Windows then shows its device window. Off: press Reconnect or replug the cable.",
+    wsync: "Wi-Fi files on the computer right away", wsyncNote: "If the computer has put USB to sleep, CubiX Paper reconnects after a file arrives over Wi-Fi, so the file shows up in Explorer at once. Windows plays its device-connected sound. Off: the file shows up when you open CubiX Paper on the computer.",
+    usbNote: "Phone (MTP): the computer sees CubiX Paper like an Android phone. Files are available on the computer and here at the same time, nothing to switch. There is no drive letter, and some programs open a file only after it is copied to the computer. Flash drive: CubiX Paper shows up as a normal USB drive, but meanwhile the files belong to the computer only. Charge only: the computer does not see CubiX Paper. CubiX Paper restarts after a change. USB is slower than Wi-Fi, so big files are easier over Wi-Fi.",
+    usbPcT: "CubiX Paper is connected to a computer as a USB drive", usbPcX: "The files are with the computer now and not available here. Press Refresh only after copying on the computer has finished.",
+    usbRefresh: "Refresh", usbCubeT: "Files are with CubiX Paper", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
+    usbConfirm: "Change USB mode? CubiX Paper will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
+    clipSend: "Send text", clipClear: "Clear", clipCleared: "Clipboard cleared", clipFmtT: "Clipboard file format", clipFmtNote: "TXT: Clipboard.txt, opens anywhere. Word: Clipboard.docx, handy to open in Word (each line is a paragraph). The file is overwritten each time you send text.", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX Paper", clipCopied: "Copied",
+    screen: "Screen",
+    theme: "CubiX Paper theme", nVol: "Volume",
+    screenNote: "Buttons: press BOOT for the calendar and back to the clock, press PWR for the QR code and address of this page, hold BOOT for 2 seconds for the Wi-Fi setup hotspot. The screen has no backlight. It updates once a minute and flashes fully once an hour to clear ghosting. The sensor sits on the board and warms up a little: if it differs from a thermometer, trim it here.",
+    frcv: "File received", nsound: "Notification sound", bell: "Bell", sdNote: "The same sound plays for “File received” and “Text received”, even with Bluetooth off. The alarm starts quieter and rises to its volume over half a minute.",
+    blRestart: "CubiX Paper is restarting…",
+    playing: "Playing…",
+    night: "Nightly restart", on: "On", off: "Off", nightAt: "Time", nightSaved: "Saved", recentOff: "Don't show", recentS: "{0} s", recentMin: "1 minute", recentNote: "How long new files stay in the Just received block on the home screen. The files are always in Browse.",
+    nightNote: "Once a day the board quietly restarts to stay stable. Only when idle: no uploads and the computer is not using the card. If busy, it retries within an hour.",
+    lastReset: "Last restart",
+    clock: "Clock", cubeTime: "CubiX Paper time", phoneTime: "Take time from this phone", tz: "Time zone", timeSet: "CubiX Paper time updated", notSet: "not set",
+    timeNote: "If CubiX Paper has no time yet, it takes it from your phone when you open this page. On a network with internet CubiX Paper syncs time itself.",
+    device: "Device", storage: "Storage", uptime: "Uptime", reboot: "Restart CubiX Paper",
+    logBtn: "Log", journalBtn: "Journal", logCopy: "Copy log", journalCopy: "Copy journal", loading: "Loading…", copyAgain: "Text is below: tap Copy", logNote: "Log: everything CubiX Paper printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX Paper only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX Paper will restart, wait about a minute", confirmReboot: "Restart CubiX Paper?", rebooting: "Restarting…",
+    room: "Room",
+    inv0: "Black on white",
+    inv1: "White on black",
+    led: "Blink the green light",
+    sndOn: "Sound",
+    quiet: "Quiet at night",
+    frcvNote: "When a file arrives, a big checkmark shows for a couple of seconds, the light blinks twice and a sound plays. During quiet hours the checkmark and the light stay, the sound is off.",
+    syT: "Sync with CubiX",
+    syOn: "Turn on",
+    syLast: "Last sync",
+    syNow: "Sync now",
+    syGo: "Checking files…",
+    syYes: "Connected",
+    syNo: "Not connected",
+    syNoSeen: "Not connected, seen {0}",
+    syNever: "not yet",
+    syN: "files: {0}",
+    syAt: "Right after changes",
+    syEach: "Every {0} min",
+    syHostP: "CubiX address (empty = find it)",
+    agoH: "{0} h ago",
+    agoD: "{0} d ago",
+    syNote: "New and changed files are copied both ways while both devices are on the same Wi-Fi. Deleting is not passed on: a file deleted here stays on CubiX. If the same file was changed on both, both are kept and the second one gets “(CubiX)” in its name. The switch and the interval are shared with CubiX: change them on one and the other follows. If CubiX is not found by itself, enter its address.",
+    sy_work: "Copying files…",
+    sy_file: "Some files could not be copied, see the log.",
+    sy_old: "Update CubiX firmware: this version cannot sync yet.",
+    sy_nosd: "No microSD card here.",
+    sy_pcusb: "This card is with the computer now (Flash drive mode).",
+    sy_cubeusb: "CubiX card is with the computer now (Flash drive mode).",
+    sy_cubesd: "No microSD card in CubiX.",
+    sy_cubefull: "CubiX card is full.",
+    sy_full: "This card is full.",
+    sy_net: "Connection dropped, will try again.",
+    sy_card: "The card cannot be read.",
+    sy_many: "Too many files on the card.",
+    sy_mem: "Not enough memory, will try again.",
+    days: "d", hours: "h", mins: "min",
+    demo: "Demo mode: a preview of the page without CubiX Paper. Files are not sent anywhere."
   }
-}
-async function poll() {
-  while (true) {
-    if (!busy) try { show(await status()); } catch (e) {}
-    await sleep(3000);
-  }
-}
-poll();
+};
 
-$('pick').onclick = () => $('file').click();
-$('file').onchange = () => {
-  const f = $('file').files[0];
-  $('file').value = '';
-  if (!f) return;
-  busy = true;
-  $('pick').disabled = true;
-  say('otaMsg', 'Sending…');
-  const x = new XMLHttpRequest();
-  x.open('POST', '/api/ota');
-  x.upload.onprogress = e => { $('bar').style.width = (100 * e.loaded / e.total) + '%'; };
-  const end = (text, bad) => { say('otaMsg', text, bad); $('pick').disabled = false; $('bar').style.width = 0; busy = false; };
-  x.onload = async () => {
-    if (x.status !== 200) {
-      let m = 'error ' + x.status;
-      try { m = JSON.parse(x.responseText).error; } catch (e) {}
-      return end('Update failed: ' + m, true);
-    }
-    say('otaMsg', 'Installed, restarting…');
-    await sleep(5000);
-    for (let i = 0; i < 20; i++) {
-      try { const s = await status(); show(s); return end('Done, version ' + s.version); } catch (e) { await sleep(2000); }
-    }
-    end('No answer yet. Check the address on the screen.', true);
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+var lang = store("cc_lang") === "ru" ? "ru" : "en";
+var $ = function (id) { return document.getElementById(id); };
+document.addEventListener("touchstart", function () {}, { passive: true });
+
+function t(k) {
+  var s = (T[lang] && T[lang][k]) || T.ru[k] || k;
+  for (var i = 1; i < arguments.length; i++) s = s.replace("{" + (i - 1) + "}", arguments[i]);
+  return s;
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function enc(s) { return encodeURIComponent(s); }
+function join(a, b) { return a ? a + "/" + b : b; }
+function ico(id) { return '<svg class="i"><use href="#i-' + id + '"/></svg>'; }
+function fmtSize(b) {
+  if (b < 1024) return b + " B";
+  var u = lang === "ru" ? ["КБ", "МБ", "ГБ", "ТБ"] : ["KB", "MB", "GB", "TB"], i = -1;
+  do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+  return (b < 10 ? b.toFixed(1) : Math.round(b)) + " " + u[i];
+}
+function fmtDate(sec) {
+  if (!sec || sec < 400000000) return "";   // нет точного времени на кубике
+  var d = new Date(sec * 1000);
+  try { return d.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+  catch (e) { return d.toLocaleString(); }
+}
+function ago(s) { return s < 5 ? t("agoNow") : s < 60 ? t("agoS", s) : t("agoM", Math.floor(s / 60)); }
+
+/* ---------- тема ---------- */
+function sysDark() { return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches; }
+var theme = store("cc_theme");
+function applyTheme() {
+  if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+  else document.documentElement.removeAttribute("data-theme");
+  var dark = theme ? theme === "dark" : sysDark();
+  $("themeIco").setAttribute("href", dark ? "#i-sun" : "#i-moon");
+}
+$("themeBtn").onclick = function () {
+  var dark = theme ? theme === "dark" : sysDark();
+  theme = dark ? "light" : "dark"; store("cc_theme", theme); applyTheme();
+};
+
+/* ---------- типы файлов ---------- */
+var TYPES = [
+  { k: "img", ext: "jpg jpeg png gif webp heic heif bmp", col: "#0ea5e9", lbl: "IMG" },
+  { k: "vid", ext: "mp4 mov m4v avi mkv 3gp", col: "#8b5cf6", lbl: "VID" },
+  { k: "aud", ext: "mp3 m4a wav aac flac ogg", col: "#ec4899", lbl: "MP3" },
+  { k: "doc", ext: "doc docx rtf odt txt", col: "#2563eb", lbl: "DOC" },
+  { k: "xls", ext: "xls xlsx csv ods", col: "#16a34a", lbl: "XLS" },
+  { k: "pdf", ext: "pdf", col: "#dc2626", lbl: "PDF" },
+  { k: "zip", ext: "zip rar 7z gz tar", col: "#a16207", lbl: "ZIP" }
+];
+function extOf(n) { var i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toLowerCase() : ""; }
+function typeOf(n) { var e = extOf(n); for (var i = 0; i < TYPES.length; i++) if ((" " + TYPES[i].ext + " ").indexOf(" " + e + " ") >= 0) return TYPES[i]; return null; }
+function isViewable(n) { return /^(jpe?g|png|gif|webp)$/.test(extOf(n)); }
+function badge(it, full) {
+  if (it.d) return '<div class="badge" style="background:#f5b301">' + ico("folder") + "</div>";
+  var ty = typeOf(it.n), col = ty ? ty.col : "#64748b", lbl = ty ? ty.lbl : (extOf(it.n).slice(0, 4).toUpperCase() || "FILE");
+  var img = isViewable(it.n) && it.s < 700 * 1024 ? '<img loading="lazy" alt="" onerror="this.remove()" src="' + api.fileUrl(full, false) + '">' : "";
+  return '<div class="badge" style="background:' + col + '">' + esc(lbl) + img + "</div>";
+}
+
+/* ---------- связь с кубиком (или демо) ---------- */
+var demo = /[?&]demo/.test(location.search) || location.protocol === "file:";
+var api = {
+  get: function (url) { return fetch(url, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); },
+  post: function (url, body, type) {
+    return fetch(url, { method: "POST", body: body || "", headers: type ? { "Content-Type": type } : {} }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; });
+    });
+  },
+  status: function () {               // не дольше 4 с: иначе считаем, что кубик не на связи
+    var c = window.AbortController ? new AbortController() : null, tm = c ? setTimeout(function () { c.abort(); }, 4000) : 0;
+    return fetch("/api/status", { cache: "no-store", signal: c ? c.signal : undefined })
+      .then(function (r) { clearTimeout(tm); if (!r.ok) throw new Error(r.status); return r.json(); },
+            function (e) { clearTimeout(tm); throw e; });
+  },
+  list: function (p) { return api.get("/api/list?path=" + enc(p)); },
+  del: function (p) { return api.post("/api/delete?path=" + enc(p)); },
+  ren: function (p, to) { return api.post("/api/rename?path=" + enc(p) + "&to=" + enc(to)); },
+  mkdir: function (p, n) { return api.post("/api/mkdir?path=" + enc(p) + "&name=" + enc(n)); },
+  scan: function () { return api.get("/api/wifi/scan"); },
+  join: function (s, p) { return api.post("/api/wifi", "ssid=" + enc(s) + "&pass=" + enc(p), "application/x-www-form-urlencoded"); },
+  forget: function () { return api.post("/api/wifi/forget"); },
+  reboot: function () { return api.post("/api/reboot"); },
+  sdFormat: function () { return api.post("/api/sd/format?confirm=yes"); },
+  clipGet: function () { return fetch("/api/clip", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }); },
+  clipSet: function (txt) { return api.post("/api/clip", txt, "text/plain; charset=utf-8"); },
+  recent: function (sec) { return api.post("/api/recent?s=" + sec); },
+  clipFmt: function (f) { return api.post("/api/clipfmt?f=" + f); },
+  paper: function (q) { return api.post("/api/paper?" + q); },
+  sound: function (f) { return api.post("/api/sound?f=" + enc(f)); },
+  sync: function (o) { return api.post("/api/sync?" + Object.keys(o).map(function (k) { return k + "=" + enc(o[k]); }).join("&")); },
+  night: function (on, min) { return api.post("/api/night?on=" + (on ? 1 : 0) + "&min=" + min); },
+  usbMode: function (m) { return api.post("/api/usb?mode=" + m); },
+  usbRefresh: function () { return api.post("/api/usb/refresh"); },
+  usbWsync: function (on) { return api.post("/api/usb/wsync?on=" + (on ? 1 : 0)); },
+  usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
+  sip: function (on, ip, m, g) { return api.post("/api/wifi/ip?on=" + (on ? 1 : 0) + (on ? "&ip=" + enc(ip) + "&mask=" + enc(m) + "&gw=" + enc(g) : "")); },
+  usbReconnect: function () { return api.post("/api/usb/reconnect"); },
+  time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
+  fileUrl: function (p, dl) { return "/api/file?path=" + enc(p) + (dl ? "&dl=1" : ""); },
+  // отправка одного файла; onProg(0..1); возвращает {abort, promise}
+  send: function (url, file, onProg) {
+    var xhr = new XMLHttpRequest();
+    var pr = new Promise(function (res, rej) {
+      xhr.open("POST", url);
+      xhr.upload.onprogress = function (e) { if (e.lengthComputable) onProg(e.loaded / e.total); };
+      xhr.onload = function () {
+        var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {}
+        if (xhr.status >= 200 && xhr.status < 300) res(j); else rej(new Error(j.error || xhr.status));
+      };
+      xhr.onerror = function () { rej(new Error("network")); };
+      xhr.onabort = function () { rej(new Error("abort")); };
+      xhr.send(file);
+    });
+    return { abort: function () { xhr.abort(); }, promise: pr };
+  },
+  upload: function (dir, file, onProg) { return api.send("/api/upload?path=" + enc(dir) + "&name=" + enc(file.name), file, onProg); },
+  ota: function (file, onProg) { return api.send("/api/ota", file, onProg); }
+};
+
+if (demo) (function () {
+  // Демо: файлы живут в памяти браузера, сеть и прошивка имитируются
+  var now = function () { return Math.floor(Date.now() / 1000); };
+  var fs = { "": [
+      { n: "Documents", d: true, s: 0, t: now() - 86400 },
+      { n: "Table.xlsx", d: false, s: 48213, t: now() - 7200 },
+      { n: "Report.pdf", d: false, s: 312480, t: now() - 3600 },
+      { n: "image.jpg", d: false, s: 2480112, t: now() - 600 }
+    ], "Documents": [ { n: "Plan.docx", d: false, s: 120443, t: now() - 90000 } ] };
+  var blobs = {}, recent = [], wifi = { mode: "sta", ssid: "HomeWiFi", ip: "192.168.1.57" }, boot = Date.now();
+  function find(p) { var i = p.lastIndexOf("/"), dir = i < 0 ? "" : p.slice(0, i), n = p.slice(i + 1), a = fs[dir] || [];
+    for (var k = 0; k < a.length; k++) if (a[k].n === n) return { dir: dir, arr: a, idx: k, it: a[k] }; return null; }
+  function wait(ms, v) { return new Promise(function (r) { setTimeout(function () { r(v); }, ms); }); }
+  api.status = function () {
+    var used = 0; Object.keys(fs).forEach(function (k) { fs[k].forEach(function (x) { used += x.s; }); });
+    var rec = recent.filter(function (r) { return (Date.now() - r.at) / 1000 < dkeep; }).reverse()
+      .map(function (r) { return { path: r.path, size: r.size, age: Math.floor((Date.now() - r.at) / 1000) }; });
+    return wait(120, { name: "CubiX Paper", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-Paper-1A2B", rssi: -58,
+      uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, sens: dsens, paper: dpaper, sync: dsync, fsRev: 1 });
   };
-  x.onerror = () => end('Update failed: connection lost', true);
-  x.send(f);
+  var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dsens = { ok: true, t: 23.4, h: 41, toff: 0 };
+  var dpaper = { inv: false, led: true, snd: true, nsf: "", vol: 70, quiet: false, qf: 1320, qt: 420 };
+  var dsync = { on: true, iv: 0, host: "", conn: true, seen: 4, ip: "192.168.1.60", ver: "226", last: now() - 300, st: "ok", n: 3 };
+  api.paper = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="), v = decodeURIComponent(p[1]);
+    if (p[0] === "toff") dsens.toff = +v; else dpaper[p[0]] = p[0] === "nsf" ? v : /^(vol|qf|qt)$/.test(p[0]) ? +v : v === "1"; }); return wait(150, { ok: true }); };
+  api.sound = function () { return wait(100, { ok: true }); };
+  api.sync = function (o) { if (o.on != null) dsync.on = !!o.on; if (o.iv != null) dsync.iv = o.iv; if (o.host != null) dsync.host = o.host; if (o.now) dsync.last = now(); return wait(150, { ok: true }); };
+  api.clipGet = function () { return wait(100, dclip); };
+  api.clipSet = function (t) { dclip = t; return wait(150, { ok: true }); };
+  api.recent = function (sec) { dkeep = sec; return wait(150, { ok: true }); };
+  api.clipFmt = function () { return wait(150, { ok: true }); };
+  api.night = function (on, min) { dnight = { on: on, min: min }; return wait(150, { ok: true }); };
+  api.list = function (p) {
+    if (dusb.state === "pc") return wait(100).then(function () { throw new Error("503"); });
+    if (!fs[p]) return Promise.reject(new Error("404"));
+    return wait(150, { path: p, items: fs[p].map(function (x) { return { n: x.n, d: x.d, s: x.s, t: x.t }; }) });
+  };
+  api.del = function (p) { var f = find(p); if (f) { f.arr.splice(f.idx, 1); delete fs[p]; } return wait(100, { ok: true }); };
+  api.ren = function (p, to) { var f = find(p); if (!f) return Promise.reject(new Error("404")); var np = join(f.dir, to);
+    if (fs[p]) { fs[np] = fs[p]; delete fs[p]; } if (blobs[p]) { blobs[np] = blobs[p]; delete blobs[p]; } f.it.n = to; return wait(100, { ok: true }); };
+  api.mkdir = function (p, n) { (fs[p] = fs[p] || []).push({ n: n, d: true, s: 0, t: now() }); fs[join(p, n)] = []; return wait(100, { ok: true }); };
+  api.scan = function () { return wait(1200, [{ ssid: "HomeWiFi", rssi: -55, open: false }, { ssid: "Office", rssi: -67, open: false }, { ssid: "Guest", rssi: -79, open: true }]); };
+  api.join = function (s) { wifi.ssid = s; return wait(400, { ok: true }); };
+  api.forget = function () { wifi = { mode: "ap", ssid: "", ip: "" }; return wait(200, { ok: true }); };
+  api.reboot = function () { return wait(300, { ok: true }); };
+  api.sdFormat = function () { return wait(300, { ok: true }); };
+  var dtz = -new Date().getTimezoneOffset(), dset = false, dusb = { flash: true, mode: "flash", state: /usb/.test(location.search) ? "pc" : "wait" };
+  api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
+  api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
+  api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
+  api.sip = function () { return wait(150, { ok: true }); };
+  api.usbReconnect = function () { return wait(150, { ok: true }); };
+  api.usbRefresh = function () { dusb.state = dusb.state === "pc" ? "cube" : "pc"; return wait(300, { state: dusb.state }); };
+  api.time = function (e, tz) { dtz = tz; dset = true; return wait(150, { ok: true }); };
+  api.fileUrl = function (p) { return blobs[p] || "data:,"; };
+  api.send = function (url, file, onProg) {
+    var stop = false, pr = new Promise(function (res, rej) {
+      var x = 0, step = function () {
+        if (stop) return rej(new Error("abort"));
+        x = Math.min(1, x + 0.06 + Math.random() * 0.08); onProg(x);
+        if (x < 1) return setTimeout(step, 120);
+        var m = /path=([^&]*)&name=(.*)$/.exec(url);
+        if (!m) return res({ ok: true });
+        var dir = decodeURIComponent(m[1]), name = decodeURIComponent(m[2]), base = name, k = 1;
+        var a = (fs[dir] = fs[dir] || []);
+        while (a.some(function (f) { return f.n === name; })) { var e = extOf(base); name = (e ? base.slice(0, -e.length - 1) : base) + " (" + (k++) + ")" + (e ? "." + e : ""); }
+        a.push({ n: name, d: false, s: file.size, t: now() });
+        var p = join(dir, name); blobs[p] = URL.createObjectURL(file);
+        recent.push({ path: p, size: file.size, at: Date.now() });
+        res({ ok: true, name: name, path: p });
+      };
+      setTimeout(step, 150);
+    });
+    return { abort: function () { stop = true; }, promise: pr };
+  };
+  $("demoNote").classList.remove("hidden");
+})();
+
+/* ---------- общие элементы ---------- */
+var toastTimer;
+function toast(msg) { var el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400); }
+function sheet(title, items) {
+  var s = $("sheet"), bg = $("sheetBg");
+  s.innerHTML = '<div class="title">' + esc(title) + "</div>";
+  items.concat([{ label: t("cancel"), cls: "cancel" }]).forEach(function (it) {
+    var b = document.createElement("button");
+    b.className = it.cls || ""; b.innerHTML = (it.icon ? ico(it.icon) : "") + "<span>" + esc(it.label) + "</span>";
+    b.onclick = function () { bg.classList.remove("show"); if (it.fn) it.fn(); };
+    s.appendChild(b);
+  });
+  bg.classList.add("show");
+}
+// Свой диалог вместо prompt/confirm (выглядит одинаково на всех телефонах)
+function dialog(text, withInput, value, danger) {
+  return new Promise(function (res) {
+    var s = $("sheet"), bg = $("sheetBg");
+    s.innerHTML = '<div class="title">' + esc(text) + "</div>" +
+      (withInput ? '<div class="stack" style="padding:4px 2px 0"><input class="field" id="dlgIn"></div>' : "") +
+      '<div class="stack" style="padding:4px 2px"><button class="btn wide' + (danger ? " danger" : "") + '" id="dlgOk" style="justify-content:center">' +
+      esc(danger ? t("del") : "OK") + '</button><button class="cancel" id="dlgNo">' + esc(t("cancel")) + "</button></div>";
+    var inp = $("dlgIn");
+    if (inp) { inp.value = value || ""; setTimeout(function () { inp.focus(); inp.select(); }, 50); inp.onkeydown = function (e) { if (e.key === "Enter") $("dlgOk").click(); }; }
+    bg.classList.add("show");
+    $("dlgOk").onclick = function () { bg.classList.remove("show"); res(inp ? inp.value.trim() : true); };
+    $("dlgNo").onclick = function () { bg.classList.remove("show"); res(null); };
+  });
+}
+window.addEventListener("unhandledrejection", function (e) { if (e.reason === 0) e.preventDefault(); });
+function ask(text, value) { return dialog(text, true, value); }
+function sure(text, danger) { return dialog(text, false, "", danger).then(function (ok) { if (!ok) throw 0; }); }
+// Поле времени: на iPhone колесо шлёт «change» на каждой остановке, пока его ещё крутят.
+// Поэтому сохраняем только когда выбор закончен — поле закрыли (blur) или нажали Enter.
+function timeDone(el, fn, onFocus) {
+  el.onfocus = function () { el._was = el.value; if (onFocus) onFocus(); };
+  el.onchange = null;
+  el.onkeydown = function (e) { if (e.key === "Enter") el.blur(); };
+  el.onblur = function () { if (el.value && el.value !== el._was) { el._was = el.value; fn.call(el); } };
+}
+$("sheetBg").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
+$("viewX").onclick = $("viewer").onclick = function () { $("viewer").classList.remove("show"); $("viewImg").src = ""; };
+
+// iPhone, страница открыта значком с экрана «Домой»: в этом окне файл не сохранить. Ссылка на другой адрес
+// кубика (cubix-paper.local вместо IP, или IP, если открыто через cubix-paper.local) открывается в Safari:
+// там есть «Загрузить» и «Поделиться → Сохранить в Файлы». В обычном Safari всё как раньше.
+function outUrl(url) {
+  if (!navigator.standalone || demo) return "";
+  var h = location.hostname, host = h === "cubix-paper.local" ? (st && st.ip) || "" : "cubix-paper.local";
+  if (!host || host === h) return "";
+  return "http://" + host + (location.port ? ":" + location.port : "") + url;
+}
+// Скачивание: обычная ссылка с download — на iPhone Safari показывает «Загрузить»
+function download(p, name) {
+  var u = outUrl(api.fileUrl(p, true));
+  if (u) { window.open(u, "_blank"); return; }
+  var a = document.createElement("a");
+  a.href = api.fileUrl(p, true); a.download = name; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function openFile(p, name) {
+  if (isViewable(name)) { $("viewImg").src = api.fileUrl(p, false); $("viewer").classList.add("show"); }
+  else window.open(outUrl(api.fileUrl(p, false)) || api.fileUrl(p, false), "_blank");
+}
+
+/* ---------- экраны ---------- */
+var screen = "home";
+function show(name, noPush) {
+  ["home", "send", "browse", "settings"].forEach(function (s) { $(s).classList.toggle("hidden", s !== name); });
+  screen = name;
+  if (name !== "browse") endSelect();
+  if (name === "browse") loadDir();
+  if (name === "settings") renderSettings();
+  if (name === "home") loadClip();
+  if (!noPush) try { history.pushState({ s: name, p: cwd }, ""); } catch (e) {}
+  updateDock();
+  window.scrollTo(0, 0);
+}
+window.addEventListener("popstate", function (e) { var st = e.state || { s: "home" }; if (st.s === "browse") cwd = st.p || ""; show(st.s, true); });
+document.querySelectorAll("[data-home]").forEach(function (b) { b.onclick = function () { show("home"); }; });
+$("goSend").onclick = function () {
+  if (st && st.usb && st.usb.state === "pc") return toast(t("usbBusy"));
+  $("fileIn").click();
+};
+$("goBrowse").onclick = $("recentAll").onclick = function () { cwd = ""; show("browse"); };
+$("setBtn").onclick = function () { show("settings"); };
+
+// Пояснения спрятаны: рядом с названием настройки кружок «i», нажал — текст раскрылся, ещё раз — спрятался.
+// Кнопка ставится ПОСЛЕ подписи (подписи с data-t переписываются при смене языка).
+(function infoButtons() {
+  var skip = { setupHint: 1, joinNote: 1 };
+  var whole = { screenNote: 1, frcvNote: 1, syNote: 1, usbNote: 1, nightNote: 1, recentNote: 1, logNote: 1 };   // про весь раздел — к заголовку
+  Array.prototype.forEach.call(document.querySelectorAll(".note[data-t]"), function (n) {
+    if (n.id || skip[n.getAttribute("data-t")]) return;
+    var k = n.getAttribute("data-t"), host = null, el = n.previousElementSibling;
+    if (whole[k]) { var bx = n.closest(".sub, .panel"); host = bx && bx.querySelector("h4"); el = null; }
+    var btn = null;
+    for (; el && !host; el = el.previousElementSibling) {
+      if (el.classList.contains("hidden")) continue;
+      if (el.matches(".kv, .rng") && el.firstElementChild && el.firstElementChild.tagName === "SPAN") host = el.firstElementChild;
+      else if (el.tagName === "H4") host = el;
+      else if (!btn && el.matches("button.btn")) btn = el;
+    }
+    if (!host) {                     // заголовок раздела, если у него ещё нет кружка, иначе кнопка над текстом
+      var box = n.closest(".sub, .panel"), h = box && box.querySelector("h4");
+      host = h && !h.querySelector(".ib") ? h : btn || h;
+    }
+    if (!host) return;
+    // подпись с data-t переписывается при смене языка — текст уносим во вложенный span, кружок рядом
+    if (host.hasAttribute("data-t")) {
+      var sp = document.createElement("span");
+      sp.setAttribute("data-t", host.getAttribute("data-t"));
+      sp.textContent = host.textContent;
+      host.removeAttribute("data-t");
+      host.textContent = "";
+      host.appendChild(sp);
+    }
+    var b = document.createElement("span");
+    b.className = "ib"; b.textContent = "i"; b.setAttribute("role", "button"); b.setAttribute("aria-label", "info");
+    b.onclick = function (e) { e.stopPropagation(); e.preventDefault(); var open = !n.classList.toggle("fold"); b.classList.toggle("on", open); };
+    n.classList.add("fold");
+    host.appendChild(b);
+  });
+})();
+function applyLang() {
+  document.documentElement.lang = lang;
+  $("langEn").classList.toggle("ghost", lang !== "en"); $("langRu").classList.toggle("ghost", lang !== "ru");
+  document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = t(el.getAttribute("data-t")); });
+  if (TZS) fillTz();
+  $("syHost").placeholder = t("syHostP");
+  $("search").placeholder = t("search");
+  $("clipText").placeholder = t("clipPh");
+  $("jSsid").placeholder = t("ssid"); $("jPass").placeholder = t("pass"); $("sipIp").placeholder = t("sipIp"); $("sipMask").placeholder = t("sipMask"); $("sipGw").placeholder = t("sipGw");
+  $("demoNote").textContent = t("demo");
+  renderStatus(); renderUploads();
+  if (screen === "browse") renderList();
+  if (screen === "settings") renderSettings();
+}
+function setLang(l) { lang = l; store("cc_lang", l); applyLang(); }
+$("langEn").onclick = function () { setLang("en"); };
+$("langRu").onclick = function () { setLang("ru"); };
+
+/* ---------- состояние кубика ---------- */
+var st = null, offline = false, fails = 0;
+function poll() {
+  api.status().then(function (s) {
+    var rev = st ? st.fsRev : undefined;
+    st = s; offline = false; fails = 0; $("onDot").className = "ond on"; renderSig(); renderStatus();
+    if (screen === "settings") renderSettings();
+    // файлы изменились (через Wi-Fi или компьютер) — тихо перечитать список
+    if (screen === "browse" && !selecting && s.fsRev != null && rev != null && s.fsRev !== rev) loadDir(true);
+  })
+    .catch(function () {
+      // кубик может быть занят отдачей файла: «нет связи» только после трёх проверок подряд без ответа
+      if (++fails >= 3) {
+        $("onDot").className = "ond off"; $("sigBars").classList.add("hidden");
+        if (!offline) { offline = true; toast(t("offline")); }
+      }
+    });
+}
+function f1(x) { return (Math.round(x * 10) / 10).toFixed(1).replace(".", lang === "ru" ? "," : "."); }
+function renderSig() {
+  var sta = st && st.mode === "sta" && st.rssi, b = $("sigBars");
+  b.classList.toggle("hidden", !sta);
+  if (!sta) return;
+  var lvl = st.rssi >= -60 ? 3 : st.rssi >= -70 ? 2 : 1;
+  Array.prototype.forEach.call(b.children, function (x, i) { x.className = i < lvl ? "on" : ""; });
+  b.title = st.rssi + " dBm";
+}
+function renderUsb() {
+  var u = st.usb || {}, pc = u.state === "pc", cube = u.state === "cube";
+  $("usbBox").classList.toggle("hidden", !pc && !cube);
+  $("usbTitle").textContent = t(pc ? "usbPcT" : "usbCubeT");
+  $("usbText").textContent = t(pc ? "usbPcX" : "usbCubeX");
+  $("usbBtn").textContent = t(pc ? "usbRefresh" : "usbGive");
+  var m = usbModeOf(u);
+  $("usbMtp").className = "btn" + (m === "mtp" ? "" : " ghost");
+  $("usbFlash").className = "btn" + (m === "flash" ? "" : " ghost");
+  $("usbCharge").className = "btn" + (m === "charge" ? "" : " ghost");
+  $("wsyncBox").classList.toggle("hidden", m !== "mtp");
+  $("wsyncSw").className = "sw" + (u.wsync ? " on" : "");
+  $("arecSw").className = "sw" + (u.arec ? " on" : "");
+  renderSip();
+}
+var recentKey = "";
+function renderStatus() {
+  if (!st) return;
+  renderUsb();
+  var line = st.mode === "ap" ? t("setupMode", st.ap) : (st.ssid ? "Wi-Fi " + st.ssid : "");
+  $("devLine").textContent = line;
+  var s = st.storage;
+  if (s && s.ok && s.total) {
+    $("storName").textContent = s.sd ? t("sd") : t("flash");
+    $("storFree").textContent = t("free", fmtSize(s.free), fmtSize(s.total));
+    $("storBar").style.width = Math.max(2, Math.round(100 * (s.total - s.free) / s.total)) + "%";
+  }
+  var rec = st.recent || [];
+  $("recent").classList.toggle("hidden", !rec.length);
+  if (rec.length) {
+    var keep = st.recentKeep || 30;
+    $("recentBar").style.width = Math.max(0, 100 * (keep - rec[0].age) / keep) + "%";
+    // строки (и превью-картинки) пересобираем, только когда сменился сам список; иначе — только «N s ago»,
+    // чтобы картинка не мигала и не скачивалась с кубика заново каждые 3 секунды
+    var top = rec.slice(0, 5), key = top.map(function (r) { return r.path + "|" + r.size; }).join("\n");
+    if (key !== recentKey) {
+      recentKey = key;
+      $("recentList").innerHTML = top.map(function (r) {
+        var name = r.path.split("/").pop(), it = { n: name, d: false, s: r.size };
+        return '<div class="row click" data-p="' + esc(r.path) + '">' + badge(it, r.path) +
+          '<div class="nm"><b>' + esc(name) + "</b><small>" + fmtSize(r.size) + " · " + ago(r.age) + "</small></div>" +
+          '<button class="ib dl" data-dl="' + esc(r.path) + '" aria-label="download">' + ico("down") + "</button></div>";
+      }).join("");
+    } else {
+      var sm = $("recentList").querySelectorAll(".nm small");
+      top.forEach(function (r, i) { if (sm[i]) sm[i].textContent = fmtSize(r.size) + " · " + ago(r.age); });
+    }
+  } else recentKey = "";
+}
+$("recentList").onclick = function (e) {
+  var d = e.target.closest("[data-dl]"); if (d) { e.stopPropagation(); var p = d.getAttribute("data-dl"); return download(p, p.split("/").pop()); }
+  var r = e.target.closest("[data-p]"); if (r) { var q = r.getAttribute("data-p"); openFile(q, q.split("/").pop()); }
 };
 
-$('scan').onclick = async () => {
-  $('scan').disabled = true;
-  say('wifiMsg', 'Searching…');
-  try {
-    const r = await fetch('/api/wifi/scan');
-    if (!r.ok) throw 0;
-    const list = await r.json();
-    $('nets').replaceChildren(...list.map(n => {
-      const b = document.createElement('button'), a = document.createElement('span'), d = document.createElement('span');
-      b.className = 'net';
-      a.textContent = n.ssid;
-      d.textContent = n.rssi + ' dBm';
-      b.append(a, d);
-      b.onclick = () => { $('ssid').value = n.ssid; $('nets').replaceChildren(); $('pass').focus(); };
-      return b;
-    }));
-    say('wifiMsg', list.length ? '' : 'No networks found');
-  } catch (e) { say('wifiMsg', 'Search failed, try again', true); }
-  $('scan').disabled = false;
+/* ---------- отправка файлов ---------- */
+var queue = [], active = null, batch = { total: 0, done: 0 };
+function addFiles(files, dir) {
+  if (!files || !files.length) return;
+  for (var i = 0; i < files.length; i++) queue.push({ file: files[i], dir: dir, state: "queued", prog: 0 });
+  batch.total += files.length;
+  renderUploads(); pump();
+}
+function pump() {
+  if (active) return;
+  var job = null;
+  for (var i = 0; i < queue.length; i++) if (queue[i].state === "queued") { job = queue[i]; break; }
+  if (!job) {
+    if (batch.total) {
+      toast(batch.done < batch.total ? t("upErrN", batch.total - batch.done) : t("uploadedN", batch.done)); batch = { total: 0, done: 0 }; poll();
+      if (screen === "browse") loadDir();
+    }
+    updateDock(); return;
+  }
+  active = job; job.state = "run";
+  job.t0 = Date.now(); job.spd = "";
+  job.req = api.upload(job.dir, job.file, function (p) {
+    job.prog = p;
+    var dt = (Date.now() - job.t0) / 1000;                // скорость: сколько ушло с начала файла
+    if (dt > 0.7) job.spd = (p * job.file.size / dt / 1048576).toFixed(1) + " MB/s";
+    renderUploads();
+  });
+  job.req.promise.then(function (r) { job.state = "done"; job.prog = 1; job.name = r.name; batch.done++; poll(); })
+    .catch(function (e) { job.state = e.message === "abort" ? "cancel" : "err"; job.err = e.message; })
+    .then(function () { active = null; renderUploads(); pump(); });
+  renderUploads();
+}
+function renderUploads() {
+  var list = $("upList"), any = queue.length > 0;
+  $("upTitle").classList.toggle("hidden", !any); list.classList.toggle("hidden", !any);
+  list.innerHTML = queue.slice().reverse().map(function (j, ri) {
+    var idx = queue.length - 1 - ri, cls = j.state === "done" ? "done" : j.state === "err" || j.state === "cancel" ? "err" : "";
+    var s = j.state === "queued" ? t("queued") : j.state === "done" ? t("done") : j.state === "err" ? t("failed") : j.state === "cancel" ? t("cancelled") : Math.round(j.prog * 100) + "%" + (j.spd ? " · " + j.spd : "");
+    return '<div class="up ' + cls + '"><div class="body"><div class="top"><b>' + esc(j.name || j.file.name) + "</b><span>" + fmtSize(j.file.size) + " · " + s +
+      '</span></div><div class="bar"><i style="width:' + Math.round(j.prog * 100) + '%"></i></div></div>' +
+      (j.state === "queued" || j.state === "run" ? '<button class="ib more" data-x="' + idx + '" aria-label="cancel">' + ico("x") + "</button>" : "") + "</div>";
+  }).join("");
+  updateDock();
+}
+$("upList").onclick = function (e) {
+  var b = e.target.closest("[data-x]"); if (!b) return;
+  var j = queue[+b.getAttribute("data-x")];
+  if (j.state === "run") j.req.abort(); else { j.state = "cancel"; renderUploads(); }
 };
-$('join').onclick = async () => {
-  const ssid = $('ssid').value;
-  if (!ssid) return say('wifiMsg', 'Enter the network name', true);
-  joining = ssid;
-  setTimeout(() => {
-    if (joining !== ssid) return;
-    joining = '';
-    say('wifiMsg', 'Could not connect. Check the password and try again.', true);
-  }, 25000);
-  say('wifiMsg', 'Connecting… The new address will appear on the screen.');
-  try {
-    const r = await fetch('/api/wifi', { method: 'POST', body: ssid + '\n' + $('pass').value });
-    if (!r.ok) { joining = ''; say('wifiMsg', (await r.json()).error, true); }
-  } catch (e) {}
+function updateDock() {
+  var dock = $("upDock"), running = !!active;
+  dock.classList.toggle("hidden", !running || screen === "send" || selecting);
+  if (!running) return;
+  var n = batch.done + 1, pct = Math.round(active.prog * 100);
+  $("upDockLbl").textContent = t("upProg", Math.min(n, batch.total), batch.total, pct) + (active.spd ? " · " + active.spd : "");
+  $("upDockBar").style.width = pct + "%";
+}
+$("upDockX").onclick = function () { queue.forEach(function (j) { if (j.state === "queued") j.state = "cancel"; }); if (active) active.req.abort(); };
+$("pickBtn").onclick = function () { $("fileIn").click(); };
+$("fileIn").onchange = function () { addFiles(this.files, ""); this.value = ""; };
+var drop = $("drop");
+["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+drop.addEventListener("drop", function (e) { e.stopPropagation(); addFiles(e.dataTransfer.files, ""); });
+// файлы с компьютера можно бросить в любое место страницы: в «Browse» — в открытую папку, иначе — в корень
+(function () {
+  var depth = 0, ov = $("dropAll");
+  function hasFiles(e) { var ty = e.dataTransfer && e.dataTransfer.types; return !!ty && Array.prototype.indexOf.call(ty, "Files") >= 0; }
+  window.addEventListener("dragenter", function (e) { if (!hasFiles(e)) return; e.preventDefault(); depth++; ov.classList.add("show"); });
+  window.addEventListener("dragover", function (e) { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  window.addEventListener("dragleave", function (e) { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; ov.classList.remove("show"); } });
+  window.addEventListener("drop", function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; ov.classList.remove("show");
+    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files, screen === "browse" ? cwd : "");
+  });
+})();
+window.addEventListener("beforeunload", function (e) { if (active) { e.preventDefault(); e.returnValue = ""; } });
+
+/* ---------- все файлы ---------- */
+var cwd = "", items = [], selecting = false, sel = {};
+var sortMode = store("cc_sort") || "new";
+$("sort").value = sortMode;
+$("sort").onchange = function () { sortMode = this.value; store("cc_sort", sortMode); renderList(); };
+$("search").oninput = renderList;
+function loadDir(quiet) {
+  if (quiet) {   // фоновое обновление: без блокировки кнопки и без сообщений об ошибках
+    var at = cwd;
+    return api.list(cwd).then(function (r) { if (at === cwd && screen === "browse" && !selecting) { items = r.items || []; renderList(); } }).catch(function () {});
+  }
+  $("refreshBtn").disabled = true;
+  api.list(cwd).then(function (r) { items = r.items || []; renderList(); })
+    .catch(function (e) { if (e.message === "503" || e.message === "usb") { items = []; renderList(); return toast(t("usbBusy")); } if (cwd) { cwd = ""; return loadDir(); } items = []; renderList(); toast(t("offline")); })
+    .then(function () { $("refreshBtn").disabled = false; });
+}
+function sorted() {
+  var q = $("search").value.trim().toLowerCase();
+  var a = items.filter(function (x) { return (!q || x.n.toLowerCase().indexOf(q) >= 0) && (filter === "all" || (!x.d && fkind(x.n) === filter)); });
+  a.sort(function (x, y) {
+    if (x.d !== y.d) return x.d ? -1 : 1;
+    if (sortMode === "name") return x.n.localeCompare(y.n, undefined, { numeric: true });
+    if (sortMode === "size") return y.s - x.s;
+    if (sortMode === "old") return x.t - y.t;
+    return y.t - x.t;
+  });
+  return a;
+}
+var filter = store("cc_filter") || "all";
+function fkind(n) { var ty = typeOf(n), m = { img: "img", vid: "video", doc: "word", xls: "excel", pdf: "pdf" }; return (ty && m[ty.k]) || "other"; }
+function renderFilters() {
+  var counts = { all: 0, img: 0, video: 0, word: 0, excel: 0, pdf: 0, other: 0 };
+  items.forEach(function (x) { if (!x.d) { counts.all++; counts[fkind(x.n)]++; } });
+  if (filter !== "all" && !counts[filter]) filter = "all";
+  var keys = [["all", "fAll"], ["img", "fImg"], ["video", "fVideo"], ["word", "fWord"], ["excel", "fExcel"], ["pdf", "fPdf"], ["other", "fOther"]], html = "";
+  keys.forEach(function (k) {
+    if (k[0] !== "all" && !counts[k[0]]) return;
+    html += '<button class="chip-f' + (filter === k[0] ? " on" : "") + '" data-f="' + k[0] + '">' + esc(t(k[1])) + (counts[k[0]] ? "<span>" + counts[k[0]] + "</span>" : "") + "</button>";
+  });
+  var f = $("filters");
+  f.innerHTML = html;
+  f.classList.toggle("hidden", counts.all === 0);
+  f.querySelectorAll("button").forEach(function (b) { b.onclick = function () { filter = this.getAttribute("data-f"); store("cc_filter", filter); renderList(); }; });
+}
+function renderList() {
+  renderFilters();
+  var c = $("crumbs"), parts = cwd ? cwd.split("/") : [];
+  var html = '<button data-c="">' + esc(t("root")) + "</button>";
+  parts.forEach(function (p, i) { html += " / " + (i === parts.length - 1 ? esc(p) : '<button data-c="' + esc(parts.slice(0, i + 1).join("/")) + '">' + esc(p) + "</button>"); });
+  c.innerHTML = html;
+  $("upDir").style.visibility = cwd ? "visible" : "hidden";
+  var a = sorted();
+  if (!a.length) { $("list").innerHTML = '<div class="empty">' + esc($("search").value || filter !== "all" ? t("nothing") : t("empty")) + "</div>"; return; }
+  $("list").innerHTML = a.map(function (it) {
+    var p = join(cwd, it.n), meta = it.d ? "" : fmtSize(it.s), dt = fmtDate(it.t);
+    if (dt) meta += (meta ? " · " : "") + dt;
+    var right = selecting ? '<span class="tick">' + ico("check") + "</span>" :
+      (it.d ? '<span class="ib lc"></span>' : '<button class="ib dl" data-dl="' + esc(p) + '" aria-label="download">' + ico("down") + "</button>") +
+      '<button class="ib more" data-m="' + esc(p) + '" aria-label="more">' + ico("more") + "</button>";
+    return '<div class="row click' + (sel[p] ? " sel" : "") + '" data-p="' + esc(p) + '" data-d="' + (it.d ? 1 : 0) + '">' + badge(it, p) +
+      '<div class="nm"><b>' + esc(it.n) + "</b><small>" + esc(meta) + "</small></div>" +
+      '<span class="lc s">' + (it.d ? "" : esc(fmtSize(it.s))) + '</span><span class="lc t">' + esc(dt || "") + "</span>" + right + "</div>";
+  }).join("");
+  // шапка колонок — только на широком экране (на телефоне скрыта стилями)
+  if (window.innerWidth >= 1000) $("list").insertAdjacentHTML("afterbegin",
+    '<div class="row lhd"><div class="nm">' + esc(t("colName")) + '</div><span class="lc s">' + esc(t("colSize")) +
+    '</span><span class="lc t">' + esc(t("colDate")) + '</span><span class="gap"></span></div>');
+}
+$("crumbs").onclick = function (e) { var b = e.target.closest("[data-c]"); if (b) { cwd = b.getAttribute("data-c"); loadDir(); pushDir(); } };
+function pushDir() { try { history.pushState({ s: "browse", p: cwd }, ""); } catch (e) {} }
+$("upDir").onclick = function () { history.back(); };
+$("refreshBtn").onclick = loadDir;
+$("list").onclick = function (e) {
+  var d = e.target.closest("[data-dl]");
+  if (d) { var dp = d.getAttribute("data-dl"); return download(dp, dp.split("/").pop()); }
+  var m = e.target.closest("[data-m]");
+  if (m) return menu(m.getAttribute("data-m"));
+  var r = e.target.closest("[data-p]"); if (!r) return;
+  var p = r.getAttribute("data-p"), isDir = r.getAttribute("data-d") === "1";
+  if (selecting) { if (sel[p]) delete sel[p]; else sel[p] = true; renderList(); renderSel(); return; }
+  if (isDir) { cwd = p; $("search").value = ""; loadDir(); pushDir(); }
+  else openFile(p, p.split("/").pop());
 };
-$('log').onclick = () => { location.href = '/api/log'; };
-$('restart').onclick = async () => { try { await fetch('/api/restart', { method: 'POST' }); } catch (e) {} };
+function menu(p) {
+  var name = p.split("/").pop(), it = items.filter(function (x) { return x.n === name; })[0] || {};
+  var acts = [];
+  if (!it.d) acts.push({ label: t("open"), icon: "eye", fn: function () { openFile(p, name); } },
+                      { label: t("download"), icon: "down", fn: function () { download(p, name); } });
+  acts.push({ label: t("rename"), icon: "pen", fn: function () {
+      ask(t("newName"), name).then(function (nn) { if (!nn || nn === name) return;
+      api.ren(p, nn).then(function () { toast(t("renamed")); loadDir(); }).catch(function (e) { toast(t("error", e.message)); }); });
+    } },
+    { label: t("del"), icon: "trash", cls: "danger", fn: function () {
+      sure(t("confirmDel", name), true).then(function () {
+      api.del(p).then(function () { toast(t("deleted")); loadDir(); poll(); }).catch(function (e) { toast(t("error", e.message)); }); });
+    } });
+  sheet(name, acts);
+}
+$("mkdirBtn").onclick = function () {
+  ask(t("newDir"), "").then(function (n) { if (!n) return;
+  api.mkdir(cwd, n.trim()).then(function () { toast(t("created")); loadDir(); }).catch(function (e) { toast(t("error", e.message)); }); });
+};
+$("upHereBtn").onclick = function () { $("hereIn").click(); };
+$("hereIn").onchange = function () { addFiles(this.files, cwd); this.value = ""; };
+
+function renderSel() {
+  var n = Object.keys(sel).length;
+  $("selLbl").textContent = t("selected", n);
+  $("selDock").classList.toggle("hidden", !selecting);
+  $("selBtn").classList.toggle("on", selecting);
+  updateDock();
+}
+function endSelect() { selecting = false; sel = {}; renderSel(); }
+$("selBtn").onclick = function () { selecting = !selecting; sel = {}; renderSel(); renderList(); };
+$("selX").onclick = function () { endSelect(); renderList(); };
+$("selAll").onclick = function () {
+  var a = sorted(), all = a.every(function (x) { return sel[join(cwd, x.n)]; });
+  sel = {}; if (!all) a.forEach(function (x) { sel[join(cwd, x.n)] = true; });
+  renderList(); renderSel();
+};
+$("selDl").onclick = function () {
+  var ps = Object.keys(sel).filter(function (p) { var n = p.split("/").pop(); return items.some(function (x) { return x.n === n && !x.d; }); });
+  ps.forEach(function (p, i) { setTimeout(function () { download(p, p.split("/").pop()); }, i * 900); });
+};
+$("selDel").onclick = function () {
+  var ps = Object.keys(sel); if (!ps.length) return;
+  sure(t("confirmDelN", ps.length), true).then(function () { ps.reduce(function (pr, p) { return pr.then(function () { return api.del(p); }); }, Promise.resolve())
+    .then(function () { toast(t("deleted")); }).catch(function (e) { toast(t("error", e.message)); })
+    .then(function () { endSelect(); loadDir(); poll(); }); });
+};
+
+/* ---------- настройки ---------- */
+function fmtUp(s) {
+  var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + " " + t("days") + " " : "") + (d || h ? h + " " + t("hours") + " " : "") + m + " " + t("mins");
+}
+function renderSettings() {
+  if (!st) return;
+  $("apNote").classList.toggle("hidden", st.mode !== "ap");
+  $("sNet").textContent = st.mode === "ap" ? t("setupMode", st.ap) : st.ssid ? st.ssid + (st.mode === "sta" ? " (" + st.rssi + " dBm)" : "") : t("notConnected");
+  $("sIp").textContent = st.ip ? st.ip : st.mode === "ap" ? "192.168.4.1" : "—";
+  $("sVer").textContent = st.ver || "";
+  renderPaper();
+  renderSync();
+  var s = st.storage;
+  var sdShow = !!(s && (s.sd || s.sdBad));
+  $("sdPanel").classList.toggle("hidden", !sdShow);
+  if (sdShow) $("sdNote").textContent = t(s.sdBad ? "sdBadNote" : "sdOkNote");
+  $("sStor").textContent = s && s.ok ? (s.sd ? t("sd") : t("flash")) + ", " + t("free", fmtSize(s.free), fmtSize(s.total)) : "—";
+  $("sUp").textContent = fmtUp(st.uptime || 0);
+  renderClipFmt();
+  if (document.activeElement !== $("recentSel")) {
+    $("recentSel").innerHTML = [0, 5, 10, 15, 30, 60].map(function (v) {
+      return '<option value="' + v + '">' + (v === 0 ? t("recentOff") : v === 60 ? t("recentMin") : t("recentS", v)) + "</option>"; }).join("");
+    $("recentSel").value = String(st.recentKeep == null ? 30 : st.recentKeep);
+  }
+  if (st.timeOk) {
+    var d = new Date((st.time + st.tz * 60) * 1000);
+    $("sTime").textContent = String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0") + " · " + tzName(st.tz);
+  } else $("sTime").textContent = t("notSet");
+  if (document.activeElement !== $("tzSel")) $("tzSel").value = String(st.tz);
+  $("sReset").textContent = st.lastReset || "—";
+  var nr = st.night || { on: true, min: 240 };
+  $("nrOn").className = "btn" + (nr.on ? "" : " ghost");
+  $("nrOff").className = "btn" + (nr.on ? " ghost" : "");
+  if (document.activeElement !== $("nrTime")) $("nrTime").value = String(Math.floor(nr.min / 60)).padStart(2, "0") + ":" + String(nr.min % 60).padStart(2, "0");
+}
+/* ---------- часы ---------- */
+var TZS = [-720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840];
+function tzName(m) { var a = Math.abs(m); return "UTC" + (m < 0 ? "−" : "+") + Math.floor(a / 60) + (a % 60 ? ":" + String(a % 60).padStart(2, "0") : ""); }
+function phoneTz() { return -new Date().getTimezoneOffset(); }
+function fillTz() {
+  var list = TZS.slice(); if (st && list.indexOf(st.tz) < 0) list.push(st.tz);
+  if (list.indexOf(phoneTz()) < 0) list.push(phoneTz());
+  list.sort(function (a, b) { return a - b; });
+  $("tzSel").innerHTML = list.map(function (m) { return '<option value="' + m + '">' + t("tz") + ": " + tzName(m) + (m === phoneTz() ? " · 📱" : "") + "</option>"; }).join("");
+  if (st) $("tzSel").value = String(st.tz);
+}
+function syncTime(quiet) {
+  return api.time(Math.floor(Date.now() / 1000), phoneTz()).then(function () { if (!quiet) toast(t("timeSet")); poll(); })
+    .catch(function (e) { if (!quiet) toast(t("error", e.message)); });
+}
+$("usbBtn").onclick = function () {
+  var b = this; b.disabled = true;
+  api.usbRefresh().then(function (r) { if (st && st.usb) st.usb.state = r.state; renderUsb(); setTimeout(poll, 800); })
+    .catch(function (e) { toast(t("error", e.message)); }).then(function () { b.disabled = false; });
+};
+function usbModeOf(u) { return u.mode || (u.flash ? "flash" : "charge"); }
+function setUsb(mode) {
+  if (st && st.usb && usbModeOf(st.usb) === mode) return;
+  sure(t("usbConfirm")).then(function () { api.usbMode(mode).then(function () { toast(t("rebooting")); setTimeout(poll, 8000); }).catch(function (e) { toast(t("error", e.message)); }); });
+}
+$("usbMtp").onclick = function () { setUsb("mtp"); };
+$("usbFlash").onclick = function () { setUsb("flash"); };
+$("usbCharge").onclick = function () { setUsb("charge"); };
+$("usbRecBtn").onclick = function () {
+  var b = this; b.disabled = true;
+  api.usbReconnect().then(function () { toast(t("urecDone")); })
+    .catch(function (e) { toast(t("error", e.message)); }).then(function () { setTimeout(function () { b.disabled = false; }, 2000); });
+};
+var sipOpen = false;
+function renderSip() {
+  var m = (st && st.sip) || {};
+  $("sipSw").className = "sw" + (m.on || sipOpen ? " on" : "");
+  $("sipBox").classList.toggle("hidden", !(m.on || sipOpen));
+}
+function sipFill() {
+  var m = (st && st.sip) || {}, ip = (st && st.ip) || "";
+  var gw = m.gw || m.curGw || "", mask = m.mask || m.curMask || "255.255.255.0";
+  var base = (gw || ip).split(".").slice(0, 3).join(".");
+  if (!$("sipIp").value) $("sipIp").value = m.ip || (base ? base + ".251" : "");
+  if (!$("sipMask").value) $("sipMask").value = mask;
+  if (!$("sipGw").value) $("sipGw").value = gw;
+}
+$("sipSw").onclick = function () {
+  var m = (st && st.sip) || {};
+  if (m.on) {
+    api.sip(false).then(function () { toast(t("blRestart")); setTimeout(poll, 9000); }).catch(function (e) { toast(t("error", e.message)); });
+    return;
+  }
+  sipOpen = !sipOpen;
+  if (sipOpen) sipFill();
+  renderSip();
+};
+$("sipSave").onclick = function () {
+  api.sip(true, $("sipIp").value.trim(), $("sipMask").value.trim(), $("sipGw").value.trim())
+    .then(function () { toast(t("blRestart")); setTimeout(function () { location.href = "http://" + $("sipIp").value.trim() + "/"; }, 9000); })
+    .catch(function (e) { toast(/address/.test(e.message) ? t("sipBad") : t("error", e.message)); });
+};
+$("arecSw").onclick = function () {
+  var on = !(st && st.usb && st.usb.arec);
+  api.usbArec(on).then(function () { if (st && st.usb) st.usb.arec = on; renderUsb(); })
+    .catch(function (e) { toast(t("error", e.message)); });
+};
+$("wsyncSw").onclick = function () {
+  var on = !(st && st.usb && st.usb.wsync);
+  api.usbWsync(on).then(function () { if (st && st.usb) st.usb.wsync = on; renderUsb(); })
+    .catch(function (e) { toast(t("error", e.message)); });
+};
+/* ---------- экран, индикатор, звук ---------- */
+var SOUNDS = ["", "Io", "Rhea", "Tethys"];
+function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
+function minOf(v) { var p = (v || "00:00").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }
+function renderPaper() {
+  var p = st && st.paper, se = (st && st.sens) || {};
+  if (!p) return;
+  $("inv0").className = "btn" + (p.inv ? " ghost" : ""); $("inv1").className = "btn" + (p.inv ? "" : " ghost");
+  $("snV").textContent = se.ok ? f1(se.t) + " °C · " + se.h + "%" : "—";
+  if (document.activeElement !== $("toffSel")) {
+    var o = [];
+    for (var v = -100; v <= 50; v += 5) o.push('<option value="' + v + '">' + t("toff") + ": " + (v > 0 ? "+" : v < 0 ? "−" : "") + f1(Math.abs(v) / 10) + " °C</option>");
+    $("toffSel").innerHTML = o.join("");
+    $("toffSel").value = String(se.toff || 0);
+  }
+  $("ledSw").className = "sw" + (p.led ? " on" : "");
+  $("sndSw").className = "sw" + (p.snd ? " on" : "");
+  $("sndBox").classList.toggle("hidden", !p.snd);
+  if (document.activeElement !== $("nSound")) {
+    $("nSound").innerHTML = SOUNDS.map(function (n) { return '<option value="' + n + '">' + t("nsound") + ": " + (n || t("bell")) + "</option>"; }).join("");
+    $("nSound").value = p.nsf || "";
+  }
+  if (document.activeElement !== $("nVol")) { $("nVol").value = p.vol; $("nVolV").textContent = p.vol + "%"; }
+  $("quietSw").className = "sw" + (p.quiet ? " on" : "");
+  $("quietBox").classList.toggle("hidden", !p.quiet);
+  if (document.activeElement !== $("qF")) $("qF").value = hhmm(p.qf);
+  if (document.activeElement !== $("qT")) $("qT").value = hhmm(p.qt);
+}
+function savePaper(k, v) {
+  return api.paper(k + "=" + enc(v === true ? 1 : v === false ? 0 : v)).then(function () {
+    if (st && k === "toff" && st.sens) st.sens.toff = v; else if (st && st.paper) st.paper[k] = v;
+    renderPaper(); toast(t("nightSaved"));
+  }).catch(function (e) { toast(t("error", e.message)); });
+}
+function flip(id, k) { $(id).onclick = function () { if (st && st.paper) savePaper(k, !st.paper[k]); }; }
+flip("ledSw", "led"); flip("sndSw", "snd"); flip("quietSw", "quiet");
+$("inv0").onclick = function () { savePaper("inv", false); };
+$("inv1").onclick = function () { savePaper("inv", true); };
+$("toffSel").onchange = function () { var v = +this.value; this.blur(); savePaper("toff", v); };
+function playSound() { return api.sound($("nSound").value).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); }); }
+$("nSound").onchange = function () { var v = this.value; this.blur(); savePaper("nsf", v).then(playSound); };
+$("nSoundPlay").onclick = playSound;
+$("nVol").oninput = function () { $("nVolV").textContent = this.value + "%"; };
+$("nVol").onchange = function () { var v = +this.value; this.blur(); savePaper("vol", v).then(playSound); };
+timeDone($("qF"), function () { savePaper("qf", minOf(this.value)); });
+timeDone($("qT"), function () { savePaper("qt", minOf(this.value)); });
+/* ---------- синхронизация с кубиком ---------- */
+function agoLong(s) { return s < 3600 ? ago(s) : s < 86400 ? t("agoH", Math.floor(s / 3600)) : t("agoD", Math.floor(s / 86400)); }
+function renderSync() {
+  var y = st && st.sync;
+  if (!y) return;
+  $("sySw").className = "sw" + (y.on ? " on" : "");
+  $("syConn").textContent = y.conn ? t("syYes") + (y.ip ? " · " + y.ip : "") : y.seen >= 0 ? t("syNoSeen", agoLong(y.seen)) : t("syNo");
+  $("syLast").textContent = y.last ? agoLong(Math.max(0, st.time - y.last)) + (y.n ? " · " + t("syN", y.n) : "") : t("syNever");
+  var tx = y.on && y.st && y.st !== "ok" ? t("sy_" + y.st) : "";
+  $("sySt").textContent = tx; $("sySt").classList.toggle("hidden", !tx);
+  $("syNow").disabled = !y.on || !y.conn;
+  if (document.activeElement !== $("syIv")) {
+    var l = [0, 5, 15, 30, 60, 180]; if (l.indexOf(y.iv) < 0) l.push(y.iv);
+    $("syIv").innerHTML = l.map(function (m) { return '<option value="' + m + '">' + (m ? t("syEach", m) : t("syAt")) + "</option>"; }).join("");
+    $("syIv").value = String(y.iv);
+  }
+  if (document.activeElement !== $("syHost")) $("syHost").value = y.host || "";
+}
+function saveSync(o, msg) { api.sync(o).then(function () { toast(t(msg || "nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); poll(); }); }
+$("sySw").onclick = function () { if (st && st.sync) saveSync({ on: st.sync.on ? 0 : 1 }); };
+$("syIv").onchange = function () { var v = +this.value; this.blur(); saveSync({ iv: v }); };
+$("syNow").onclick = function () { saveSync({ now: 1 }, "syGo"); };
+$("syHost").onkeydown = function (e) { if (e.key === "Enter") this.blur(); };
+$("syHost").onchange = function () { saveSync({ host: this.value.trim() }); };
+/* ---------- ночная перезагрузка ---------- */
+function saveNight(on) {
+  var v = ($("nrTime").value || "04:00").split(":"), min = (+v[0]) * 60 + (+v[1] || 0);
+  if (on === undefined) on = st && st.night ? st.night.on : true;
+  if (st) st.night = { on: on, min: min };
+  renderSettings();
+  api.night(on, min).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+}
+function renderClipFmt() {
+  var d = st && st.clipFmt === "docx";
+  $("cfTxt").className = "btn" + (d ? " ghost" : ""); $("cfDocx").className = "btn" + (d ? "" : " ghost");
+}
+function setClipFmt(f) {
+  api.clipFmt(f).then(function () { if (st) st.clipFmt = f; renderClipFmt(); toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+}
+$("cfTxt").onclick = function () { setClipFmt("txt"); };
+$("cfDocx").onclick = function () { setClipFmt("docx"); };
+$("clipClear").onclick = function () {
+  var b = this; b.disabled = true;
+  $("clipText").value = "";
+  api.clipSet("").then(function () { toast(t("clipCleared")); })
+    .catch(function (e) { toast(e.message === "503" || e.message === "usb" ? t("usbBusy") : t("error", e.message)); })
+    .then(function () { b.disabled = false; });
+};
+$("recentSel").onchange = function () {
+  var v = +this.value;
+  api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
+};
+function minOf(v) { var p = (v || "00:00").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }
+$("nrOn").onclick = function () { saveNight(true); };
+$("nrOff").onclick = function () { saveNight(false); };
+timeDone($("nrTime"), function () { saveNight(); });
+/* ---------- буфер обмена ---------- */
+var clipLoaded = false;
+function loadClip() {
+  if (document.activeElement === $("clipText")) return;
+  api.clipGet().then(function (txt) { $("clipText").value = txt; clipLoaded = true; }).catch(function () {});
+}
+$("clipSend").onclick = function () {
+  var b = this; b.disabled = true;
+  api.clipSet($("clipText").value).then(function () { toast(t("clipSent")); })
+    .catch(function (e) { toast(e.message === "503" || e.message === "usb" ? t("usbBusy") : t("error", e.message)); })
+    .then(function () { b.disabled = false; });
+};
+$("timeBtn").onclick = function () { syncTime(false); };
+$("tzSel").onchange = function () { var v = +this.value; api.time(0, v).then(function () { toast(t("timeSet")); poll(); }).catch(function (e) { toast(t("error", e.message)); }); };
+$("scanBtn").onclick = function () {
+  var btn = this; btn.disabled = true; btn.lastChild.textContent = t("scanning");
+  api.scan().then(function (list) {
+    $("nets").innerHTML = list.map(function (n) {
+      return '<button class="net" data-s="' + esc(n.ssid) + '">' + ico(n.open ? "wifi" : "lock") + "<b>" + esc(n.ssid) + "</b><small>" + n.rssi + " dBm</small></button>";
+    }).join("");
+  }).catch(function (e) { toast(t("error", e.message)); })
+    .then(function () { btn.disabled = false; btn.lastChild.textContent = t("scan"); });
+};
+$("nets").onclick = function (e) {
+  var b = e.target.closest("[data-s]"); if (!b) return;
+  $("joinBox").classList.remove("hidden"); $("jSsid").value = b.getAttribute("data-s"); $("jPass").value = ""; $("jPass").focus();
+};
+$("manualBtn").onclick = function () { $("joinBox").classList.remove("hidden"); $("jSsid").value = ""; $("jSsid").focus(); };
+$("joinBtn").onclick = function () {
+  var s = $("jSsid").value.trim(), p = $("jPass").value;
+  if (!s) return $("jSsid").focus();
+  api.join(s, p).then(function () { toast(t("joining", s)); $("joinBox").classList.add("hidden"); setTimeout(poll, 4000); })
+    .catch(function (e) { toast(t("error", e.message)); });
+};
+$("forgetBtn").onclick = function () { sure(t("confirmForget"), true).then(function () { api.forget().then(poll).catch(function (e) { toast(t("error", e.message)); }); }); };
+$("sdFmtBtn").onclick = function () {
+  sure(t("sdConfirm"), true).then(function () {
+    api.sdFormat().then(function () { toast(t("sdFmtGo")); setTimeout(poll, 60000); }).catch(function (e) { toast(t("error", e.message)); });
+  });
+};
+function openText(url) { if (demo) return toast(t("demo")); window.open(url + "?t=" + Date.now(), "_blank"); }
+$("logBtn").onclick = function () { openText("/api/log"); };
+$("journalBtn").onclick = function () { openText("/api/journal"); };
+// Быстрое копирование: загружаем текст в поле и сразу копируем; если браузер не дал
+// скопировать без нового нажатия (iPhone по http), текст остаётся в поле с кнопкой «Скопировать».
+function copyText(ta, ok, fail) {
+  var txt = ta.value;
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt).then(ok, legacy); return; }
+  legacy();
+  function legacy() { ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); var r = false; try { r = document.execCommand("copy"); } catch (e) {} if (r) ok(); else fail(); ta.blur(); }
+}
+function copyFrom(url) {
+  if (demo) return toast(t("demo"));
+  toast(t("loading"));
+  fetch(url + "?t=" + Date.now()).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (txt) {
+    var ta = $("logText"); ta.value = txt; $("logBox").classList.remove("hidden");
+    copyText(ta, function () { toast(t("clipCopied")); }, function () { toast(t("copyAgain")); });
+  }).catch(function (e) { toast(t("error", e.message)); });
+}
+$("logCopy").onclick = function () { copyFrom("/api/log"); };
+$("journalCopy").onclick = function () { copyFrom("/api/journal"); };
+$("logBoxCopy").onclick = function () { copyText($("logText"), function () { toast(t("clipCopied")); }, function () { toast(t("copyAgain")); }); };
+$("rebootBtn").onclick = function () { sure(t("confirmReboot")).then(function () { api.reboot().then(function () { toast(t("rebooting")); }); }); };
+$("otaBtn").onclick = function () { $("otaIn").click(); };
+$("otaIn").onchange = function () {
+  var f = this.files[0]; this.value = "";
+  if (!f) return;
+  sure(t("fwConfirm", f.name)).then(function () {
+  var bar = $("otaBar"), note = $("otaNote"), btn = $("otaBtn");
+  bar.classList.remove("hidden"); btn.disabled = true;
+  api.ota(f, function (p) { bar.firstChild.style.width = Math.round(p * 100) + "%"; note.textContent = t("fwUp", Math.round(p * 100)); })
+    .promise.then(function () { note.textContent = t("fwDone"); setTimeout(function () { location.reload(); }, 15000); })
+    .catch(function (e) { note.textContent = t("error", e.message); btn.disabled = false; bar.classList.add("hidden"); }); });
+};
+
+/* ---------- старт ---------- */
+applyTheme(); applyLang();
+try { history.replaceState({ s: "home" }, ""); } catch (e) {}
+show("home", true);
+poll();
+setInterval(function () { if (!document.hidden && !active) poll(); }, 3000);
+fillTz();
+api.status().then(function (s) {
+  st = s; fillTz();
+  if (!s.timeOk) syncTime(true);     // у кубика нет времени — берём с телефона
+  if (s.mode === "ap") show("settings");
+}).catch(function () {});
+})();
 </script>
 </body>
 </html>

@@ -1,0 +1,13 @@
+// Надёжность платы: журнал сбоев на карте, контроль памяти, ночная перезагрузка.
+#pragma once
+#include <stdbool.h>
+
+void health_init(void);                       // после storage_init(): записать в журнал причину прошлого перезапуска
+void health_log(const char *fmt, ...);        // строка в журнал .cube/log.txt (с местным временем)
+void health_poll(void);                       // из главного цикла, раз в 0.5 с
+const char *health_last_reset(void);          // причина последнего перезапуска (для страницы)
+bool health_planned_start(void);              // плата сама перезапустилась по плану (ночью, мало памяти) — до health_init()
+
+// Ночная перезагрузка: включена ли и во сколько (минуты от полуночи, местное время)
+void health_night_get(bool *on, int *minute);
+void health_night_set(bool on, int minute);
