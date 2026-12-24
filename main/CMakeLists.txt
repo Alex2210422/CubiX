@@ -22,15 +22,16 @@ idf_component_register(
         "imu.c"
         "sensors.c"
         "media.c"
+        "smb_share.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
     EMBED_FILES "sounds/io.ima" "sounds/rhea.ima" "sounds/tethys.ima" "sounds/timer.ima" "sounds/argon.ima"
-                "img/splash.l8" "img/cubix.ico"
+                "img/splash.l8" "img/cubix.ico" "img/apple-touch-icon.png"
     REQUIRES
         esp_wifi esp_netif esp_event nvs_flash esp_http_server app_update
         esp_timer fatfs vfs wear_levelling sdmmc esp_driver_sdmmc esp_driver_gpio esp_driver_i2c esp_driver_tsens
-        lwip json esp_app_format esp_partition XPowersLib espressif__esp_tinyusb bt
+        lwip espressif__cjson esp_app_format esp_partition XPowersLib espressif__esp_tinyusb bt smb_server
 )
 
 # lvgl.h подключается напрямую (нужно для файлов шрифтов)

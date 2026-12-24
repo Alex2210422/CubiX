@@ -30,7 +30,9 @@
 #include "ble.h"
 #include "imu.h"
 #include "sensors.h"
+#include "smb_share.h"
 #include "driver/temperature_sensor.h"
+#include "esp_timer.h"
 
 static const char *TAG = "main";
 static bool s_display_ok = false;
@@ -83,6 +85,13 @@ static void temp_log(void)
                ui_is_lit() ? ui_bright_now() : 0, ui_is_lit() ? "" : " (off)", sensors_lux_ok() ? (int)lroundf(sensors_lux()) : -1);
 }
 
+#define PWR_DOUBLE_US (350 * 1000)
+static esp_timer_handle_t s_pwr_timer;
+static void pwr_single_cb(void *arg)
+{
+    if (LOCK()) { ui_toggle_screen(); UNLOCK(); }
+}
+
 static void on_button(btn_id_t id, btn_event_t ev)
 {
     if (ev != BTN_REPEAT) ESP_LOGI(TAG, "Button %d %s", id, ev == BTN_LONG ? "long" : "short");
@@ -104,7 +113,11 @@ static void on_button(btn_id_t id, btn_event_t ev)
         bool fwd = (id == BTN_KEY) != keys_swapped();
         if (ev == BTN_SHORT) ble_music_cmd(fwd ? 3 : 4);
         else if (ev == BTN_REPEAT) ble_music_cmd(fwd ? 5 : 6);   // каждые 0,25 с удержания
-        if (LOCK()) { lv_display_trigger_activity(NULL); UNLOCK(); }
+        if (LOCK()) {
+            if (ev == BTN_REPEAT || ev == BTN_LONG) ui_vol_flash();   // громкость меняется — полоска у кнопок
+            lv_display_trigger_activity(NULL);
+            UNLOCK();
+        }
         return;
     }
     // Проигрыватель «Files»: KEY — громче, BOOT — тише (держать — дальше); PWR — пауза
@@ -156,7 +169,11 @@ static void on_button(btn_id_t id, btn_event_t ev)
         }
         break;
     case BTN_PWR:
-        if (ev == BTN_SHORT) ui_toggle_screen();
+        // одно нажатие — погасить/зажечь (через 0,35 с, ждём второго); два быстрых — бегущие часы
+        if (ev == BTN_SHORT) {
+            if (esp_timer_is_active(s_pwr_timer)) { esp_timer_stop(s_pwr_timer); ui_saver_now(); }
+            else esp_timer_start_once(s_pwr_timer, PWR_DOUBLE_US);
+        }
         break;
     case BTN_BOOT:
         if (ev != BTN_SHORT || !ui_files_boot()) ui_wake();   // на часах — «Files», в «Files» — закрыть
@@ -230,6 +247,8 @@ void app_main(void)
     sensors_init();             // свет BH1750, температура BME280/BMP280 (если припаяны)
     ram_step("pmu+clock");
 
+    const esp_timer_create_args_t pt = { .callback = pwr_single_cb, .name = "pwr" };
+    esp_timer_create(&pt, &s_pwr_timer);
     buttons_start(on_button);
     storage_init();
     ram_step("storage+usb");
@@ -237,6 +256,8 @@ void app_main(void)
     ram_step("health");
     wifi_mgr_start();
     ram_step("wifi");
+    smb_share_init();    // сетевой диск (если включён): раньше веб-сервера, пока есть цельные куски памяти
+    ram_step("smb");
     web_server_start();
     ram_step("web");
     xTaskCreate(confirm_firmware_task, "fw_confirm", 3072, NULL, 2, NULL);
@@ -246,7 +267,7 @@ void app_main(void)
     esp_task_wdt_add(NULL);
     uint32_t n = 0;
     while (1) {
-        if (n % 10 == 0) pmu_poll();                 // раз в 5 с
+        if (n % 10 == 0) { pmu_poll(); wifi_mgr_power_poll(); }   // раз в 5 с
         if (n % 4 == 1) sensors_poll();              // датчики — раз в 2 с
         if (n % 120 == 61) temp_log();               // раз в минуту — строка для подбора поправки температуры
         if (n % 60 == 30) storage_update_usage();    // раз в 30 с

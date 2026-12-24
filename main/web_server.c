@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -36,6 +37,7 @@
 #include "sensors.h"
 #include "nvs.h"
 #include "pmu.h"
+#include "smb_share.h"
 
 static const char *TAG = "web";
 static const char *usb_state_name(usb_state_t s);
@@ -50,7 +52,8 @@ static int s_io_cur = 8 * 1024;
 #define IO_BUF_SIZE   s_io_cur
 static void *io_buf_alloc(void)
 {
-    if (!ble_enabled()) {
+    // Сетевой диск занимает ту же внутреннюю память, что освобождает Bluetooth: тогда буфер маленький
+    if (!ble_enabled() && !smb_share_running()) {
         void *p = heap_caps_malloc(32 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         if (p) { s_io_cur = 32 * 1024; return p; }
         p = heap_caps_malloc(16 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -66,6 +69,8 @@ static void *io_buf_alloc(void)
 static int s_recent_keep = -1;  // секунды, читается из NVS при первом обращении
 
 static bool recent_keep_ok(int v) { return v == 0 || v == 5 || v == 10 || v == 15 || v == 30 || v == 60; }
+
+static int clip_fmt(void);
 
 static int recent_keep(void)
 {
@@ -232,6 +237,26 @@ static esp_err_t h_index(httpd_req_t *req)
     return httpd_resp_send(req, index_html_start, index_html_end - index_html_start - 1);
 }
 
+// Значок для «На экран Домой» на iPhone и значок вкладки
+extern const uint8_t touch_icon_start[] asm("_binary_apple_touch_icon_png_start");
+extern const uint8_t touch_icon_end[]   asm("_binary_apple_touch_icon_png_end");
+extern const uint8_t fav_ico_start[]    asm("_binary_cubix_ico_start");
+extern const uint8_t fav_ico_end[]      asm("_binary_cubix_ico_end");
+
+static esp_err_t h_touch_icon(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "image/png");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(req, (const char *)touch_icon_start, touch_icon_end - touch_icon_start);
+}
+
+static esp_err_t h_favicon(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "image/x-icon");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=86400");
+    return httpd_resp_send(req, (const char *)fav_ico_start, fav_ico_end - fav_ico_start);
+}
+
 static const char *mode_name(net_mode_t m)
 {
     switch (m) {
@@ -287,6 +312,22 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddStringToObject(u, "state", usb_state_name(storage_usb_state()));
     cJSON_AddBoolToObject(u, "wsync", usb_wsync_get());
     cJSON_AddBoolToObject(u, "arec", usb_arec_get());
+    {
+        bool son; char a[16], m[16], g[16];
+        wifi_mgr_static_ip(&son, a, m, g, sizeof(a));
+        cJSON *si = cJSON_AddObjectToObject(r, "sip");
+        cJSON_AddBoolToObject(si, "on", son);
+        cJSON_AddStringToObject(si, "ip", a);
+        cJSON_AddStringToObject(si, "mask", m);
+        cJSON_AddStringToObject(si, "gw", g);
+        wifi_mgr_current_net(m, g, sizeof(m));
+        cJSON_AddStringToObject(si, "curMask", m);
+        cJSON_AddStringToObject(si, "curGw", g);
+    }
+    cJSON *sm = cJSON_AddObjectToObject(r, "smb");
+    cJSON_AddBoolToObject(sm, "on", smb_share_enabled());
+    cJSON_AddBoolToObject(sm, "run", smb_share_running());
+    cJSON_AddStringToObject(sm, "err", smb_share_error());
 
     cJSON *rec = cJSON_AddArrayToObject(r, "recent");
     uint32_t now = app_millis();
@@ -303,6 +344,7 @@ static esp_err_t h_status(httpd_req_t *req)
     }
     xSemaphoreGive(s_recent_lock);
     cJSON_AddNumberToObject(r, "recentKeep", keep);
+    cJSON_AddStringToObject(r, "clipFmt", clip_fmt() ? "docx" : "txt");
     cJSON_AddBoolToObject(r, "mute", audio_muted());
     int face, dim, off; bool night;
     ui_screen_get(&face, &dim, &off, &night);
@@ -329,6 +371,8 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddBoolToObject(sc, "arot", ui_arot_get());
     cJSON_AddBoolToObject(sc, "imu", imu_present());
     cJSON_AddBoolToObject(sc, "abr", ui_abr_get());
+    cJSON_AddNumberToObject(sc, "abmn", ui_abr_min());
+    cJSON_AddNumberToObject(sc, "abmx", ui_abr_max());
     cJSON_AddNumberToObject(sc, "brNow", ui_bright_now());
     {
         cJSON *se = cJSON_AddObjectToObject(r, "sens");
@@ -346,7 +390,11 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddBoolToObject(se, "auto", sensors_auto_get());
         cJSON_AddNumberToObject(se, "poff", sensors_poff_get());
     }
-    cJSON_AddNumberToObject(sc, "ssbr", ui_saver_br_get());
+    cJSON_AddNumberToObject(sc, "ssbp", ui_saver_br_get());
+    cJSON_AddNumberToObject(sc, "ssc", ui_saver_col_get());
+    cJSON_AddNumberToObject(sc, "sss", ui_saver_style_get());
+    cJSON_AddNumberToObject(sc, "ssz", ui_saver_size_get());
+    cJSON_AddBoolToObject(sc, "sstp", ui_saver_temp_get());
     cJSON_AddNumberToObject(sc, "acc", ui_accent_get());
     cJSON_AddBoolToObject(sc, "ctime", ui_ctime_get());
     {
@@ -499,9 +547,9 @@ static esp_err_t h_file(httpd_req_t *req)
     const char *name = strrchr(fp, '/') ? strrchr(fp, '/') + 1 : fp;
     char ctype[96];
     content_type_for(name, ctype, sizeof(ctype));
-    // Настоящий тип и при скачивании: iPhone тогда показывает PDF/фото/документ, а не «данные»,
-    // а «attachment» ниже всё равно просит браузер сохранить файл
-    httpd_resp_set_type(req, ctype);
+    // Скачивание — «просто данные»: иначе Safari на iPhone открывает PDF/фото просмотром вместо «Загрузить?».
+    // Имя с расширением (.pdf и т.д.) остаётся в Content-Disposition, так что в «Файлах» он будет как надо
+    httpd_resp_set_type(req, download ? "application/octet-stream" : ctype);
 
     // Content-Disposition: ASCII-запасное имя + настоящее имя в UTF-8 (для кириллицы)
     char *cd = malloc(1024);
@@ -964,6 +1012,39 @@ static esp_err_t h_mute(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/wifi/ip?on=1&ip=&mask=&gw= | on=0 — постоянный адрес, с перезапуском
+static esp_err_t h_wifi_ip(httpd_req_t *req)
+{
+    char v[4], ip[20] = "", mask[20] = "", gw[20] = "";
+    if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
+    bool on = v[0] == '1';
+    if (on) {
+        get_param(req, "ip", ip, sizeof(ip));
+        get_param(req, "mask", mask, sizeof(mask));
+        get_param(req, "gw", gw, sizeof(gw));
+    }
+    if (wifi_mgr_set_static_ip(on, ip, mask, gw) != ESP_OK) return send_err(req, "400 Bad Request", "bad address");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true,\"reboot\":true}");
+    reboot_later(1000);
+    return ESP_OK;
+}
+
+// POST /api/smb?on=0|1 — сетевой диск (SMB)
+static esp_err_t h_smb(httpd_req_t *req)
+{
+    char v[4];
+    if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
+    bool on = v[0] == '1';
+    smb_share_set(on);
+    // Включение и выключение — с перезапуском: при старте сервер получает память раньше всех,
+    // а буферы Wi-Fi выбираются под него
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true,\"reboot\":true}");
+    reboot_later(1000);
+    return ESP_OK;
+}
+
 // POST /api/usb/arec?on=0|1 — переподключаться самому, если кубик проспал пробуждение USB
 static esp_err_t h_usb_arec(httpd_req_t *req)
 {
@@ -1034,7 +1115,16 @@ static esp_err_t h_screen(httpd_req_t *req)
     if (get_param(req, "saver", v, sizeof(v))) ui_saver_set(atoi(v) != 0);
     if (get_param(req, "arot", v, sizeof(v))) ui_arot_set(atoi(v) != 0);
     if (get_param(req, "abr", v, sizeof(v))) ui_abr_set(atoi(v) != 0);
-    if (get_param(req, "ssbr", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    {
+        char v2[8];
+        if (get_param(req, "abmn", v, sizeof(v)) && get_param(req, "abmx", v2, sizeof(v2)) && !ui_abr_limits_set(atoi(v), atoi(v2)))
+            return send_err(req, "400 Bad Request", "bad value");
+    }
+    if (get_param(req, "ssbp", v, sizeof(v)) && !ui_saver_br_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "ssc", v, sizeof(v)) && !ui_saver_col_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "sss", v, sizeof(v)) && !ui_saver_style_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "ssz", v, sizeof(v)) && !ui_saver_size_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
+    if (get_param(req, "sstp", v, sizeof(v))) ui_saver_temp_set(atoi(v) != 0);
     if (get_param(req, "acc", v, sizeof(v)) && !ui_accent_set(atoi(v))) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "ctime", v, sizeof(v))) ui_ctime_set(atoi(v) != 0);
     {
@@ -1166,16 +1256,178 @@ static esp_err_t h_recent(httpd_req_t *req)
 /* ------------------------------------------------------------------ буфер обмена */
 
 #define CLIP_NAME "Clipboard.txt"
+#define CLIP_DOCX "Clipboard.docx"
+#define CLIP_COPY ".cube/clip.txt"      // текст для веб-страницы, когда файл сохраняется как Word
 #define CLIP_MAX  (64 * 1024)
+
+// Формат файла буфера обмена: 0 — TXT, 1 — Word (DOCX). NVS web/clipfmt
+static int s_clip_fmt = -1;
+static int clip_fmt(void)
+{
+    if (s_clip_fmt < 0) {
+        s_clip_fmt = 0;
+        nvs_handle_t h; uint8_t v;
+        if (nvs_open("web", NVS_READONLY, &h) == ESP_OK) {
+            if (nvs_get_u8(h, "clipfmt", &v) == ESP_OK && v <= 1) s_clip_fmt = v;
+            nvs_close(h);
+        }
+    }
+    return s_clip_fmt;
+}
+
+// POST /api/clipfmt?f=txt|docx
+static esp_err_t h_clipfmt(httpd_req_t *req)
+{
+    char v[8];
+    if (!get_param(req, "f", v, sizeof(v))) return send_err(req, "400 Bad Request", "f");
+    s_clip_fmt = strcmp(v, "docx") == 0 ? 1 : 0;
+    nvs_handle_t h;
+    if (nvs_open("web", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "clipfmt", (uint8_t)s_clip_fmt);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    return send_ok(req);
+}
+
+// ---- Простейший Word-файл: ZIP без сжатия из трёх частей, текст по строкам в абзацы
+static uint32_t crc32_buf(const uint8_t *p, size_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *p++;
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+    }
+    return ~c;
+}
+
+static void put16(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
+static void put32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
+
+typedef struct { const char *name; const uint8_t *data; size_t len; uint32_t crc, off; } zent_t;
+
+static const char DOCX_TYPES[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+    "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+    "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+    "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
+    "</Types>";
+static const char DOCX_RELS[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+    "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>"
+    "</Relationships>";
+
+// Собирает DOCX в PSRAM. Возвращает буфер (free) и длину в *out_len, или NULL.
+static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
+{
+    static const char head[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>";
+    static const char tail[] = "</w:body></w:document>";
+    static const char p_on[] = "<w:p><w:r><w:t xml:space=\"preserve\">";
+    static const char p_off[] = "</w:t></w:r></w:p>";
+    size_t cap = n * 6 + (n + 1) * (sizeof(p_on) + sizeof(p_off) + 16) + sizeof(head) + sizeof(tail);
+    char *doc = heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    if (!doc) return NULL;
+    size_t d = 0;
+#define DPUT(str) do { size_t l_ = strlen(str); memcpy(doc + d, str, l_); d += l_; } while (0)
+    DPUT(head);
+    DPUT(p_on);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = txt[i];
+        if (c == '\r') { if (i + 1 < n && txt[i + 1] == '\n') continue; c = '\n'; }
+        if (c == '\n') { DPUT(p_off); DPUT(p_on); }
+        else if (c == '\t') DPUT("</w:t><w:tab/><w:t xml:space=\"preserve\">");
+        else if (c == '&') DPUT("&amp;");
+        else if (c == '<') DPUT("&lt;");
+        else if (c == '>') DPUT("&gt;");
+        else if (c < 0x20) continue;
+        else doc[d++] = c;
+    }
+    DPUT(p_off);
+    DPUT(tail);
+#undef DPUT
+
+    zent_t e[3] = {
+        { "[Content_Types].xml", (const uint8_t *)DOCX_TYPES, sizeof(DOCX_TYPES) - 1 },
+        { "_rels/.rels",         (const uint8_t *)DOCX_RELS,  sizeof(DOCX_RELS) - 1 },
+        { "word/document.xml",   (const uint8_t *)doc,        d },
+    };
+    size_t total = 22;
+    for (int i = 0; i < 3; i++) total += 30 + 46 + 2 * strlen(e[i].name) + e[i].len;
+    uint8_t *z = heap_caps_malloc(total, MALLOC_CAP_SPIRAM);
+    if (!z) { free(doc); return NULL; }
+
+    // время файла для ZIP (DOS)
+    uint16_t dtime = 0, ddate = (1 << 5) | 1;
+    time_t now = time(NULL);
+    struct tm tm;
+    if (now > 1700000000 && localtime_r(&now, &tm)) {
+        dtime = (tm.tm_hour << 11) | (tm.tm_min << 5) | (tm.tm_sec / 2);
+        ddate = ((tm.tm_year - 80) << 9) | ((tm.tm_mon + 1) << 5) | tm.tm_mday;
+    }
+    size_t o = 0;
+    for (int i = 0; i < 3; i++) {
+        size_t nl = strlen(e[i].name);
+        e[i].crc = crc32_buf(e[i].data, e[i].len);
+        e[i].off = o;
+        uint8_t *h = z + o;
+        memset(h, 0, 30);
+        put32(h, 0x04034b50); put16(h + 4, 20); put16(h + 6, 0x0800); put16(h + 8, 0);
+        put16(h + 10, dtime); put16(h + 12, ddate);
+        put32(h + 14, e[i].crc); put32(h + 18, e[i].len); put32(h + 22, e[i].len);
+        put16(h + 26, nl); put16(h + 28, 0);
+        memcpy(h + 30, e[i].name, nl);
+        memcpy(h + 30 + nl, e[i].data, e[i].len);
+        o += 30 + nl + e[i].len;
+    }
+    size_t cd = o;
+    for (int i = 0; i < 3; i++) {
+        size_t nl = strlen(e[i].name);
+        uint8_t *h = z + o;
+        memset(h, 0, 46);
+        put32(h, 0x02014b50); put16(h + 4, 20); put16(h + 6, 20); put16(h + 8, 0x0800); put16(h + 10, 0);
+        put16(h + 12, dtime); put16(h + 14, ddate);
+        put32(h + 16, e[i].crc); put32(h + 20, e[i].len); put32(h + 24, e[i].len);
+        put16(h + 28, nl);
+        put32(h + 42, e[i].off);
+        memcpy(h + 46, e[i].name, nl);
+        o += 46 + nl;
+    }
+    uint8_t *h = z + o;
+    memset(h, 0, 22);
+    put32(h, 0x06054b50); put16(h + 8, 3); put16(h + 10, 3);
+    put32(h + 12, o - cd); put32(h + 16, cd);
+    o += 22;
+    free(doc);
+    *out_len = o;
+    return z;
+}
+
+// Записать во временный файл и подменить (при сбое старый не пропадёт)
+static bool write_replace(const char *path, const void *data, size_t len)
+{
+    char tmp[PATH_MAX_LEN];
+    snprintf(tmp, sizeof(tmp), "%s/.clip.part", storage_root());
+    FILE *f = fopen(tmp, "wb");
+    bool ok = f && fwrite(data, 1, len, f) == len;
+    if (f) fclose(f);
+    if (ok) { remove(path); ok = rename(tmp, path) == 0; }
+    if (!ok) remove(tmp);
+    return ok;
+}
 
 // GET /api/clip — текст из файла «Буфер обмена.txt» (его можно поменять и с компьютера)
 static esp_err_t h_clip_get(httpd_req_t *req)
 {
     char path[PATH_MAX_LEN];
-    if (!full_path(CLIP_NAME, path, sizeof(path))) return send_err(req, "400 Bad Request", "bad path");
+    if (!full_path(clip_fmt() ? CLIP_COPY : CLIP_NAME, path, sizeof(path))) return send_err(req, "400 Bad Request", "bad path");
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     FILE *f = fopen(path, "rb");
+    if (!f && full_path(clip_fmt() ? CLIP_NAME : CLIP_COPY, path, sizeof(path))) f = fopen(path, "rb");  // формат только что сменили
     if (!f) return httpd_resp_sendstr(req, "");
     char *buf = malloc(CLIP_MAX);
     size_t n = buf ? fread(buf, 1, CLIP_MAX, f) : 0;
@@ -1190,10 +1442,11 @@ static esp_err_t h_clip_get(httpd_req_t *req)
 static esp_err_t h_clip_set(httpd_req_t *req)
 {
     if (req->content_len > CLIP_MAX) return send_err(req, "413 Payload Too Large", "too big");
-    char path[PATH_MAX_LEN], tmp[PATH_MAX_LEN];
-    if (!full_path(CLIP_NAME, path, sizeof(path))) return send_err(req, "400 Bad Request", "bad path");
-    snprintf(tmp, sizeof(tmp), "%s/.clip.part", storage_root());
-    char *buf = malloc(req->content_len + 1);
+    bool docx = clip_fmt() == 1;
+    char path[PATH_MAX_LEN], other[PATH_MAX_LEN];
+    if (!full_path(docx ? CLIP_DOCX : CLIP_NAME, path, sizeof(path)) ||
+        !full_path(docx ? CLIP_NAME : CLIP_DOCX, other, sizeof(other))) return send_err(req, "400 Bad Request", "bad path");
+    char *buf = heap_caps_malloc(req->content_len + 1, MALLOC_CAP_SPIRAM);
     if (!buf) return httpd_resp_send_500(req);
     size_t got = 0;
     int timeouts = 0;
@@ -1204,16 +1457,30 @@ static esp_err_t h_clip_set(httpd_req_t *req)
         timeouts = 0;
         got += r;
     }
-    FILE *f = fopen(tmp, "wb");
-    bool ok = f && fwrite(buf, 1, got, f) == got;
-    if (f) fclose(f);
+    bool ok;
+    if (docx) {
+        size_t zl = 0;
+        uint8_t *z = docx_build(buf, got, &zl);
+        ok = z && write_replace(path, z, zl);
+        free(z);
+        if (ok) {                       // текст для страницы — в служебной папке
+            char cp[PATH_MAX_LEN];
+            if (full_path(CLIP_COPY, cp, sizeof(cp))) {
+                FILE *f = fopen(cp, "wb");
+                if (f) { fwrite(buf, 1, got, f); fclose(f); }
+            }
+        }
+    } else {
+        ok = write_replace(path, buf, got);
+    }
     free(buf);
-    // пишем во временный файл и подменяем — так при сбое старый текст не пропадёт
-    if (ok) { remove(path); ok = rename(tmp, path) == 0; }
-    if (!ok) { remove(tmp); return send_err(req, "500 Internal Server Error", "write"); }
+    if (!ok) return send_err(req, "500 Internal Server Error", "write");
+    // файл другого формата больше не нужен — один буфер обмена, без путаницы
+    struct stat so;
+    if (stat(other, &so) == 0 && remove(other) == 0) usb_mtp_file_removed(other);
     usb_mtp_file_changed(path);
     storage_fs_changed();
-    {
+    if (got) {                                  // очистка (пустой текст) — без галочки на кубике
         char ua[160] = "";
         esp_err_t ue = httpd_req_get_hdr_value_str(req, "User-Agent", ua, sizeof(ua));
         bool phone = (ue == ESP_OK || ue == ESP_ERR_HTTPD_RESULT_TRUNC) &&
@@ -1267,9 +1534,13 @@ esp_err_t web_server_start(void)
 {
     s_recent_lock = xSemaphoreCreateMutex();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 40;
+    cfg.max_uri_handlers = 44;
     cfg.stack_size = 10240;
-    cfg.max_open_sockets = 10;
+    // Стек веб-сервера во внешней памяти: +10 КБ внутренней для Bluetooth.
+    // Прошивка исполняется из PSRAM (XIP), поэтому запись во flash (OTA, настройки) стек не теряет.
+    cfg.task_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    // С сетевым диском соединений меньше: всего их 20 на кубик, айфон шлёт фото сразу несколькими
+    cfg.max_open_sockets = smb_share_wanted() ? 6 : 10;
     cfg.lru_purge_enable = true;
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;
@@ -1280,6 +1551,8 @@ esp_err_t web_server_start(void)
     const httpd_uri_t uris[] = {
         { .uri = "/",                .method = HTTP_GET,  .handler = h_index },
         { .uri = "/index.html",      .method = HTTP_GET,  .handler = h_index },
+        { .uri = "/apple-touch-icon.png", .method = HTTP_GET, .handler = h_touch_icon },
+        { .uri = "/favicon.ico",     .method = HTTP_GET,  .handler = h_favicon },
         { .uri = "/api/status",      .method = HTTP_GET,  .handler = h_status },
         { .uri = "/api/list",        .method = HTTP_GET,  .handler = g_list },
         { .uri = "/api/file",        .method = HTTP_GET,  .handler = g_file },
@@ -1293,6 +1566,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/ota",         .method = HTTP_POST, .handler = h_ota },
         { .uri = "/api/night",       .method = HTTP_POST, .handler = h_night },
         { .uri = "/api/recent",      .method = HTTP_POST, .handler = h_recent },
+        { .uri = "/api/clipfmt",     .method = HTTP_POST, .handler = h_clipfmt },
         { .uri = "/api/screen",      .method = HTTP_POST, .handler = h_screen },
         { .uri = "/api/battery",     .method = HTTP_POST, .handler = h_battery },
         { .uri = "/api/alarm",       .method = HTTP_POST, .handler = h_alarm },
@@ -1307,6 +1581,8 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb/refresh", .method = HTTP_POST, .handler = h_usb_refresh },
         { .uri = "/api/usb/wsync",   .method = HTTP_POST, .handler = h_usb_wsync },
         { .uri = "/api/usb/arec",    .method = HTTP_POST, .handler = h_usb_arec },
+        { .uri = "/api/smb",         .method = HTTP_POST, .handler = h_smb },
+        { .uri = "/api/wifi/ip",     .method = HTTP_POST, .handler = h_wifi_ip },
         { .uri = "/api/mute",        .method = HTTP_POST, .handler = h_mute },
         { .uri = "/api/sens",        .method = HTTP_POST, .handler = h_sens },
         { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },

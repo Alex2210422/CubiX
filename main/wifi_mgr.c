@@ -22,6 +22,8 @@ static void sntp_synced(struct timeval *tv);
 #include "esp_heap_caps.h"
 #include "health.h"
 #include "ble.h"
+#include "smb_share.h"
+#include "lwip/ip4_addr.h"
 
 static const char *TAG = "wifi";
 
@@ -176,6 +178,100 @@ static void load_ap_pass(char *out, size_t size)
     nvs_close(h);
 }
 
+
+// ---- Постоянный адрес (static IP). NVS wifi/sip (вкл), sip_ip, sip_mask, sip_gw (u32 как в esp_ip4_addr)
+static void static_ip_apply(void)
+{
+    nvs_handle_t h;
+    uint8_t on = 0;
+    uint32_t ip = 0, mask = 0, gw = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, "sip", &on);
+        nvs_get_u32(h, "sip_ip", &ip);
+        nvs_get_u32(h, "sip_mask", &mask);
+        nvs_get_u32(h, "sip_gw", &gw);
+        nvs_close(h);
+    }
+    if (!on || !ip || !mask) {
+        esp_netif_dhcpc_start(s_sta);     // уже запущен — вернёт ошибку, это нормально
+        return;
+    }
+    esp_netif_dhcpc_stop(s_sta);
+    esp_netif_ip_info_t info = { 0 };
+    info.ip.addr = ip;
+    info.netmask.addr = mask;
+    info.gw.addr = gw;
+    esp_err_t e = esp_netif_set_ip_info(s_sta, &info);
+    esp_netif_dns_info_t dns = { 0 };
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+    dns.ip.u_addr.ip4.addr = gw;
+    esp_netif_set_dns_info(s_sta, ESP_NETIF_DNS_MAIN, &dns);
+    dns.ip.u_addr.ip4.addr = ESP_IP4TOADDR(8, 8, 8, 8);
+    esp_netif_set_dns_info(s_sta, ESP_NETIF_DNS_BACKUP, &dns);
+    ESP_LOGW(TAG, "Fixed address " IPSTR " (gateway " IPSTR ")%s", IP2STR(&info.ip), IP2STR(&info.gw),
+             e == ESP_OK ? "" : " - could not set");
+}
+
+static void static_ip_clear(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "sip", 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+esp_err_t wifi_mgr_set_static_ip(bool on, const char *ip, const char *mask, const char *gw)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return ESP_FAIL;
+    if (on) {
+        ip4_addr_t a, m, g;
+        if (!ip4addr_aton(ip, &a) || !ip4addr_aton(mask, &m) || !ip4addr_aton(gw, &g) ||
+            !ip4_addr_netmask_valid(m.addr) || a.addr == 0 || ip4_addr_isany_val(m) ||
+            (a.addr & m.addr) != (g.addr & m.addr) || a.addr == g.addr) {
+            nvs_close(h);
+            return ESP_ERR_INVALID_ARG;
+        }
+        nvs_set_u32(h, "sip_ip", a.addr);
+        nvs_set_u32(h, "sip_mask", m.addr);
+        nvs_set_u32(h, "sip_gw", g.addr);
+    }
+    nvs_set_u8(h, "sip", on ? 1 : 0);
+    nvs_commit(h);
+    nvs_close(h);
+    return ESP_OK;
+}
+
+void wifi_mgr_static_ip(bool *on, char *ip, char *mask, char *gw, size_t n)
+{
+    nvs_handle_t h;
+    uint8_t o = 0;
+    uint32_t a = 0, m = 0, g = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, "sip", &o);
+        nvs_get_u32(h, "sip_ip", &a);
+        nvs_get_u32(h, "sip_mask", &m);
+        nvs_get_u32(h, "sip_gw", &g);
+        nvs_close(h);
+    }
+    *on = o && a;
+    esp_ip4_addr_t x;
+    x.addr = a; snprintf(ip, n, a ? IPSTR : "", IP2STR(&x));
+    x.addr = m; snprintf(mask, n, m ? IPSTR : "", IP2STR(&x));
+    x.addr = g; snprintf(gw, n, g ? IPSTR : "", IP2STR(&x));
+}
+
+void wifi_mgr_current_net(char *mask, char *gw, size_t n)
+{
+    esp_netif_ip_info_t info = { 0 };
+    mask[0] = gw[0] = 0;
+    if (!s_sta || !s_connected || esp_netif_get_ip_info(s_sta, &info) != ESP_OK) return;
+    snprintf(mask, n, IPSTR, IP2STR(&info.netmask));
+    snprintf(gw, n, IPSTR, IP2STR(&info.gw));
+}
+
 void wifi_mgr_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
@@ -183,17 +279,20 @@ void wifi_mgr_start(void)
     s_sta = esp_netif_create_default_wifi_sta();
     s_ap = esp_netif_create_default_wifi_ap();
     esp_netif_set_hostname(s_sta, "cubix");
+    static_ip_apply();
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     // Bluetooth выключен — его память свободна: больше буферов Wi-Fi, файлы идут быстрее.
     // С Bluetooth — урезанные буферы из sdkconfig (иначе не хватает внутренней памяти).
-    bool fast = !ble_enabled();
+    bool fast = !ble_enabled() && !smb_share_wanted();   // сетевому диску нужна внутренняя память
     if (fast) {
         cfg.static_rx_buf_num = 16;
         cfg.dynamic_rx_buf_num = 64;
         cfg.rx_ba_win = 16;
         cfg.static_tx_buf_num = 12;
         cfg.dynamic_tx_buf_num = 64;
+    } else if (ble_enabled()) {
+        cfg.static_rx_buf_num = 4;      // с Bluetooth каждый килобайт на счету: −2 буфера = +3 КБ внутренней
     }
     ESP_LOGI(TAG, "Wi-Fi buffers: %s (RX %d, BA %d, TX %d)", fast ? "fast, Bluetooth off" : "small, Bluetooth on",
              cfg.static_rx_buf_num, cfg.rx_ba_win, cfg.static_tx_buf_num);
@@ -255,8 +354,7 @@ void wifi_mgr_start(void)
     } else {
         dns_captive_start();
     }
-    // Без Bluetooth — без экономии энергии Wi-Fi: передача файлов быстрее (с Bluetooth она обязательна)
-    esp_wifi_set_ps(ble_enabled() ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);          // без экономии — только от USB и без Bluetooth (wifi_mgr_power_poll)
     s_connect_start_ms = app_millis();
     esp_err_t serr = esp_wifi_start();
     if (serr != ESP_OK) health_log("Wi-Fi start failed: %s", esp_err_to_name(serr));
@@ -285,6 +383,10 @@ esp_err_t wifi_mgr_set_network(const char *ssid, const char *pass)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     wifi_config_t sta = { 0 };
     esp_wifi_get_config(WIFI_IF_STA, &sta);
+    if (strncmp((char *)sta.sta.ssid, ssid, sizeof(sta.sta.ssid)) != 0) {
+        static_ip_clear();    // другая сеть — постоянный адрес от старой не подойдёт
+        static_ip_apply();
+    }
     memset(sta.sta.ssid, 0, sizeof(sta.sta.ssid));
     memset(sta.sta.password, 0, sizeof(sta.sta.password));
     strlcpy((char *)sta.sta.ssid, ssid, sizeof(sta.sta.ssid));
@@ -311,6 +413,8 @@ void wifi_mgr_forget(void)
         nvs_commit(h);
         nvs_close(h);
     }
+    static_ip_clear();        // другая сеть — адрес снова автоматически
+    static_ip_apply();
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_have_creds = false;
     esp_wifi_disconnect();
@@ -376,4 +480,17 @@ int wifi_mgr_scan_json(char *buf, size_t size)
     *p = 0;
     free(recs);
     return p - buf;
+}
+
+// Без Bluetooth и от USB — Wi-Fi без экономии энергии (файлы быстрее). На батарее экономия
+// нужна всегда: без неё батарея садилась ~1 % в минуту. С Bluetooth экономия обязательна.
+void wifi_mgr_power_poll(void)
+{
+    static int last = -1;
+    app_state_t *st = app_state_lock();
+    bool usb = st->usb_power;
+    app_state_unlock();
+    int want = (!ble_enabled() && usb) ? 1 : 0;
+    if (want == last) return;
+    if (esp_wifi_set_ps(want ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) last = want;
 }

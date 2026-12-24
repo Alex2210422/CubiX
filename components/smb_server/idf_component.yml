@@ -1,0 +1,25 @@
+dependencies:
+  idf:
+    version: '>=6.0'
+description: SMB2/SMB3 server component for exposing an ESP-IDF VFS mount point
+issues: https://github.com/mrWheel/smb-server/issues
+license: GPL-3.0-or-later
+maintainers:
+- Willem Aandewiel (mrWheel)
+repository: https://github.com/mrWheel/smb-server
+repository_info:
+  path: components/smb-server
+tags:
+- smb
+- smb2
+- smb3
+- filesystem
+- vfs
+- network
+targets:
+- esp32
+- esp32s2
+- esp32s3
+- esp32c3
+url: https://github.com/mrWheel/smb-server
+version: 0.3.2

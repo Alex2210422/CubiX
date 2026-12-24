@@ -6,6 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CubiX">
 <title>CubiX</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico">
 <style>
 :root {
   --bg: #f4f5f7; --card: #ffffff; --card2: #eef0f3; --text: #121721; --muted: #677083;
@@ -80,6 +82,8 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .qk .auto { flex: none; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; }
 .qk .auto.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .qk input[type=range]:disabled { opacity: .45; }
+.qkl { margin-top: -6px; font-size: 14px; color: var(--muted); }
+.qkl .pct { width: 42px; }
 .meter i { display: block; height: 100%; width: 0; background: var(--accent); }
 .recent .head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
 .recent .head b { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--green); display: inline-flex; align-items: center; gap: 6px; }
@@ -229,6 +233,9 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .accs { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .accs button { aspect-ratio: 1; border-radius: 50%; padding: 0; }
 .accs button[data-a="9"] { box-shadow: inset 0 0 0 1px var(--line); }
+.accs.ssc { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; }
+.accs.ssc button[data-c="0"] { background: linear-gradient(135deg, #f2f2f7, #8e8e93); }
+.accs.ssc button[data-c="11"] { background: conic-gradient(#FF453A, #FFD60A, #30D158, #40C8E0, #0A84FF, #BF5AF2, #FF453A); color: #fff; font-size: 11px; font-weight: 800; }
 .accs button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 .fp .bl { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
@@ -251,6 +258,16 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 .fp .tp { font-size: 22px; font-weight: 300; line-height: 1; }
 .fp .tp small { font-size: 11px; vertical-align: top; }
 .fp .ar { color: var(--acc, #ff453a); }
+.fp .pxs { width: 76px; height: auto; display: block; }
+.fp .d.px { color: #f2f2f7; font-size: 10px; font-weight: 600; }
+.fp .pxb { width: 76px; height: 3px; background: repeating-linear-gradient(90deg, #3a3a3c 0 1px, transparent 1px 1.27px); position: relative; }
+.fp .pxb i { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, var(--acc, #ff453a) 0 1px, transparent 1px 1.27px); }
+#faceGrid.ct .fp .pxs { --pxh: var(--acc); }
+.fp.sn { gap: 1px; padding: 0 4px; }
+.fp.sn .t { font-size: 18px; }
+.fp.sn .d { font-size: 8px; white-space: nowrap; }
+.fp.sn .tp { font-size: 17px; }
+.fp.sn .tp small { font-size: 9px; }
 .fp .eg { position: absolute; inset: 3px; border: 1.5px solid; border-color: var(--acc, #ff453a) var(--acc, #ff453a) #3a3a3c #3a3a3c; border-radius: 13px; }
 .faces:not(.two) .pp { zoom: .77; }
 .pp .ck { position: absolute; left: 0; right: 0; top: 11px; text-align: center; font-size: 33px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
@@ -363,7 +380,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       </div>
       <div class="panel">
         <textarea class="field clip" id="clipText" spellcheck="false" style="margin-top:0"></textarea>
-        <button class="btn ghost wide" id="clipSend" data-t="clipSend" style="margin-top:10px"></button>
+        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="clipSend" data-t="clipSend" style="flex:1"></button><button class="btn ghost" id="clipClear" data-t="clipClear" style="flex:none;min-width:60px;padding:0 12px;font-size:15px"></button></div>
       </div>
       <div class="panel">
         <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
@@ -427,6 +444,10 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <button class="auto hidden" id="qkAuto" data-t="auto"></button>
         <button class="snd" id="qkSnd" aria-label="sound"><svg class="i"><use href="#i-bell"/></svg></button>
       </div>
+      <div class="panel qk qkl hidden" id="qkLim">
+        <span data-t="abMin"></span><input type="range" id="qkMin" min="5" max="100" step="5" value="15" aria-label="min"><span class="pct" id="qkMinV">15%</span>
+        <span data-t="abMax"></span><input type="range" id="qkMax" min="5" max="100" step="5" value="100" aria-label="max"><span class="pct" id="qkMaxV">100%</span>
+      </div>
       <div class="panel">
         <div class="alHead" id="cfHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="face" style="margin:0"></h4><div class="alSum" id="cfSum"></div></div></div>
         <div id="cfBody" class="hidden" style="margin-top:6px">
@@ -480,7 +501,10 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="kv hidden" id="thBox" style="margin-top:8px;gap:8px;justify-content:flex-start;align-items:center"><span data-t="thDark"></span><input class="field" type="time" id="thF" style="width:120px;height:40px"><span>–</span><input class="field" type="time" id="thT" style="width:120px;height:40px"></div>
         <div class="note" style="margin-top:6px" data-t="themeNote"></div>
         <div class="kv" style="margin-top:12px;align-items:center"><span data-t="saver"></span><button class="sw" id="saverSw" aria-label="clock"></button></div>
-        <div class="seg three" id="ssbrBox" style="margin-top:6px"><button class="btn" id="ss0" data-t="ssb0"></button><button class="btn" id="ss1" data-t="ssb1"></button><button class="btn" id="ss2" data-t="ssb2"></button></div>
+        <div class="qk" id="ssbrBox" style="margin-top:8px"><svg class="i"><use href="#i-sun"/></svg><input type="range" id="ssbpR" min="5" max="100" step="5" value="50" aria-label="brightness"><span class="pct" id="ssbpV">50%</span></div>
+        <div class="seg three" id="sssBox" style="margin-top:6px"><button class="btn" id="sst0" data-t="sst0"></button><button class="btn" id="sst1" data-t="sst1"></button><button class="btn" id="sst2" data-t="sst2"></button></div>
+        <div class="kv" id="sstpRow" style="margin-top:4px;align-items:center"><span data-t="sstp"></span><button class="sw" id="sstpSw" aria-label="temperature"></button></div>
+        <div class="accs ssc" id="sscRow"></div>
         <div class="kv" style="margin-top:4px;align-items:center"><span data-t="sch"></span><button class="sw" id="schSw" aria-label="schedule"></button></div>
         <div class="kv hidden" id="schBox" style="margin-top:4px;gap:8px;justify-content:flex-start"><input class="field" type="time" id="schF" style="width:120px;height:40px"><span>–</span><input class="field" type="time" id="schT" style="width:120px;height:40px"></div>
         <div class="kv" style="margin-top:12px;align-items:center"><span data-t="frcv"></span><button class="sw" id="frcvSw" aria-label="files"></button></div>
@@ -541,6 +565,14 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
           <button class="btn ghost wide" id="manualBtn" data-t="manual"></button>
           <button class="btn danger wide" id="forgetBtn" data-t="forget"></button>
         </div>
+        <div class="kv" style="align-items:center;margin-top:12px"><span data-t="sipT"></span><button class="sw" id="sipSw" aria-label="fixed address"></button></div>
+        <div class="stack hidden" id="sipBox">
+          <input class="field" id="sipIp" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <input class="field" id="sipMask" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <input class="field" id="sipGw" inputmode="decimal" autocomplete="off" spellcheck="false">
+          <button class="btn wide" id="sipSave" data-t="sipSave"></button>
+        </div>
+        <div class="note" data-t="sipNote"></div>
       </div>
       <div class="panel">
         <h4 data-t="clock"></h4>
@@ -563,6 +595,17 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
           <div class="kv" style="margin-top:12px;align-items:center"><span data-t="arec"></span><button class="sw" id="arecSw" aria-label="reconnect"></button></div>
           <div class="note" data-t="arecNote"></div>
         </div>
+      </div>
+      <div class="panel">
+        <h4 data-t="smbT"></h4>
+        <div class="kv" style="align-items:center"><span data-t="smbOn"></span><button class="sw" id="smbSw" aria-label="network drive"></button></div>
+        <div class="note" id="smbState"></div>
+        <div class="note" data-t="smbNote"></div>
+      </div>
+      <div class="panel">
+        <h4 data-t="clipFmtT"></h4>
+        <div class="seg" style="margin-top:0"><button class="btn" id="cfTxt">TXT</button><button class="btn" id="cfDocx">Word</button></div>
+        <div class="note" data-t="clipFmtNote"></div>
       </div>
       <div class="panel">
         <h4 data-t="justGot"></h4>
@@ -650,6 +693,7 @@ var T = {
     sd: "Карта microSD", flash: "Память кубика", free: "свободно {0} из {1}",
     settings: "Настройки", setupTitle: "Настройка Wi-Fi", setupHint: "Выберите сеть Wi-Fi и введите пароль. Кубик подключится к ней, а эта временная сеть через минуту выключится. Новый адрес появится на экране кубика.",
     network: "Сеть", address: "Адрес", scan: "Найти сети", scanning: "Ищу сети…", connect: "Подключить",
+    sipT: "Постоянный адрес", sipSave: "Сохранить и перезапустить", sipIp: "Адрес, напр. 10.0.2.250", sipMask: "Маска, напр. 255.255.255.0", sipGw: "Шлюз (роутер), напр. 10.0.2.1", sipBad: "Неверный адрес: проверь, что адрес и шлюз из одной сети.", sipNote: "Кубик всегда будет по одному адресу. Бери адрес в конце диапазона (например .250), чтобы роутер не выдал его другому устройству. Выключатель выключен — адрес снова автоматически. Если кубик пропал из сети: долгое нажатие KEY включит его точку доступа, или «Забыть сеть». Кубик перезапустится.",
     ssid: "Имя сети", pass: "Пароль (если есть)", manual: "Ввести имя сети вручную", forget: "Забыть сеть",
     confirmForget: "Забыть сеть? Кубик включит свою точку доступа для настройки.",
     joinNote: "Если страница перестанет отвечать — подключите телефон к той же сети Wi-Fi и откройте адрес с экрана кубика.",
@@ -658,18 +702,19 @@ var T = {
     fwUp: "Загрузка прошивки… {0}%", fwDone: "Готово! Кубик перезагружается…", fwConfirm: "Установить прошивку «{0}»?",
     usbMtp: "Телефон", usbFlash: "Флешка", usbCharge: "Зарядка",
     urec: "Переподключить к компьютеру", urecNote: "Если компьютер перестал видеть кубик (Windows его усыпила), нажми: кубик переподключится, как будто кабель вынули и вставили. Та же кнопка есть в шторке кубика.", urecDone: "Кубик переподключается…",
-    auto: "Авто", sensors: "Датчики", sTemp: "Температура", sHum: "Влажность", sPress: "Давление", sLight: "Освещённость", toff: "Поправка температуры", toff2: "Добавка к автопоправке", poff: "Поправка давления", sauto: "Автопоправка нагрева", toffNote: "Датчик внутри корпуса греется от платы и зарядки. Автопоправка вычитает этот нагрев сама. Если всё равно расходится с градусником, добавь немного вручную. Давление: кубик меряет там, где стоит; поправка приводит к уровню моря (≈ +1 гПа на 8 м высоты).", lx: "лк", hpa: "гПа",
+    auto: "Авто", abMin: "Мин", abMax: "Макс", sensors: "Датчики", sTemp: "Температура", sHum: "Влажность", sPress: "Давление", sLight: "Освещённость", toff: "Поправка температуры", toff2: "Добавка к автопоправке", poff: "Поправка давления", sauto: "Автопоправка нагрева", toffNote: "Датчик внутри корпуса греется от платы и зарядки. Автопоправка вычитает этот нагрев сама. Если всё равно расходится с градусником, добавь немного вручную. Давление: кубик меряет там, где стоит; поправка приводит к уровню моря (≈ +1 гПа на 8 м высоты).", lx: "лк", hpa: "гПа",
     muted: "Звук кубика выключен", unmuted: "Звук кубика включён",
+    smbT: "Сетевой диск (проба)", smbOn: "Включить", smbRun: "Работает. В iPhone: «Файлы» → ⋯ → «Подключиться к серверу» → {0} → «Гость».", smbMem: "Не хватает памяти: выключи Bluetooth и включи снова.", smbFlash: "Не работает в режиме USB «Флешка».", smbStor: "Нет карты.", smbErr: "Не запустился: {0}", smbNote: "Кубик перезапустится. Карта кубика как сетевая папка в iPhone «Файлы» и на компьютере (SMB). Без пароля: любой в этой сети Wi-Fi может открыть и удалить файлы. Пока работает, занимает ~25 КБ памяти, поэтому обычно только с выключенным Bluetooth.",
     arec: "Переподключаться самому", arecNote: "Если кубик проспал, когда компьютер будил USB, и пропал из проводника, он сам переподключится. Windows при этом покажет окно подключения. Выключено — нажми «Переподключиться» или переткни кабель.",
     wsync: "Файлы с Wi-Fi сразу на компьютере", wsyncNote: "Если компьютер усыпил USB, кубик после файла с Wi-Fi переподключится, и файл сразу появится в проводнике. Windows при этом издаст звук подключения. Выключено — файл появится, когда откроешь кубик на компьютере.",
     usbNote: "Телефон (MTP): компьютер видит кубик как телефон Android. Файлы доступны и на компьютере, и здесь одновременно, ничего переключать не надо. Буквы диска нет, некоторые программы открывают файл только после копирования на компьютер. Флешка: кубик виден как обычная флешка, но файлы в это время только у компьютера. Зарядка: компьютер кубик не видит. После смены кубик перезапустится. По USB медленнее, чем по Wi-Fi: большие файлы удобнее по Wi-Fi.",
     usbPcT: "Кубик подключён к компьютеру как флешка", usbPcX: "Файлы сейчас у компьютера, здесь они недоступны. Нажимайте «Обновить» только когда копирование на компьютере закончено.",
     usbRefresh: "Обновить", usbCubeT: "Файлы у кубика", usbCubeX: "Компьютер подключён, но сейчас не видит файлы.", usbGive: "Отдать компьютеру",
     usbConfirm: "Сменить режим USB? Кубик перезапустится.", usbBusy: "Файлы сейчас у компьютера — нажмите «Обновить» на главной",
-    clip: "Буфер обмена", clipSend: "Отправить текст", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
-    cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Перекидные цифры", face3: "Датчики",
+    clip: "Буфер обмена", clipSend: "Отправить текст", clipClear: "Очистить", clipCleared: "Буфер обмена очищен", clipFmtT: "Буфер обмена: формат файла", clipFmtNote: "TXT: Clipboard.txt, открывается везде. Word: Clipboard.docx, удобно открывать в Word (каждая строка — абзац). Файл перезаписывается при каждой отправке текста.", clipPh: "Напиши или вставь текст…", clipCopy: "Скопировать", clipSent: "Текст сохранён на кубике", clipCopied: "Скопировано",
+    cubeMenu: "Кубик", screen: "Экран", face: "Циферблат", face0: "В стиле iOS", face1: "Минимум", face2: "Пиксели", face3: "Датчики",
     dimAfter: "Приглушать через", offAfter: "Гасить через", never: "Никогда", sec: "{0} с", min1: "{0} мин", hour1: "1 час",
-    theme: "Тема кубика", th0: "Тёмная", th1: "Светлая", th2: "Авто", thDark: "Тёмная", themeNote: "Авто — днём светлая, в указанные часы тёмная. Светлый экран тратит больше энергии и сильнее греется.", ctime: "Цветное время", scSum: "{0}% · приглушать {1} · гасить {2}", utcShow: "Показывать UTC", nVol: "Громкость уведомлений", saver: "Часы, когда экран погас", ssb0: "Тускло", ssb1: "Средне", ssb2: "Ярко", accent: "Цвет темы", sch: "Гасить по расписанию", schNote: "",
+    theme: "Тема кубика", th0: "Тёмная", th1: "Светлая", th2: "Авто", thDark: "Тёмная", themeNote: "Авто — днём светлая, в указанные часы тёмная. Светлый экран тратит больше энергии и сильнее греется.", ctime: "Цветное время", scSum: "{0}% · приглушать {1} · гасить {2}", utcShow: "Показывать UTC", nVol: "Громкость уведомлений", saver: "Часы, когда экран погас", ssb0: "Тускло", ssb1: "Средне", ssb2: "Ярко", sst0: "Тонкие", sst1: "Пиксели", sst2: "Точки", ssz: "Размер", sstp: "Температура под часами", accent: "Цвет темы", sch: "Гасить по расписанию", schNote: "",
     screenNote: "Защита экрана от выгорания: картинка понемногу сдвигается, без касаний экран приглушается или гаснет. Погасший экран может показывать маленькие часы, которые раз в минуту перескакивают на новое место. По расписанию экран полностью чёрный, касание будит его на 30 секунд. На кубике: кнопка KEY — QR-код этой страницы, свайп вверх — уведомления, свайп вправо — календарь, свайп вниз — яркость, звук и переподключение к компьютеру, кнопка PWR — погасить или включить экран.",
     dimTo: "Приглушать до", arot: "Поворачивать экран", frcv: "Показывать «Файл получен»", nsound: "Звук уведомления", bell: "Колокольчик", sounds: "Звуки", aVol: "Громкость будильника", sdSum: "{0} · {1}% · будильник {2}%", sdNote: "Этот же звук играет на «Файл получен» и «Текст получен», даже когда Bluetooth выключен. Будильник начинает тише и за полминуты доходит до своей громкости.",
     batLim: "Заряжать до", batLimGood: "бережёт батарею",
@@ -702,6 +747,7 @@ var T = {
     sd: "microSD card", flash: "Internal memory", free: "{0} free of {1}",
     settings: "Settings", setupTitle: "Wi-Fi setup", setupHint: "Pick a Wi-Fi network and enter its password. CubiX will join it and this temporary network will turn off in a minute. The new address appears on CubiX screen.",
     network: "Network", address: "Address", scan: "Find networks", scanning: "Scanning…", connect: "Connect",
+    sipT: "Fixed address", sipSave: "Save and restart", sipIp: "Address, e.g. 10.0.2.250", sipMask: "Mask, e.g. 255.255.255.0", sipGw: "Gateway (router), e.g. 10.0.2.1", sipBad: "Wrong address: check that the address and gateway are on the same network.", sipNote: "CubiX always keeps the same address. Pick one at the end of the range (e.g. .250) so the router does not give it to another device. Switch off = automatic address again. If CubiX drops off the network: hold KEY to turn on its access point, or Forget network. CubiX restarts.",
     ssid: "Network name", pass: "Password (if any)", manual: "Enter network name manually", forget: "Forget network",
     confirmForget: "Forget the network? CubiX will start its own setup hotspot.",
     joinNote: "If this page stops responding, join the same Wi-Fi network on your phone and open the address shown on CubiX.",
@@ -710,18 +756,19 @@ var T = {
     fwUp: "Uploading firmware… {0}%", fwDone: "Done! CubiX is restarting…", fwConfirm: "Install firmware “{0}”?",
     usbMtp: "Phone", usbFlash: "Flash drive", usbCharge: "Charge only",
     urec: "Reconnect to computer", urecNote: "If the computer no longer sees CubiX (Windows put it to sleep), tap this: CubiX reconnects as if the cable was unplugged and plugged back in. The same button is in the CubiX shade.", urecDone: "CubiX is reconnecting…",
-    auto: "Auto", sensors: "Sensors", sTemp: "Temperature", sHum: "Humidity", sPress: "Pressure", sLight: "Light", toff: "Temperature correction", toff2: "Extra temperature trim", poff: "Pressure correction", sauto: "Auto heat correction", toffNote: "The sensor inside the case is warmed by the board and by charging. Auto correction subtracts that heat. If it still differs from a thermometer, add a small trim. Pressure: CubiX measures where it stands; the correction brings it to sea level (≈ +1 hPa per 8 m of height).", lx: "lx", hpa: "hPa",
+    auto: "Auto", abMin: "Min", abMax: "Max", sensors: "Sensors", sTemp: "Temperature", sHum: "Humidity", sPress: "Pressure", sLight: "Light", toff: "Temperature correction", toff2: "Extra temperature trim", poff: "Pressure correction", sauto: "Auto heat correction", toffNote: "The sensor inside the case is warmed by the board and by charging. Auto correction subtracts that heat. If it still differs from a thermometer, add a small trim. Pressure: CubiX measures where it stands; the correction brings it to sea level (≈ +1 hPa per 8 m of height).", lx: "lx", hpa: "hPa",
     muted: "CubiX sound off", unmuted: "CubiX sound on",
+    smbT: "Network drive (beta)", smbOn: "Turn on", smbRun: "Running. On iPhone: Files → ⋯ → Connect to Server → {0} → Guest.", smbMem: "Not enough memory: turn Bluetooth off, then turn this on again.", smbFlash: "Does not work in USB Flash drive mode.", smbStor: "No card.", smbErr: "Did not start: {0}", smbNote: "CubiX will restart. The CubiX card as a network folder in iPhone Files and on a computer (SMB). No password: anyone on this Wi-Fi can open and delete files. While on it uses ~25 KB of memory, so usually only with Bluetooth off.",
     arec: "Reconnect by itself", arecNote: "If CubiX slept through the computer waking USB and dropped out of Explorer, it reconnects by itself. Windows then shows its device window. Off: press Reconnect or replug the cable.",
     wsync: "Wi-Fi files on the computer right away", wsyncNote: "If the computer has put USB to sleep, CubiX reconnects after a file arrives over Wi-Fi, so the file shows up in Explorer at once. Windows plays its device-connected sound. Off: the file shows up when you open CubiX on the computer.",
     usbNote: "Phone (MTP): the computer sees CubiX like an Android phone. Files are available on the computer and here at the same time, nothing to switch. There is no drive letter, and some programs open a file only after it is copied to the computer. Flash drive: CubiX shows up as a normal USB drive, but meanwhile the files belong to the computer only. Charge only: the computer does not see CubiX. CubiX restarts after a change. USB is slower than Wi-Fi, so big files are easier over Wi-Fi.",
     usbPcT: "CubiX is connected to a computer as a USB drive", usbPcX: "The files are with the computer now and not available here. Press Refresh only after copying on the computer has finished.",
     usbRefresh: "Refresh", usbCubeT: "Files are with CubiX", usbCubeX: "A computer is connected but cannot see the files now.", usbGive: "Give back to the computer",
     usbConfirm: "Change USB mode? CubiX will restart.", usbBusy: "The files are with the computer, press Refresh on the home screen",
-    clip: "Clipboard", clipSend: "Send text", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
-    cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Flip digits", face3: "Sensors",
+    clip: "Clipboard", clipSend: "Send text", clipClear: "Clear", clipCleared: "Clipboard cleared", clipFmtT: "Clipboard file format", clipFmtNote: "TXT: Clipboard.txt, opens anywhere. Word: Clipboard.docx, handy to open in Word (each line is a paragraph). The file is overwritten each time you send text.", clipPh: "Type or paste text…", clipCopy: "Copy", clipSent: "Text saved on CubiX", clipCopied: "Copied",
+    cubeMenu: "CubiX", screen: "Screen", face: "Clock face", face0: "iOS style", face1: "Minimal", face2: "Pixel", face3: "Sensors",
     dimAfter: "Dim after", offAfter: "Turn off after", never: "Never", sec: "{0} s", min1: "{0} min", hour1: "1 hour",
-    theme: "CubiX theme", th0: "Dark", th1: "Light", th2: "Auto", thDark: "Dark", themeNote: "Auto is light in the daytime and dark during the hours you set. A light screen uses more power and gets warmer.", ctime: "Colour the time", scSum: "{0}% · dim {1} · off {2}", utcShow: "Show UTC", nVol: "Notification volume", saver: "Clock when the screen is off", ssb0: "Low", ssb1: "Medium", ssb2: "High", accent: "Accent colour", sch: "Turn off on a schedule", schNote: "",
+    theme: "CubiX theme", th0: "Dark", th1: "Light", th2: "Auto", thDark: "Dark", themeNote: "Auto is light in the daytime and dark during the hours you set. A light screen uses more power and gets warmer.", ctime: "Colour the time", scSum: "{0}% · dim {1} · off {2}", utcShow: "Show UTC", nVol: "Notification volume", saver: "Clock when the screen is off", ssb0: "Low", ssb1: "Medium", ssb2: "High", sst0: "Thin", sst1: "Pixel", sst2: "Dots", ssz: "Size", sstp: "Temperature under the clock", accent: "Accent colour", sch: "Turn off on a schedule", schNote: "",
     screenNote: "Burn-in protection: the picture shifts a little, and the screen dims or turns off when nobody touches it. A turned-off screen can show a small clock that jumps to a new spot every minute. On the schedule the screen is fully black, a touch wakes it for 30 seconds. On CubiX: the KEY button shows the QR code of this page, swipe up shows notifications, swipe right shows the calendar, swipe down shows brightness, sound and Reconnect to computer, the PWR button turns the screen off or on.",
     dimTo: "Dim to", arot: "Auto-rotate", frcv: "Show “File received”", nsound: "Notification sound", bell: "Bell", sounds: "Sounds", aVol: "Alarm volume", sdSum: "{0} · {1}% · alarm {2}%", sdNote: "The same sound plays for “File received” and “Text received”, even with Bluetooth off. The alarm starts quieter and rises to its volume over half a minute.",
     batLim: "Charge to", batLimGood: "easier on the battery",
@@ -831,9 +878,10 @@ var api = {
   clipGet: function () { return fetch("/api/clip", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }); },
   clipSet: function (txt) { return api.post("/api/clip", txt, "text/plain; charset=utf-8"); },
   recent: function (sec) { return api.post("/api/recent?s=" + sec); },
+  clipFmt: function (f) { return api.post("/api/clipfmt?f=" + f); },
   screen: function (o) { return api.post("/api/screen?face=" + o.face + "&dim=" + o.dim + "&off=" + o.off + "&br=" + o.br + "&dimp=" + o.dimp + "&frcv=" + (o.frcv ? 1 : 0) + "&theme=" + (o.theme || 0) +
-    "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbr=" + (o.ssbr == null ? 1 : o.ssbr) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
-    "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1) + "&abr=" + (o.abr === false ? 0 : 1)); },
+    "&utc=" + (o.utc ? 1 : 0) + "&saver=" + (o.saver ? 1 : 0) + "&ssbp=" + (o.ssbp || 50) + "&ssc=" + (o.ssc || 0) + "&sss=" + (o.sss || 0) + "&sstp=" + (o.sstp === false ? 0 : 1) + "&acc=" + (o.acc || 0) + "&ctime=" + (o.ctime ? 1 : 0) + "&sch=" + (o.sch ? 1 : 0) + "&schf=" + o.schf + "&scht=" + o.scht +
+    "&thf=" + (o.thf == null ? 1320 : o.thf) + "&tht=" + (o.tht == null ? 420 : o.tht) + "&arot=" + (o.arot === false ? 0 : 1) + "&abr=" + (o.abr === false ? 0 : 1) + "&abmn=" + (o.abmn || 15) + "&abmx=" + (o.abmx || 100)); },
   sens: function (q) { return api.post("/api/sens?" + q); },
   battery: function (lim) { return api.post("/api/battery?lim=" + lim); },
   alarm: function (a) { return api.post("/api/alarm?on=" + (a.on ? 1 : 0) + a.list.map(function (x, i) { return "&a" + i + "=" + enc([x.on ? 1 : 0, x.h, x.m, x.days, 0].join(",")) + "&f" + i + "=" + enc(x.file || "") + "&l" + i + "=" + enc(x.label || ""); }).join("")); },
@@ -847,6 +895,8 @@ var api = {
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
   usbWsync: function (on) { return api.post("/api/usb/wsync?on=" + (on ? 1 : 0)); },
   usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
+  smb: function (on) { return api.post("/api/smb?on=" + (on ? 1 : 0)); },
+  sip: function (on, ip, m, g) { return api.post("/api/wifi/ip?on=" + (on ? 1 : 0) + (on ? "&ip=" + enc(ip) + "&mask=" + enc(m) + "&gw=" + enc(g) : "")); },
   mute: function (on) { return api.post("/api/mute?on=" + (on ? 1 : 0)); },
   usbReconnect: function () { return api.post("/api/usb/reconnect"); },
   time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
@@ -893,12 +943,13 @@ if (demo) (function () {
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, fsRev: 1 });
   };
-  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 };
+  var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbp: 50, ssc: 0, sss: 0, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
   api.clipGet = function () { return wait(100, dclip); };
   api.clipSet = function (t) { dclip = t; return wait(150, { ok: true }); };
   api.recent = function (sec) { dkeep = sec; return wait(150, { ok: true }); };
+  api.clipFmt = function () { return wait(150, { ok: true }); };
   api.screen = function (o) { dscreen = o; return wait(150, { ok: true }); };
   api.battery = function (lim) { dlim = lim; return wait(150, { ok: true }); };
   api.alarm = function (a) { dalarm = JSON.parse(JSON.stringify(a)); return wait(150, { ok: true }); };
@@ -927,6 +978,8 @@ if (demo) (function () {
   api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
+  api.smb = function (on) { return wait(150, { ok: true }); };
+  api.sip = function () { return wait(150, { ok: true }); };
   api.mute = function (on) { dmute = on; return wait(150, { ok: true }); };
   api.sens = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="); dsens[p[0]] = p[0] === "auto" ? p[1] === "1" : +p[1]; }); return wait(150, { ok: true }); };
   api.usbReconnect = function () { return wait(150, { ok: true }); };
@@ -998,11 +1051,24 @@ function renderFaces() {
   var UH = String(u.getUTCHours()).padStart(2, "0"), UM = String(u.getUTCMinutes()).padStart(2, "0");
   var mon = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][utc ? d.getUTCMonth() : d.getMonth()];
   var wd = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][utc ? d.getUTCDay() : d.getDay()] + ", " + (utc ? d.getUTCDate() : d.getDate());
+  function pxSvg(h, m) {
+    var G = { "0": [14,17,19,21,25,17,14], "1": [4,12,4,4,4,4,14], "2": [14,17,1,2,4,8,31], "3": [30,1,1,14,1,1,30], "4": [2,6,10,18,31,2,2],
+      "5": [31,16,30,1,1,17,14], "6": [6,8,16,30,17,17,14], "7": [31,1,2,4,8,8,8], "8": [14,17,17,14,17,17,14], "9": [14,17,17,15,1,2,12] };
+    var r = "", x = 0, str = h + m;
+    for (var i = 0; i < 4; i++) {
+      var g = G[str[i]] || [0,0,0,31,0,0,0];
+      for (var y = 0; y < 7; y++) for (var k = 0; k < 5; k++)
+        if (g[y] & (16 >> k)) r += '<rect x="' + (x + k) + '" y="' + y + '" width=".85" height=".85" fill="' + (i < 2 ? "var(--pxh,#fff)" : "var(--acc,#ff453a)") + '"/>';
+      x += 6;
+      if (i === 1) { r += '<rect x="' + x + '" y="2" width=".85" height=".85" fill="#8e8e93"/><rect x="' + x + '" y="4" width=".85" height=".85" fill="#8e8e93"/>'; x += 2; }
+    }
+    return '<svg class="pxs" viewBox="0 0 25.85 6.85">' + r + "</svg>";
+  }
   function cards(str, cls) { return str.split("").map(function (c) { return '<span class="c' + (cls || "") + '">' + c + "</span>"; }).join(""); }
   var prev = [
     '<span class="tk"></span><span class="m">' + mon + '</span><span class="t">' + H + ":" + M + '</span><span class="d">' + wd + "</span>",
     '<span class="t l">' + H + '<span class="bl">:</span>' + M + '</span><span class="d">' + wd + "</span>",
-    '<span class="d">' + wd + '</span><span class="cs">' + cards(H) + '<span class="bl" style="color:#8e8e93;font-weight:700">:</span>' + cards(M) + "</span>"
+    pxSvg(H, M) + '<span class="d px">' + wd.toUpperCase() + " " + mon + '</span><span class="pxb"><i style="width:' + Math.round(((utc ? d.getUTCSeconds() : d.getSeconds()) + 1) / 60 * 100) + '%"></i></span>'
   ];
   var showUtc = st && st.screen && st.screen.utc;
   if (showUtc) prev = prev.map(function (p) { return p + '<span class="d">UTC ' + UH + ":" + UM + "</span>"; });
@@ -1013,7 +1079,7 @@ function renderFaces() {
     '<span class="d">' + (se.env ? (se.hum ? Math.round(se.h) + "%  " : "") + Math.round(se.p) + " hPa" : "-- hPa") + (arr ? ' <span class="ar">' + arr + "</span>" : "") + "</span>");
   var g = $("faceGrid");
   g.innerHTML = prev.map(function (p, i) {
-    return '<button data-f="' + i + '"' + (i === face ? ' class="on"' : "") + '><span class="fp">' + p + "</span><span>" + esc(t("face" + i)) + "</span></button>";
+    return '<button data-f="' + i + '"' + (i === face ? ' class="on"' : "") + '><span class="fp' + (i === 3 ? " sn" : "") + '">' + p + "</span><span>" + esc(t("face" + i)) + "</span></button>";
   }).join("");
   Array.prototype.forEach.call(g.querySelectorAll("button"), function (b) {
     b.onclick = function () { var f = +b.getAttribute("data-f"); if (!st || !st.screen || st.screen.face !== f) saveScreen({ face: f }); };
@@ -1028,6 +1094,18 @@ function renderAcc() {
   r.innerHTML = ACC.map(function (c, i) { return '<button data-a="' + i + '"' + (i === a ? ' class="on"' : "") + ' style="background:' + c + '" aria-label="colour ' + (i + 1) + '"></button>'; }).join("");
   Array.prototype.forEach.call(r.querySelectorAll("button"), function (b) {
     b.onclick = function () { var v = +b.getAttribute("data-a"); if (!st || !st.screen || (st.screen.acc || 0) !== v) saveScreen({ acc: v }); };
+  });
+}
+function renderSsc(v) {
+  var r = $("sscRow");
+  if (r.getAttribute("data-c") === String(v)) return;
+  r.setAttribute("data-c", v);
+  var h = '<button data-c="0" aria-label="white"' + (v === 0 ? ' class="on"' : "") + "></button>";
+  ACC.forEach(function (c, i) { h += '<button data-c="' + (i + 1) + '" style="background:' + c + '"' + (v === i + 1 ? ' class="on"' : "") + ' aria-label="colour ' + (i + 1) + '"></button>'; });
+  h += '<button data-c="11" aria-label="auto"' + (v === 11 ? ' class="on"' : "") + ">A</button>";
+  r.innerHTML = h;
+  Array.prototype.forEach.call(r.querySelectorAll("button"), function (b) {
+    b.onclick = function () { var c = +b.getAttribute("data-c"); if (!st || !st.screen || (st.screen.ssc || 0) !== c) saveScreen({ ssc: c }); };
   });
 }
 function renderCube() {
@@ -1055,7 +1133,13 @@ function renderCube() {
   $("scSum").textContent = t("scSum", sc.br != null ? sc.br : 70, sc.dim ? dur(sc.dim) : t("never").toLowerCase(), sc.off ? dur(sc.off) : t("never").toLowerCase());
   $("saverSw").className = "sw" + (sc.saver !== false ? " on" : "");
   $("ssbrBox").classList.toggle("hidden", sc.saver === false);
-  for (var si = 0; si < 3; si++) $("ss" + si).className = "btn" + ((sc.ssbr == null ? 1 : sc.ssbr) === si ? "" : " ghost");
+  $("sscRow").classList.toggle("hidden", sc.saver === false);
+  renderSsc(sc.ssc || 0);
+  $("sssBox").classList.toggle("hidden", sc.saver === false);
+  $("sstpRow").classList.toggle("hidden", sc.saver === false || !(st && st.sens && st.sens.env));
+  if (document.activeElement !== $("ssbpR")) { $("ssbpR").value = sc.ssbp || 50; $("ssbpV").textContent = (sc.ssbp || 50) + "%"; }
+  $("sstpSw").className = "sw" + (sc.sstp !== false ? " on" : "");
+  for (var ti = 0; ti < 3; ti++) $("sst" + ti).className = "btn" + ((sc.sss || 0) === ti ? "" : " ghost");
   $("schSw").className = "sw" + (sc.sch ? " on" : "");
   $("schBox").classList.toggle("hidden", !sc.sch);
   function hm(m) { m = m == null ? 0 : m; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
@@ -1350,7 +1434,7 @@ function applyLang() {
   if (TZS) fillTz();
   $("search").placeholder = t("search");
   $("clipText").placeholder = t("clipPh");
-  $("jSsid").placeholder = t("ssid"); $("jPass").placeholder = t("pass");
+  $("jSsid").placeholder = t("ssid"); $("jPass").placeholder = t("pass"); $("sipIp").placeholder = t("sipIp"); $("sipMask").placeholder = t("sipMask"); $("sipGw").placeholder = t("sipGw");
   $("demoNote").textContent = t("demo");
   renderStatus(); renderUploads();
   if (screen === "browse") renderList();
@@ -1373,8 +1457,11 @@ function poll() {
     if (screen === "browse" && !selecting && s.fsRev != null && rev != null && s.fsRev !== rev) loadDir(true);
   })
     .catch(function () {
-      if (++fails >= 2) { $("onDot").className = "ond off"; $("sigBars").classList.add("hidden"); }           // две проверки подряд без ответа
-      if (!offline) { offline = true; toast(t("offline")); }
+      // кубик может быть занят отдачей файла: «нет связи» только после трёх проверок подряд без ответа
+      if (++fails >= 3) {
+        $("onDot").className = "ond off"; $("sigBars").classList.add("hidden");
+        if (!offline) { offline = true; toast(t("offline")); }
+      }
     });
 }
 // Главная: яркость кубика и звук (вкл/выкл полностью)
@@ -1386,6 +1473,10 @@ function renderQuick() {
   $("qkBr").disabled = auto;
   if (auto) br = sc.brNow || br;
   if (document.activeElement !== $("qkBr")) { $("qkBr").value = br; $("qkV").textContent = br + "%"; }
+  $("qkLim").classList.toggle("hidden", !auto);
+  var mn = sc.abmn || 15, mx = sc.abmx || 100;
+  if (document.activeElement !== $("qkMin")) { $("qkMin").value = mn; $("qkMinV").textContent = mn + "%"; }
+  if (document.activeElement !== $("qkMax")) { $("qkMax").value = mx; $("qkMaxV").textContent = mx + "%"; }
   renderSens();
   b.classList.toggle("off", m);
   b.querySelector("use").setAttribute("href", m ? "#i-bell-off" : "#i-bell");
@@ -1435,6 +1526,14 @@ $("toffSel").onchange = function () {
   this.blur();
   sensSave("toff=" + v, function (s) { s.toff = v; });
 };
+$("qkMin").oninput = function () { $("qkMinV").textContent = this.value + "%"; };
+$("qkMax").oninput = function () { $("qkMaxV").textContent = this.value + "%"; };
+function limDone(e) {
+  var mn = +$("qkMin").value, mx = +$("qkMax").value;
+  if (mn > mx) { if (e.target.id === "qkMin") mx = mn; else mn = mx; }
+  e.target.blur(); saveScreen({ abmn: mn, abmx: mx });
+}
+$("qkMin").onchange = limDone; $("qkMax").onchange = limDone;
 $("qkBr").oninput = function () { $("qkV").textContent = this.value + "%"; };
 $("qkBr").onchange = function () { var v = +this.value; this.blur(); saveScreen({ br: v }); };
 $("qkSnd").onclick = function () {
@@ -1465,6 +1564,15 @@ function renderUsb() {
   $("wsyncBox").classList.toggle("hidden", m !== "mtp");
   $("wsyncSw").className = "sw" + (u.wsync ? " on" : "");
   $("arecSw").className = "sw" + (u.arec ? " on" : "");
+  renderSmb();
+  renderSip();
+}
+function renderSmb() {
+  var m = (st && st.smb) || {}, el = $("smbState");
+  $("smbSw").className = "sw" + (m.on ? " on" : "");
+  var tx = "";
+  if (m.on) tx = m.run ? t("smbRun", "smb://" + location.hostname) : m.err === "memory" ? t("smbMem") : m.err === "flash" ? t("smbFlash") : m.err === "storage" ? t("smbStor") : m.err ? t("smbErr", m.err) : "";
+  el.textContent = tx; el.classList.toggle("hidden", !tx);
 }
 var recentKey = "";
 function renderStatus() {
@@ -1728,7 +1836,7 @@ function renderSettings() {
   $("apNote").classList.toggle("hidden", st.mode !== "ap");
   $("sNet").textContent = st.mode === "ap" ? t("setupMode", st.ap) : st.ssid ? st.ssid + (st.mode === "sta" ? " (" + st.rssi + " dBm)" : "") : t("notConnected");
   $("sIp").textContent = st.ip ? st.ip : st.mode === "ap" ? "192.168.4.1" : "—";
-  $("sVer").textContent = st.ver;
+  $("sVer").textContent = String(st.ver || "").replace(/^1\.0\./, "");
   var b = st.batt;
   $("sBat").textContent = !b || !b.ok ? "—" : !b.present ? t("noBatt") : b.pct + "% · " + (b.mv / 1000).toFixed(2) + " V" + (b.chg ? " · " + t("charging") : "");
   $("batLim").classList.toggle("hidden", !b || !b.ok);
@@ -1743,6 +1851,7 @@ function renderSettings() {
   if (sdShow) $("sdNote").textContent = t(s.sdBad ? "sdBadNote" : "sdOkNote");
   $("sStor").textContent = s && s.ok ? (s.sd ? t("sd") : t("flash")) + ", " + t("free", fmtSize(s.free), fmtSize(s.total)) : "—";
   $("sUp").textContent = fmtUp(st.uptime || 0);
+  renderClipFmt();
   if (document.activeElement !== $("recentSel")) {
     $("recentSel").innerHTML = [0, 5, 10, 15, 30, 60].map(function (v) {
       return '<option value="' + v + '">' + (v === 0 ? t("recentOff") : v === 60 ? t("recentMin") : t("recentS", v)) + "</option>"; }).join("");
@@ -1792,6 +1901,39 @@ $("usbRecBtn").onclick = function () {
   api.usbReconnect().then(function () { toast(t("urecDone")); })
     .catch(function (e) { toast(t("error", e.message)); }).then(function () { setTimeout(function () { b.disabled = false; }, 2000); });
 };
+var sipOpen = false;
+function renderSip() {
+  var m = (st && st.sip) || {};
+  $("sipSw").className = "sw" + (m.on || sipOpen ? " on" : "");
+  $("sipBox").classList.toggle("hidden", !(m.on || sipOpen));
+}
+function sipFill() {
+  var m = (st && st.sip) || {}, ip = (st && st.ip) || "";
+  var gw = m.gw || m.curGw || "", mask = m.mask || m.curMask || "255.255.255.0";
+  var base = (gw || ip).split(".").slice(0, 3).join(".");
+  if (!$("sipIp").value) $("sipIp").value = m.ip || (base ? base + ".250" : "");
+  if (!$("sipMask").value) $("sipMask").value = mask;
+  if (!$("sipGw").value) $("sipGw").value = gw;
+}
+$("sipSw").onclick = function () {
+  var m = (st && st.sip) || {};
+  if (m.on) {
+    api.sip(false).then(function () { toast(t("blRestart")); setTimeout(poll, 9000); }).catch(function (e) { toast(t("error", e.message)); });
+    return;
+  }
+  sipOpen = !sipOpen;
+  if (sipOpen) sipFill();
+  renderSip();
+};
+$("sipSave").onclick = function () {
+  api.sip(true, $("sipIp").value.trim(), $("sipMask").value.trim(), $("sipGw").value.trim())
+    .then(function () { toast(t("blRestart")); setTimeout(function () { location.href = "http://" + $("sipIp").value.trim() + "/"; }, 9000); })
+    .catch(function (e) { toast(/address/.test(e.message) ? t("sipBad") : t("error", e.message)); });
+};
+$("smbSw").onclick = function () {
+  var on = !(st && st.smb && st.smb.on);
+  api.smb(on).then(function () { toast(t("blRestart")); setTimeout(poll, 9000); }).catch(function (e) { toast(t("error", e.message)); });
+};
 $("arecSw").onclick = function () {
   var on = !(st && st.usb && st.usb.arec);
   api.usbArec(on).then(function () { if (st && st.usb) st.usb.arec = on; renderUsb(); })
@@ -1814,12 +1956,28 @@ $("batLim").onchange = function () {
   var v = +this.value;
   api.battery(v).then(function () { if (st && st.batt) st.batt.lim = v; toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
 };
+function renderClipFmt() {
+  var d = st && st.clipFmt === "docx";
+  $("cfTxt").className = "btn" + (d ? " ghost" : ""); $("cfDocx").className = "btn" + (d ? "" : " ghost");
+}
+function setClipFmt(f) {
+  api.clipFmt(f).then(function () { if (st) st.clipFmt = f; renderClipFmt(); toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+}
+$("cfTxt").onclick = function () { setClipFmt("txt"); };
+$("cfDocx").onclick = function () { setClipFmt("docx"); };
+$("clipClear").onclick = function () {
+  var b = this; b.disabled = true;
+  $("clipText").value = "";
+  api.clipSet("").then(function () { toast(t("clipCleared")); })
+    .catch(function (e) { toast(e.message === "503" || e.message === "usb" ? t("usbBusy") : t("error", e.message)); })
+    .then(function () { b.disabled = false; });
+};
 $("recentSel").onchange = function () {
   var v = +this.value;
   api.recent(v).then(function () { if (st) st.recentKeep = v; toast(t("nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); });
 };
 function saveScreen(patch) {
-  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbr: 1, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, brNow: 76 }, st && st.screen, patch);
+  var sc = Object.assign({ face: 0, dim: 180, off: 0, br: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbp: 50, ssc: 0, sss: 0, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 }, st && st.screen, patch);
   if (st) st.screen = sc;
   renderCube();
   api.screen(sc).then(function () { toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
@@ -1828,7 +1986,10 @@ $("dimSel").onchange = function () { saveScreen({ dim: +this.value }); };
 $("dimPct").onchange = function () { saveScreen({ dimp: +this.value }); };
 $("utcSw").onclick = function () { saveScreen({ utc: !(st && st.screen && st.screen.utc) }); };
 $("ctimeSw").onclick = function () { saveScreen({ ctime: !(st && st.screen && st.screen.ctime) }); };
-[0, 1, 2].forEach(function (i) { $("ss" + i).onclick = function () { saveScreen({ ssbr: i }); }; });
+[0, 1, 2].forEach(function (i) { $("sst" + i).onclick = function () { saveScreen({ sss: i }); }; });
+$("ssbpR").oninput = function () { $("ssbpV").textContent = this.value + "%"; };
+$("ssbpR").onchange = function () { var v = +this.value; this.blur(); saveScreen({ ssbp: v }); };
+$("sstpSw").onclick = function () { saveScreen({ sstp: !(st && st.screen && st.screen.sstp !== false) }); };
 $("saverSw").onclick = function () { saveScreen({ saver: !(st && st.screen && st.screen.saver !== false) }); };
 $("schSw").onclick = function () { saveScreen({ sch: !(st && st.screen && st.screen.sch) }); };
 function minOf(v) { var p = (v || "00:00").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }

@@ -8,6 +8,8 @@ void ui_init(void);
 void ui_update(void);        // раз в полсекунды
 void ui_toggle_qr(void);     // показать/спрятать QR-код (короткое нажатие KEY)
 void ui_toggle_screen(void); // погасить/зажечь экран
+void ui_saver_now(void);
+void ui_vol_flash(void);     // полоска громкости у кнопок (плеер)     // сразу бегущие часы (двойное нажатие PWR)
 void ui_wake(void);          // разбудить приглушённый экран
 bool ui_is_lit(void);
 bool ui_is_awake(void);      // экран светится нормально (не погашен и не приглушён)
@@ -51,11 +53,22 @@ bool ui_arot_get(void);
 // Авто-яркость по датчику света (вкл/выкл) и яркость, с которой экран светит сейчас, %
 bool ui_abr_get(void);
 void ui_abr_set(bool on);
+int  ui_abr_min(void);
+int  ui_abr_max(void);
+bool ui_abr_limits_set(int mn, int mx);   // пределы авто-яркости, %
 int  ui_bright_now(void);
 void ui_arot_set(bool on);
 // яркость «спящих» часов: 0 Low, 1 Medium, 2 High
 int  ui_saver_br_get(void);
 bool ui_saver_br_set(int v);
+int ui_saver_col_get(void);      // 0 белый/серый, 1..10 цвет темы, 11 Авто
+bool ui_saver_col_set(int v);
+int ui_saver_style_get(void);    // 0 тонкие, 1 пиксели, 2 точки
+bool ui_saver_style_set(int v);
+int ui_saver_size_get(void);     // 60…100 %
+bool ui_saver_size_set(int v);
+bool ui_saver_temp_get(void);    // температура в строке даты
+void ui_saver_temp_set(bool on);
 // цвет темы (акцент): 0 красный … 9 розовый
 int  ui_accent_get(void);
 bool ui_accent_set(int v);
