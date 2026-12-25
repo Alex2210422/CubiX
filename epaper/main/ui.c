@@ -52,16 +52,27 @@ void ui_button(btn_id_t id, bool long_press)
 
 void ui_file_received(void) { s_files++; }
 
+static void led_blink(int off_ms)
+{
+    gpio_set_level(PIN_LED, 0);
+    vTaskDelay(pdMS_TO_TICKS(120));
+    gpio_set_level(PIN_LED, 1);
+    vTaskDelay(pdMS_TO_TICKS(off_ms));
+}
+
+// Зелёный огонёк: файл получен — пять быстрых миганий; нет Wi-Fi — мигает раз в секунду, пока сеть не вернётся
 static void led_task(void *arg)
 {
     while (1) {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        for (int i = 0; i < 2; i++) {
-            gpio_set_level(PIN_LED, 0);
-            vTaskDelay(pdMS_TO_TICKS(120));
-            gpio_set_level(PIN_LED, 1);
-            vTaskDelay(pdMS_TO_TICKS(180));
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(200))) {
+            for (int i = 0; i < 5; i++) led_blink(180);
+            continue;
         }
+        app_state_t st;
+        app_state_get(&st);
+        cfg_t c;
+        cfg_get(&c);
+        if (c.led && st.mode != NET_CONNECTED) led_blink(680);
     }
 }
 
@@ -138,7 +149,7 @@ static void compose(view_model_t *m, bool check)
 
 void ui_start(void)
 {
-    xTaskCreate(led_task, "led", 2048, NULL, 4, &s_led);
+    xTaskCreate(led_task, "led", 3072, NULL, 4, &s_led);
     shtc3_init();
     screen_init();
 }

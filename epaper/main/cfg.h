@@ -6,7 +6,7 @@
 typedef struct {
     bool inv;                      // светлое на чёрном
     int  face;                     // вид часов, face_t (views.h)
-    bool led;                      // мигать зелёным, когда получен файл
+    bool led;                      // мигать зелёным: получен файл или нет Wi-Fi
     bool snd;                      // звук, когда получен файл
     char nsf[AUDIO_NAME_MAX];      // какой: "" — Bell
     int  vol;                      // 10..100 %
