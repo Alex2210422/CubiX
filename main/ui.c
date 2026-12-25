@@ -2638,7 +2638,7 @@ static void batt_update(const app_state_t *st)
     show_if(s_batt_bar, st->batt_present);
     show_if(l_batt, !st->batt_present);
     show_if(l_bolt, chg);
-    lv_bar_set_value(s_batt_bar, pct, LV_ANIM_OFF);
+    lv_bar_set_value(s_batt_bar, pct < 10 ? 10 : pct, LV_ANIM_OFF);     // короче кружка полоска не рисуется совсем
     bool low = !chg && pct < 15;
     lv_obj_set_style_bg_color(s_batt_bar, C_LINE, LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_batt_bar, low ? C_RED : C_MUTED, LV_PART_INDICATOR);
