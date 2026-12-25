@@ -10,7 +10,7 @@ static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static bool valid(const cfg_t *c)
 {
-    return c->face >= 0 && c->face < FACE_COUNT && c->vol >= 10 && c->vol <= 100 && c->qf >= 0 && c->qf < 1440 && c->qt >= 0 && c->qt < 1440 && audio_name_ok(c->nsf);
+    return c->rot >= 0 && c->rot < 4 && c->face >= 0 && c->face < FACE_COUNT && c->vol >= 10 && c->vol <= 100 && c->qf >= 0 && c->qf < 1440 && c->qt >= 0 && c->qt < 1440 && audio_name_ok(c->nsf);
 }
 
 static void rd_bool(nvs_handle_t h, const char *k, bool *v)
@@ -32,6 +32,7 @@ void cfg_init(void)
     if (nvs_get_str(h, "nsf", c.nsf, &n) != ESP_OK) c.nsf[0] = 0;
     uint8_t v; uint16_t m;
     if (nvs_get_u8(h, "vol", &v) == ESP_OK) c.vol = v;
+    if (nvs_get_u8(h, "rot", &v) == ESP_OK && v < 4) c.rot = v;
     if (nvs_get_u8(h, "face", &v) == ESP_OK && v < FACE_COUNT) c.face = v;
     if (nvs_get_u16(h, "qf", &m) == ESP_OK) c.qf = m;
     if (nvs_get_u16(h, "qt", &m) == ESP_OK) c.qt = m;
@@ -55,6 +56,7 @@ bool cfg_set(const cfg_t *c)
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return true;
     nvs_set_u8(h, "inv", c->inv);
+    nvs_set_u8(h, "rot", c->rot);
     nvs_set_u8(h, "face", c->face);
     nvs_set_u8(h, "led", c->led);
     nvs_set_u8(h, "snd", c->snd);

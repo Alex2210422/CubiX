@@ -327,6 +327,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cfg_get(&c);
         cJSON *o = cJSON_AddObjectToObject(r, "paper");
         cJSON_AddBoolToObject(o, "inv", c.inv);
+        cJSON_AddNumberToObject(o, "rot", c.rot);
         cJSON_AddNumberToObject(o, "face", c.face);
         cJSON_AddBoolToObject(o, "led", c.led);
         cJSON_AddBoolToObject(o, "snd", c.snd);
@@ -1298,13 +1299,14 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/paper?inv=&face=&led=&snd=&nsf=&vol=&quiet=&qf=&qt=&toff= — вид экрана, сигналы, поправка температуры (любой набор)
+// POST /api/paper?inv=&rot=0..3&face=&led=&snd=&nsf=&vol=&quiet=&qf=&qt=&toff= — вид экрана, сигналы, поправка температуры (любой набор)
 static esp_err_t h_paper(httpd_req_t *req)
 {
     char v[AUDIO_NAME_MAX];
     cfg_t c;
     cfg_get(&c);
     if (get_param(req, "inv", v, sizeof(v))) c.inv = v[0] == '1';
+    if (get_param(req, "rot", v, sizeof(v))) c.rot = atoi(v);
     if (get_param(req, "face", v, sizeof(v))) c.face = atoi(v);
     if (get_param(req, "led", v, sizeof(v))) c.led = v[0] == '1';
     if (get_param(req, "snd", v, sizeof(v))) c.snd = v[0] == '1';

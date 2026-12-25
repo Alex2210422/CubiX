@@ -210,6 +210,8 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: va
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .seg .btn { padding: 0 10px; font-size: 16px; }
 .seg.three { grid-template-columns: 1fr 1fr 1fr; }
+.seg.four { grid-template-columns: repeat(4, 1fr); margin-top: 4px; }
+.seg.four .btn { padding: 0; }
 .seg.three .btn { padding: 0 6px; font-size: 14px; }
 .panel h4 { margin: 0 0 8px; }
 textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font: inherit; line-height: 1.35; display: block; }
@@ -456,6 +458,8 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <h4 data-t="screen"></h4>
         <div class="pfs" id="pFaces"></div>
         <div class="seg" style="margin-top:0"><button class="btn" id="inv0" data-t="inv0"></button><button class="btn" id="inv1" data-t="inv1"></button></div>
+        <div class="kv" style="margin-top:10px;border:0"><span data-t="rot"></span></div>
+        <div class="seg four" id="rotBox"><button class="btn" data-r="0">0°</button><button class="btn" data-r="1">90°</button><button class="btn" data-r="2">180°</button><button class="btn" data-r="3">270°</button></div>
         <div class="kv" style="margin-top:10px"><span data-t="room"></span><span id="snV"></span></div>
         <select class="field" id="toffSel" style="margin-top:8px"></select>
         <div class="note" data-t="screenNote"></div>
@@ -672,6 +676,7 @@ var T = {
     pf: ["Обычный", "Крупный", "Пиксели", "Месяц", "Температура"],
     inv0: "Чёрным на белом",
     inv1: "Белым на чёрном",
+    rot: "Поворот экрана",
     led: "Мигать зелёным индикатором",
     sndOn: "Звук",
     quiet: "Не шуметь ночью",
@@ -757,6 +762,7 @@ var T = {
     pf: ["Classic", "Big", "Pixel", "Month", "Temperature"],
     inv0: "Black on white",
     inv1: "White on black",
+    rot: "Rotate the screen",
     led: "Blink the green light",
     sndOn: "Sound",
     quiet: "Quiet at night",
@@ -941,10 +947,10 @@ if (demo) (function () {
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, sens: dsens, paper: dpaper, sync: dsync, fsRev: 1 });
   };
   var djr = false; var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dsens = { ok: true, t: 23.4, h: 41, toff: 0 };
-  var dpaper = { inv: false, face: 0, led: true, snd: true, nsf: "", vol: 70, quiet: false, qf: 1320, qt: 420 };
+  var dpaper = { inv: false, rot: 0, face: 0, led: true, snd: true, nsf: "", vol: 70, quiet: false, qf: 1320, qt: 420 };
   var dsync = { on: true, iv: 0, host: "", conn: true, seen: 4, ip: "192.168.1.60", ver: "226", last: now() - 300, st: "ok", n: 3 };
   api.paper = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="), v = decodeURIComponent(p[1]);
-    if (p[0] === "toff") dsens.toff = +v; else dpaper[p[0]] = p[0] === "nsf" ? v : /^(vol|qf|qt|face)$/.test(p[0]) ? +v : v === "1"; }); return wait(150, { ok: true }); };
+    if (p[0] === "toff") dsens.toff = +v; else dpaper[p[0]] = p[0] === "nsf" ? v : /^(vol|qf|qt|face|rot)$/.test(p[0]) ? +v : v === "1"; }); return wait(150, { ok: true }); };
   api.sound = function () { return wait(100, { ok: true }); };
   api.sync = function (o) { if (o.on != null) dsync.on = !!o.on; if (o.iv != null) dsync.iv = o.iv; if (o.host != null) dsync.host = o.host; if (o.now) dsync.last = now(); return wait(150, { ok: true }); };
   api.clipGet = function () { return wait(100, dclip); };
@@ -1574,6 +1580,7 @@ function renderPaper() {
   if (!p) return;
   renderFaces(p);
   $("inv0").className = "btn" + (p.inv ? " ghost" : ""); $("inv1").className = "btn" + (p.inv ? "" : " ghost");
+  $("rotBox").querySelectorAll("button").forEach(function (b) { var on = +b.dataset.r === (p.rot || 0); b.className = "btn" + (on ? "" : " ghost"); b.setAttribute("aria-pressed", on); });
   $("snV").textContent = se.ok ? f1(se.t) + " °C · " + se.h + "%" : "—";
   if (document.activeElement !== $("toffSel")) {
     var o = [];
@@ -1603,6 +1610,7 @@ function savePaper(k, v) {
 function flip(id, k) { $(id).onclick = function () { if (st && st.paper) savePaper(k, !st.paper[k]); }; }
 flip("ledSw", "led"); flip("sndSw", "snd"); flip("quietSw", "quiet");
 $("inv0").onclick = function () { savePaper("inv", false); };
+$("rotBox").onclick = function (e) { var b = e.target.closest("button"); if (b && st && st.paper) savePaper("rot", +b.dataset.r); };
 $("inv1").onclick = function () { savePaper("inv", true); };
 $("toffSel").onchange = function () { var v = +this.value; this.blur(); savePaper("toff", v); };
 function playSound() { return api.sound($("nSound").value).then(function () { toast(t("playing")); }).catch(function (e) { toast(t("error", e.message)); }); }

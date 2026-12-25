@@ -18,6 +18,7 @@ typedef enum { FACE_CLASSIC, FACE_BIG, FACE_PIXEL, FACE_MONTH, FACE_TEMP, FACE_C
 typedef struct {
     view_t view;
     bool inv;            // светлое на чёрном
+    int  rot;            // поворот картинки по часовой: 0..3 — по 90° (делает screen.c)
     char ssid[33];       // VIEW_START: к какой сети подключаемся; VIEW_SETUP: имя точки доступа
     char pass[65];       // VIEW_SETUP
     char ip[16];         // VIEW_READY

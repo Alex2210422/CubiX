@@ -10,6 +10,7 @@
 
 static lv_display_t *s_disp;
 static uint8_t s_mono[EPD_BUF_LEN];
+static int s_rot;                         // поворот по часовой, по 90°; экран квадратный, поэтому вёрстка та же
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
 {
@@ -18,9 +19,16 @@ static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
         for (int x = a->x1; x <= a->x2; x++, p++) {
             // яркость RGB565 (0..252), порог посередине
             int lum = (((*p >> 11) << 3) * 3 + ((*p >> 5 & 0x3F) << 2) * 6 + ((*p & 0x1F) << 3)) / 10;
-            uint8_t bit = 0x80 >> (x & 7);
-            if (lum >= 128) s_mono[y * (EPD_W / 8) + (x >> 3)] |= bit;
-            else s_mono[y * (EPD_W / 8) + (x >> 3)] &= ~bit;
+            int px_x = x, px_y = y;
+            switch (s_rot) {
+            case 1: px_x = EPD_W - 1 - y; px_y = x; break;
+            case 2: px_x = EPD_W - 1 - x; px_y = EPD_H - 1 - y; break;
+            case 3: px_x = y; px_y = EPD_H - 1 - x; break;
+            }
+            uint8_t bit = 0x80 >> (px_x & 7);
+            uint8_t *o = &s_mono[px_y * (EPD_W / 8) + (px_x >> 3)];
+            if (lum >= 128) *o |= bit;
+            else *o &= ~bit;
         }
     }
     lv_display_flush_ready(d);
@@ -44,6 +52,7 @@ void screen_init(void)
 void screen_show(const view_model_t *m, bool full)
 {
     if (!s_disp) return;
+    s_rot = m->rot;
     views_draw(m);
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(s_disp);
