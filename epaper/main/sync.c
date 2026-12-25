@@ -19,7 +19,6 @@
 #include "nvs.h"
 #include "app_state.h"
 #include "storage.h"
-#include "ui.h"
 #include "usb_mtp.h"
 #include "web_server.h"
 
@@ -721,6 +720,7 @@ static const char *sync_pass(int *copied)
     }
     err = NULL;
     uint32_t mark = app_millis();
+    bool told = false;                                 // кубик знает, что идёт копирование (значок на его странице)
     for (int i = 0; i < nj; i++) {
         job_t *j = &jobs[i];
         if (j->act != A_NONE && !err && app_millis() - mark > PING_MS) { mark = app_millis(); ping(s_ip); }   // в длинной пачке тоже отмечаемся
@@ -729,6 +729,7 @@ static const char *sync_pass(int *copied)
         bool keep = j->act == A_NONE;                  // запись индекса остаётся как была (или файлы уже одинаковы)
         if (!err && j->act != A_NONE) {
             s_state = "work";
+            if (!told) { told = true; mark = app_millis(); ping(s_ip); }
             char alt[REL_MAX + 16];
             if (j->act == A_BOTH) {                    // не теряем ни одну версию: кубикова — рядом, с пометкой
                 copy_name(alt, sizeof(alt), j->path);
@@ -763,7 +764,6 @@ static const char *sync_pass(int *copied)
     if (got) {
         *copied += got;
         storage_update_usage();
-        ui_file_received();                            // одна галочка на всю пачку
     }
     if (!err) err = soft;
 out:

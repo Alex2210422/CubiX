@@ -12,7 +12,7 @@ static const char *TAG = "usb";
 #define VID_ESPRESSIF 0x303A
 // Свои номера, не как у кубика: Windows не путает две платы и их режимы между собой
 #define PID_FLASH     0x4012
-#define PID_MTP       0x4052
+#define PID_MTP       0x4053   // новый номер — новый значок: Windows запоминает картинку по номеру
 
 static const char *s_strings[] = {
     "\x09\x04",   // язык: английский
@@ -293,8 +293,8 @@ bool __wrap_tud_mtp_data_send(mtp_container_info_t *c)
 // 4) Свой значок CubiX в Проводнике Windows. Драйвер esp_tinyusb знает только свойство «имя» (0xD402),
 // остальные отвечает «не поддерживается». Добавляем «значок устройства» (0xD405, файл ICO — массив байтов)
 // и «тип устройства» (0xD407 = 3, телефон) — тип берётся, если Windows не покажет значок.
-extern const uint8_t s_ico_start[] asm("_binary_cubix_ico_start");
-extern const uint8_t s_ico_end[] asm("_binary_cubix_ico_end");
+extern const uint8_t s_ico_start[] asm("_binary_cubix_paper_ico_start");
+extern const uint8_t s_ico_end[] asm("_binary_cubix_paper_ico_end");
 int32_t __real_mtp_op_get_device_property(tud_mtp_cb_data_t *cb);
 int32_t __wrap_mtp_op_get_device_property(tud_mtp_cb_data_t *cb)
 {

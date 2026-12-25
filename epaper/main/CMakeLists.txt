@@ -1,13 +1,14 @@
-# Картинки и звуки — те же файлы, что у кубика
+# Звуки — те же файлы, что у кубика; значок свой (чёрный кубик на белом)
 set(CUBE "../../main")
 
 idf_component_register(
     SRCS "app_main.c" "app_state.c" "audio.c" "board.c" "buttons.c" "cfg.c" "clock.c" "dns_captive.c" "epd.c"
          "health.c" "logbuf.c" "screen.c" "shtc3.c" "storage.c" "sync.c" "ui.c" "usb_mtp.c" "views.c"
          "web_server.c" "wifi_mgr.c" "fonts/font_time.c"
+         "fonts/font_big_b.c" "fonts/font_big_l.c" "fonts/font_mid.c" "fonts/font_temp.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
-    EMBED_FILES "${CUBE}/img/cubix.ico" "${CUBE}/img/apple-touch-icon.png"
+    EMBED_FILES "img/cubix_paper.ico" "img/apple-touch-icon.png"
                 "${CUBE}/sounds/io.ima" "${CUBE}/sounds/rhea.ima" "${CUBE}/sounds/tethys.ima"
     REQUIRES esp_wifi esp_netif esp_event nvs_flash esp_http_server esp_http_client app_update esp_app_format
              esp_timer esp_partition fatfs vfs wear_levelling sdmmc esp_driver_sdmmc esp_driver_gpio esp_driver_i2c

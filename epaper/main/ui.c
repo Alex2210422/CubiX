@@ -128,7 +128,12 @@ static void compose(view_model_t *m, bool check)
     m->hour = tm.tm_hour;
     m->min = tm.tm_min;
     float t, h;
-    if (shtc3_get(&t, &h)) snprintf(m->env, sizeof(m->env), "%.1f°  %d%%", t, (int)lroundf(h));
+    m->face = c.face;
+    if (shtc3_get(&t, &h)) {
+        m->env = true;
+        m->temp = t;
+        m->hum = (int)lroundf(h);
+    }
 }
 
 void ui_start(void)
@@ -173,14 +178,14 @@ void ui_poll(void)
     if (s_have_shown) {
         // температура на часах меняется только вместе с минутой
         if (m.view == VIEW_CLOCK && s_shown.view == VIEW_CLOCK && m.min == s_shown.min && m.hour == s_shown.hour &&
-            m.mday == s_shown.mday && m.inv == s_shown.inv) return;
+            m.mday == s_shown.mday && m.inv == s_shown.inv && m.face == s_shown.face) return;
         if (memcmp(&m, &s_shown, sizeof(m)) == 0) return;
     }
     bool same_view = s_have_shown && m.view == s_shown.view && m.inv == s_shown.inv;
     bool hour = m.view == VIEW_CLOCK && s_shown.view == VIEW_CLOCK && m.hour != s_shown.hour;      // раз в час
     if (!same_view) partial++;
     // галочка всегда быстрая; следы после неё уберёт следующее полное обновление
-    bool full = !s_have_shown || hour || m.inv != s_shown.inv || (partial >= FULL_AFTER && m.view == VIEW_CLOCK);
+    bool full = !s_have_shown || hour || m.inv != s_shown.inv || (same_view && m.face != s_shown.face) || (partial >= FULL_AFTER && m.view == VIEW_CLOCK);
     if (full) partial = 0;
     s_shown = m;
     s_have_shown = true;

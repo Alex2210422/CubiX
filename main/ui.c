@@ -323,7 +323,7 @@ static int s_usbi_st = -1;
 static lv_obj_t *s_ring, *l_ring_time;   // будильник звонит
 static lv_obj_t *l_bell;                 // значок будильника на часах
 static lv_obj_t *l_env;                  // температура / влажность / давление внизу
-static lv_obj_t *s_batt, *l_bolt;        // кольцо батареи сверху по центру и молния в разрыве кольца
+static lv_obj_t *s_batt, *s_batt_bar, *l_bolt;   // полоска батареи сверху по центру и молния в её разрыве
 static lv_obj_t *l_newf;                 // значок новых файлов на часах
 static lv_obj_t *s_wsig, *s_wsig_arc[3];  // уровень Wi-Fi: 3 дуги и точка
 static int s_wlvl = -1;
@@ -2592,61 +2592,58 @@ static void gesture_cb(lv_event_t *e)
     }
 }
 
-// Батарея — кольцо как на Apple Watch: серое, заполнено по заряду, число внутри.
-// Заряжается — серая молния в разрыве сверху; меньше 15 % без зарядки — кольцо красное.
-#define BATT_D   54
-#define BATT_GAP 22                     // половина разрыва под молнию, градусы
+// Батарея — тонкая серая полоска: длина — заряд. Заряжается — молния в разрыве посередине;
+// меньше 15 % без зарядки — полоска красная. Без батареи — значок USB вместо полоски.
+#define BATT_W   90
+#define BATT_H   8
 static void batt_build(lv_obj_t *p)
 {
-    s_batt = lv_arc_create(p);
-    lv_obj_remove_style_all(s_batt);
-    lv_obj_set_size(s_batt, BATT_D, BATT_D);
-    lv_obj_align(s_batt, LV_ALIGN_TOP_MID, 0, 46);        // ниже риски «12 часов»: молния не закрыта
-    lv_obj_remove_flag(s_batt, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(s_batt, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    lv_arc_set_rotation(s_batt, 270);                   // 0° — сверху
-    lv_arc_set_bg_angles(s_batt, 0, 360);
-    lv_arc_set_range(s_batt, 0, 100);
-    lv_arc_set_value(s_batt, 0);
-    lv_obj_set_style_arc_width(s_batt, 5, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(s_batt, 5, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_rounded(s_batt, true, LV_PART_MAIN);
-    lv_obj_set_style_arc_rounded(s_batt, true, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(s_batt, C_LINE, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_batt, C_MUTED, LV_PART_INDICATOR);
-    l_batt = mk_label(s_batt, &font_cube_20, C_MUTED);
-    lv_obj_set_style_text_letter_space(l_batt, -1, 0);   // «100» помещается внутри
-    lv_obj_center(l_batt);
-    l_bolt = mk_label(s_batt, &lv_font_montserrat_14, C_MUTED);
+    s_batt = mk_box(p);
+    lv_obj_set_size(s_batt, BATT_W, 24);
+    lv_obj_align(s_batt, LV_ALIGN_TOP_MID, 0, 42);       // ниже риски «12 часов»
+    s_batt_bar = lv_bar_create(s_batt);
+    lv_obj_remove_style_all(s_batt_bar);
+    lv_obj_set_size(s_batt_bar, BATT_W, BATT_H);
+    lv_obj_center(s_batt_bar);
+    lv_bar_set_range(s_batt_bar, 0, 100);
+    lv_obj_set_style_radius(s_batt_bar, BATT_H / 2, LV_PART_MAIN);
+    lv_obj_set_style_radius(s_batt_bar, BATT_H / 2, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(s_batt_bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_batt_bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    l_bolt = mk_label(s_batt, &font_cube_20, C_MUTED);
     lv_label_set_text(l_bolt, LV_SYMBOL_CHARGE);
-    lv_obj_align(l_bolt, LV_ALIGN_TOP_MID, 0, -6);       // на линии кольца, в разрыве
+    lv_obj_set_style_bg_opa(l_bolt, LV_OPA_COVER, 0);    // фон экрана вокруг молнии — разрыв полоски
+    lv_obj_set_style_pad_hor(l_bolt, 5, 0);
+    lv_obj_center(l_bolt);
     lv_obj_add_flag(l_bolt, LV_OBJ_FLAG_HIDDEN);
+    l_batt = mk_label(s_batt, &font_cube_20, C_MUTED);
+    lv_label_set_text(l_batt, LV_SYMBOL_USB);
+    lv_obj_center(l_batt);
+    lv_obj_add_flag(l_batt, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_batt, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void show_if(lv_obj_t *o, bool on)
+{
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void batt_update(const app_state_t *st)
 {
-    if (!st->pmu_ok) { lv_obj_add_flag(s_batt, LV_OBJ_FLAG_HIDDEN); return; }
-    lv_obj_remove_flag(s_batt, LV_OBJ_FLAG_HIDDEN);
-    char buf[8];
+    show_if(s_batt, st->pmu_ok);
+    if (!st->pmu_ok) return;
     bool chg = st->batt_present && st->charging;
     int pct = st->batt_percent < 0 ? 0 : st->batt_percent > 100 ? 100 : st->batt_percent;
-    int g = chg ? BATT_GAP : 0;
-    if (lv_arc_get_bg_angle_start(s_batt) != g) lv_arc_set_bg_angles(s_batt, g, 360 - g);
-    if (chg) lv_obj_remove_flag(l_bolt, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(l_bolt, LV_OBJ_FLAG_HIDDEN);
-    if (!st->batt_present) {                             // без батареи — только USB внутри пустого кольца
-        lv_arc_set_value(s_batt, 0);
-        snprintf(buf, sizeof(buf), "%s", LV_SYMBOL_USB);
-    } else {
-        lv_arc_set_value(s_batt, pct);
-        snprintf(buf, sizeof(buf), "%d", pct);
-    }
-    if (strcmp(lv_label_get_text(l_batt), buf) != 0) lv_label_set_text(l_batt, buf);
-    bool low = st->batt_present && !chg && pct < 15;
-    lv_obj_set_style_arc_color(s_batt, low ? C_RED : C_MUTED, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(s_batt, C_LINE, LV_PART_MAIN);
+    show_if(s_batt_bar, st->batt_present);
+    show_if(l_batt, !st->batt_present);
+    show_if(l_bolt, chg);
+    lv_bar_set_value(s_batt_bar, pct, LV_ANIM_OFF);
+    bool low = !chg && pct < 15;
+    lv_obj_set_style_bg_color(s_batt_bar, C_LINE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_batt_bar, low ? C_RED : C_MUTED, LV_PART_INDICATOR);
     lv_obj_set_style_text_color(l_bolt, C_MUTED, 0);
+    lv_obj_set_style_bg_color(l_bolt, C_BG, 0);
 }
 
 // ---------------------------------------------------------------- заставка при включении
@@ -2721,7 +2718,7 @@ void ui_init(void)
     lv_obj_set_size(s_main, 480, 480);
 
     // Верхняя строка: Wi-Fi, Bluetooth и USB слева (подряд, скрытые не оставляют дырок),
-    // кольцо батареи по центру («12 часов»), будильник справа
+    // полоска батареи по центру («12 часов»), будильник справа
     s_srow = mk_box(s_main);
     lv_obj_set_size(s_srow, 172, 28);
     lv_obj_set_pos(s_srow, 40, 38);
@@ -2750,9 +2747,9 @@ void ui_init(void)
     lv_label_set_text(l_usbi, LV_SYMBOL_USB);
     lv_obj_add_flag(l_usbi, LV_OBJ_FLAG_HIDDEN);
     s_usbi_st = -1;
-    s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под кольцом
+    s_miss_row = mk_box(s_main);                               // пропущенные уведомления — под полоской
     lv_obj_set_size(s_miss_row, 440, 32);
-    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 102);
+    lv_obj_align(s_miss_row, LV_ALIGN_TOP_MID, 0, 70);
     lv_obj_set_flex_flow(s_miss_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s_miss_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s_miss_row, 6, 0);
@@ -3096,7 +3093,7 @@ void ui_update(void)
     }
     if (s_miss_dirty) missed_draw();
 
-    batt_update(&st);                                  // кольцо батареи
+    batt_update(&st);                                  // полоска батареи
 
     // Часы
     struct tm tm;

@@ -4,6 +4,10 @@
 #include "lvgl.h"
 
 LV_FONT_DECLARE(font_time);             // Roboto Condensed SemiBold, только цифры
+LV_FONT_DECLARE(font_big_b);            // Inter Bold и Light, 118 px, только цифры
+LV_FONT_DECLARE(font_big_l);
+LV_FONT_DECLARE(font_mid);              // Inter SemiBold, 52 px, цифры и «:»
+LV_FONT_DECLARE(font_temp);             // Inter Medium, 66 px, цифры и «.-°»
 
 static lv_color_t s_fg, s_bg;
 
@@ -34,44 +38,42 @@ static void qr(const char *s, int size, int y)
     lv_obj_align(q, LV_ALIGN_TOP_MID, 0, y);
 }
 
-static void clock_view(const view_model_t *m)
+static const char *const WD3[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+static const char *const MO3[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
+static lv_obj_t *box(int x, int y, int w, int h)
 {
-    static const char *const WD[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
-    static const char *const MO[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-    char b[32];
-    bool env = m->env[0] != 0;
-    int y = env ? 0 : 14;                                // без датчика всё чуть ниже, по центру
-    snprintf(b, sizeof(b), "%02d:%02d", m->hour, m->min);
-    text(b, &font_time, 34 + y);
-    snprintf(b, sizeof(b), "%s, %d %s", WD[m->wday % 7], m->mday, MO[m->mon % 12]);
-    text(b, &lv_font_montserrat_28, 114 + y);
-    if (env) text(m->env, &lv_font_montserrat_20, 162);
+    lv_obj_t *o = lv_obj_create(lv_screen_active());
+    lv_obj_remove_style_all(o);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_bg_color(o, s_fg, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    return o;
 }
 
-static void calendar_view(const view_model_t *m)
+// Сетка месяца: дни недели на y_wd, числа с y0, строка rh
+static void month_grid(const view_model_t *m, int y_wd, int y0, int rh, int rh6)
 {
-    static const char *const MO[] = { "January", "February", "March", "April", "May", "June", "July", "August",
-                                      "September", "October", "November", "December" };
     static const char *const WD[] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
     static const uint8_t LEN[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
-    enum { X0 = 2, CW = 28, Y0 = 58, RH = 23 };
-    char b[32];
+    enum { X0 = 2, CW = 28 };
+    char b[8];
     int days = LEN[m->mon % 12];
     if (m->mon == 1 && (m->year % 4 == 0 && (m->year % 100 != 0 || m->year % 400 == 0))) days = 29;
     int col = ((m->wday + 6) % 7 - (m->mday - 1) % 7 + 7) % 7;      // столбец первого числа, 0 = понедельник
-    snprintf(b, sizeof(b), "%s %d", MO[m->mon % 12], m->year);
-    text(b, &lv_font_montserrat_20, 6);
+    if (col + days > 35) rh = rh6;                       // шесть недель
     for (int i = 0; i < 7; i++) {
         lv_obj_t *l = text(WD[i], &lv_font_montserrat_14, 0);
         lv_obj_set_width(l, CW);
-        lv_obj_align(l, LV_ALIGN_TOP_LEFT, X0 + i * CW, 36);
+        lv_obj_align(l, LV_ALIGN_TOP_LEFT, X0 + i * CW, y_wd);
     }
     for (int d = 1, row = 0; d <= days; d++) {
         snprintf(b, sizeof(b), "%d", d);
         lv_obj_t *l = text(b, &lv_font_montserrat_14, 0);
-        lv_obj_set_size(l, CW - 2, RH - 1);
-        lv_obj_set_style_pad_top(l, 3, 0);
-        lv_obj_align(l, LV_ALIGN_TOP_LEFT, X0 + 1 + col * CW, Y0 + row * RH);
+        lv_obj_set_size(l, CW - 2, rh - 1);
+        lv_obj_set_style_pad_top(l, (rh - 17) / 2, 0);
+        lv_obj_align(l, LV_ALIGN_TOP_LEFT, X0 + 1 + col * CW, y0 + row * rh);
         if (d == m->mday) {                              // сегодня — вывернутый квадратик
             lv_obj_set_style_bg_color(l, s_fg, 0);
             lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
@@ -80,6 +82,79 @@ static void calendar_view(const view_model_t *m)
         }
         if (++col == 7) { col = 0; row++; }
     }
+}
+
+// Цифры 5×7 из квадратиков 7 px с шагом 8, двоеточие — один столбец
+static void pixel_time(int hour, int min, int y)
+{
+    static const uint8_t G[10][7] = {
+        { 14, 17, 17, 17, 17, 17, 14 }, { 4, 12, 4, 4, 4, 4, 14 }, { 14, 17, 1, 2, 4, 8, 31 }, { 31, 2, 4, 2, 1, 17, 14 },
+        { 2, 6, 10, 18, 31, 2, 2 }, { 31, 16, 30, 1, 1, 17, 14 }, { 6, 8, 16, 30, 17, 17, 14 }, { 31, 1, 2, 4, 8, 8, 8 },
+        { 14, 17, 17, 14, 17, 17, 14 }, { 14, 17, 17, 15, 1, 2, 12 },
+    };
+    const int d[4] = { hour / 10, hour % 10, min / 10, min % 10 };
+    static const uint8_t X[4] = { 8, 52, 110, 154 };     // цифра 39 px, двоеточие посередине
+    for (int i = 0; i < 4; i++)
+        for (int r = 0; r < 7; r++)
+            for (int c = 0; c < 5; c++)
+                if (G[d[i] % 10][r] & (16 >> c)) box(X[i] + c * 8, y + r * 8, 7, 7);
+    box(97, y + 2 * 8, 7, 7);
+    box(97, y + 4 * 8, 7, 7);
+}
+
+static void clock_view(const view_model_t *m)
+{
+    char tm[8], date[24], b[32];
+    snprintf(tm, sizeof(tm), "%02d:%02d", m->hour, m->min);
+    snprintf(date, sizeof(date), "%s, %d %s", WD3[m->wday % 7], m->mday, MO3[m->mon % 12]);
+    int face = m->face == FACE_TEMP && !m->env ? FACE_CLASSIC : m->face;       // нет датчика — обычный вид
+
+    switch (face) {
+    case FACE_BIG:
+        snprintf(b, sizeof(b), "%02d", m->hour);
+        text(b, &font_big_b, 4);
+        snprintf(b, sizeof(b), "%02d", m->min);
+        text(b, &font_big_l, 102);
+        break;
+    case FACE_PIXEL:
+        for (char *p = date; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+        pixel_time(m->hour, m->min, 50);
+        text(date, &lv_font_montserrat_24, 126);
+        break;
+    case FACE_MONTH:
+        text(tm, &font_mid, 6);
+        box(2, 62, 196, 2);
+        month_grid(m, 70, 91, 21, 18);
+        break;
+    case FACE_TEMP:
+        text(tm, &font_mid, 6);
+        text(date, &lv_font_montserrat_20, 53);
+        box(20, 83, 160, 2);
+        snprintf(b, sizeof(b), "%.1f°", m->temp);
+        text(b, &font_temp, 98);
+        snprintf(b, sizeof(b), "Humidity %d%%", m->hum);
+        text(b, &lv_font_montserrat_20, 164);
+        break;
+    default: {
+        int y = m->env ? 0 : 14;                         // без датчика всё чуть ниже, по центру
+        text(tm, &font_time, 34 + y);
+        text(date, &lv_font_montserrat_28, 114 + y);
+        if (m->env) {
+            snprintf(b, sizeof(b), "%.1f°  %d%%", m->temp, m->hum);
+            text(b, &lv_font_montserrat_20, 162);
+        }
+    }
+    }
+}
+
+static void calendar_view(const view_model_t *m)
+{
+    static const char *const MO[] = { "January", "February", "March", "April", "May", "June", "July", "August",
+                                      "September", "October", "November", "December" };
+    char b[32];
+    snprintf(b, sizeof(b), "%s %d", MO[m->mon % 12], m->year);
+    text(b, &lv_font_montserrat_20, 6);
+    month_grid(m, 36, 58, 23, 23);
 }
 
 static void check_view(void)

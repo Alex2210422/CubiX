@@ -41,9 +41,9 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 header { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 12px; }
 header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.logo { width: 36px; height: 36px; border-radius: 11px; background: #000; color: #fff; display: grid; place-items: center; flex: none; }
-:root[data-theme="dark"] .logo { background: #000; color: #fff; box-shadow: inset 0 0 0 1.5px #3a3a3c; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logo { background: #000; color: #fff; box-shadow: inset 0 0 0 1.5px #3a3a3c; } }
+.logo { width: 36px; height: 36px; border-radius: 11px; background: #fff; color: #000; display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1.5px #d1d1d6; }
+:root[data-theme="dark"] .logo { background: #fff; color: #000; box-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logo { background: #fff; color: #000; box-shadow: none; } }
 .chip { height: 40px; min-width: 40px; padding: 0 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 600; flex: none; }
 .chip.soft { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
@@ -52,6 +52,16 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .ond.on { background: #34c759; }
 .ond.off { background: #ff3b30; }
 .batt { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; margin-right: 2px; }
+.syi { flex: none; display: inline-flex; color: var(--muted); }
+.syi svg { width: 16px; height: 16px; }
+.syi.go svg { animation: syspin 2.4s linear infinite; }
+@keyframes syspin { to { transform: rotate(360deg); } }
+.pfs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; margin-bottom: 14px; }
+.pfs button { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
+.pfs img { width: 100%; max-width: 100px; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.pfs.inv img { filter: invert(1); border-color: transparent; }
+.pfs button.on { color: var(--text); font-weight: 600; }
+.pfs button.on img { box-shadow: 0 0 0 3px var(--accent); }
 .sub { color: var(--muted); font-size: 14px; margin: -4px 2px 16px; }
 .demo { background: #fff4d6; color: #6b4e00; border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; }
 :root[data-theme="dark"] .demo { background: #2e2610; color: #f0d58a; }
@@ -356,6 +366,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
   <section id="home" class="hidden">
     <header>
       <h1><span class="logo"><svg class="i"><use href="#i-cube"/></svg></span>CubiX Paper<span class="ond" id="onDot" aria-label="online"></span><span class="sig hidden" id="sigBars" aria-label="Wi-Fi"><i></i><i></i><i></i></span></h1>
+      <span class="syi hidden" id="syHdr" role="img" aria-label="sync"><svg class="i"><use href="#i-refresh"/></svg></span>
       <button class="chip" id="themeBtn" aria-label="theme"><svg class="i"><use id="themeIco" href="#i-moon"/></svg></button>
       <button class="chip" id="setBtn" aria-label="settings"><svg class="i"><use href="#i-gear"/></svg></button>
     </header>
@@ -484,6 +495,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       </div>
       <div class="panel">
         <h4 data-t="screen"></h4>
+        <div class="pfs" id="pFaces"></div>
         <div class="seg" style="margin-top:0"><button class="btn" id="inv0" data-t="inv0"></button><button class="btn" id="inv1" data-t="inv1"></button></div>
         <div class="kv" style="margin-top:10px"><span data-t="room"></span><span id="snV"></span></div>
         <select class="field" id="toffSel" style="margin-top:8px"></select>
@@ -643,6 +655,7 @@ var T = {
     device: "Устройство", storage: "Хранилище", uptime: "Работает", reboot: "Перезагрузить CubiX Paper",
     logBtn: "Лог", journalBtn: "Журнал", logCopy: "Копировать лог", journalCopy: "Копировать журнал", loading: "Загрузка…", copyAgain: "Текст ниже — нажмите «Скопировать»", logNote: "Лог — всё, что CubiX Paper пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: CubiX Paper понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… CubiX Paper перезапустится, подождите около минуты", confirmReboot: "Перезагрузить CubiX Paper?", rebooting: "Перезагрузка…",
     room: "В комнате",
+    pf: ["Обычный", "Крупный", "Пиксели", "Месяц", "Температура"],
     inv0: "Чёрным на белом",
     inv1: "Белым на чёрном",
     led: "Мигать зелёным индикатором",
@@ -727,6 +740,7 @@ var T = {
     device: "Device", storage: "Storage", uptime: "Uptime", reboot: "Restart CubiX Paper",
     logBtn: "Log", journalBtn: "Journal", logCopy: "Copy log", journalCopy: "Copy journal", loading: "Loading…", copyAgain: "Text is below: tap Copy", logNote: "Log: everything CubiX Paper printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX Paper only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX Paper will restart, wait about a minute", confirmReboot: "Restart CubiX Paper?", rebooting: "Restarting…",
     room: "Room",
+    pf: ["Classic", "Big", "Pixel", "Month", "Temperature"],
     inv0: "Black on white",
     inv1: "White on black",
     led: "Blink the green light",
@@ -911,10 +925,10 @@ if (demo) (function () {
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, sens: dsens, paper: dpaper, sync: dsync, fsRev: 1 });
   };
   var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dsens = { ok: true, t: 23.4, h: 41, toff: 0 };
-  var dpaper = { inv: false, led: true, snd: true, nsf: "", vol: 70, quiet: false, qf: 1320, qt: 420 };
+  var dpaper = { inv: false, face: 0, led: true, snd: true, nsf: "", vol: 70, quiet: false, qf: 1320, qt: 420 };
   var dsync = { on: true, iv: 0, host: "", conn: true, seen: 4, ip: "192.168.1.60", ver: "226", last: now() - 300, st: "ok", n: 3 };
   api.paper = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="), v = decodeURIComponent(p[1]);
-    if (p[0] === "toff") dsens.toff = +v; else dpaper[p[0]] = p[0] === "nsf" ? v : /^(vol|qf|qt)$/.test(p[0]) ? +v : v === "1"; }); return wait(150, { ok: true }); };
+    if (p[0] === "toff") dsens.toff = +v; else dpaper[p[0]] = p[0] === "nsf" ? v : /^(vol|qf|qt|face)$/.test(p[0]) ? +v : v === "1"; }); return wait(150, { ok: true }); };
   api.sound = function () { return wait(100, { ok: true }); };
   api.sync = function (o) { if (o.on != null) dsync.on = !!o.on; if (o.iv != null) dsync.iv = o.iv; if (o.host != null) dsync.host = o.host; if (o.now) dsync.last = now(); return wait(150, { ok: true }); };
   api.clipGet = function () { return wait(100, dclip); };
@@ -1156,6 +1170,7 @@ var recentKey = "";
 function renderStatus() {
   if (!st) return;
   renderUsb();
+  renderSyHdr();
   var line = st.mode === "ap" ? t("setupMode", st.ap) : (st.ssid ? "Wi-Fi " + st.ssid : "");
   $("devLine").textContent = line;
   var s = st.storage;
@@ -1513,9 +1528,28 @@ $("wsyncSw").onclick = function () {
 var SOUNDS = ["", "Io", "Rhea", "Tethys"];
 function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 function minOf(v) { var p = (v || "00:00").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }
+// Картинки — снимки настоящего экрана (epaper/main/views.c), 200×200
+var PFACES = [
+  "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"
+];
+function renderFaces(p) {
+  var g = $("pFaces"), names = t("pf");
+  if (g.dataset.k !== names[0]) {
+    g.dataset.k = names[0];
+    g.innerHTML = PFACES.map(function (s, i) { return '<button data-f="' + i + '"><img alt="" src="data:image/png;base64,' + s + '"><span>' + names[i] + "</span></button>"; }).join("");
+  }
+  g.classList.toggle("inv", !!p.inv);
+  g.querySelectorAll("button").forEach(function (b) { var on = +b.dataset.f === (p.face || 0); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+}
+$("pFaces").onclick = function (e) { var b = e.target.closest("button"); if (b && st && st.paper) savePaper("face", +b.dataset.f); };
 function renderPaper() {
   var p = st && st.paper, se = (st && st.sens) || {};
   if (!p) return;
+  renderFaces(p);
   $("inv0").className = "btn" + (p.inv ? " ghost" : ""); $("inv1").className = "btn" + (p.inv ? "" : " ghost");
   $("snV").textContent = se.ok ? f1(se.t) + " °C · " + se.h + "%" : "—";
   if (document.activeElement !== $("toffSel")) {
@@ -1557,6 +1591,11 @@ timeDone($("qF"), function () { savePaper("qf", minOf(this.value)); });
 timeDone($("qT"), function () { savePaper("qt", minOf(this.value)); });
 /* ---------- синхронизация с кубиком ---------- */
 function agoLong(s) { return s < 3600 ? ago(s) : s < 86400 ? t("agoH", Math.floor(s / 3600)) : t("agoD", Math.floor(s / 86400)); }
+// Стрелки вверху страницы: платы на связи; крутятся, пока копируются файлы
+function renderSyHdr() {
+  var y = st && st.sync, on = !!(y && y.on && y.conn);
+  $("syHdr").className = "syi" + (on ? y.st === "work" ? " go" : "" : " hidden");
+}
 function renderSync() {
   var y = st && st.sync;
   if (!y) return;

@@ -38,8 +38,8 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .wrap { max-width: 720px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom)); }
 .hidden { display: none !important; }
 
-header { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 12px; }
-header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px;
+header { display: flex; align-items: center; gap: 6px; min-height: 44px; margin-bottom: 12px; }
+header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 8px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .logo { width: 36px; height: 36px; border-radius: 11px; background: #000; color: #fff; display: grid; place-items: center; flex: none; }
 :root[data-theme="dark"] .logo { background: #000; color: #fff; box-shadow: inset 0 0 0 1.5px #3a3a3c; }
@@ -51,7 +51,13 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .ond { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8e8e93; transition: background .3s; }
 .ond.on { background: #34c759; }
 .ond.off { background: #ff3b30; }
-.batt { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; margin-right: 2px; }
+.batt { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; }
+.batt svg { width: 25px; height: 13px; display: block; }
+.batt .z { fill: var(--bg); }
+.syi { flex: none; display: inline-flex; color: var(--muted); }
+.syi svg { width: 16px; height: 16px; }
+.syi.go svg { animation: syspin 2.4s linear infinite; }
+@keyframes syspin { to { transform: rotate(360deg); } }
 .sub { color: var(--muted); font-size: 14px; margin: -4px 2px 16px; }
 .demo { background: #fff4d6; color: #6b4e00; border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; }
 :root[data-theme="dark"] .demo { background: #2e2610; color: #f0d58a; }
@@ -354,7 +360,8 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
   <section id="home" class="hidden">
     <header>
       <h1><button class="logo" id="logoBtn" aria-label="Quick menu"><svg class="i"><use href="#i-cube"/></svg></button>CubiX<span class="ond" id="onDot" aria-label="online"></span><span class="sig hidden" id="sigBars" aria-label="Wi-Fi"><i></i><i></i><i></i></span></h1>
-      <span class="batt hidden" id="battHdr"></span>
+      <span class="syi hidden" id="syHdr" role="img" aria-label="sync"><svg class="i"><use href="#i-refresh"/></svg></span>
+      <span class="batt hidden" id="battHdr"><svg viewBox="0 0 25 13" aria-hidden="true"><rect width="22" height="13" rx="3.5" fill="currentColor"/><rect x="23" y="4" width="2" height="5" rx="1" fill="currentColor"/><path class="z" id="battZ" d="M12.6 1.2 7 7.3h3.4L9.4 11.8 15 5.7h-3.4z"/></svg><span id="battP"></span></span>
       <button class="chip" id="themeBtn" aria-label="theme"><svg class="i"><use id="themeIco" href="#i-moon"/></svg></button>
       <button class="chip" id="setBtn" aria-label="settings"><svg class="i"><use href="#i-gear"/></svg></button>
     </header>
@@ -1600,7 +1607,8 @@ function renderStatus() {
   var b = st.batt, line = st.mode === "ap" ? t("setupMode", st.ap) : (st.ssid ? "Wi-Fi " + st.ssid : "");
   var hasB = !!(b && b.ok && b.present);
   $("battHdr").classList.toggle("hidden", !hasB);
-  if (hasB) $("battHdr").textContent = "🔋 " + b.pct + "%" + (b.chg ? " ⚡" : "");
+  if (hasB) { $("battP").textContent = b.pct + "%"; $("battZ").classList.toggle("hidden", !b.chg); }
+  renderSyHdr();
   $("devLine").textContent = line;
   var s = st.storage;
   if (s && s.ok && s.total) {
@@ -1966,6 +1974,11 @@ $("wsyncSw").onclick = function () {
 };
 /* ---------- CubiX Paper: связь и синхронизация ---------- */
 function agoLong(s) { return s < 3600 ? ago(s) : s < 86400 ? t("agoH", Math.floor(s / 3600)) : t("agoD", Math.floor(s / 86400)); }
+// Стрелки вверху страницы: платы на связи; крутятся, пока копируются файлы
+function renderSyHdr() {
+  var y = st && st.peer, on = !!(y && y.on && y.conn);
+  $("syHdr").className = "syi" + (on ? y.st === "work" ? " go" : "" : " hidden");
+}
 function renderPeer() {
   var y = st && st.peer;
   if (!y) return;

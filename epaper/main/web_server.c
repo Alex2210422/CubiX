@@ -228,8 +228,8 @@ static esp_err_t h_index(httpd_req_t *req)
 // Значок для «На экран Домой» на iPhone и значок вкладки
 extern const uint8_t touch_icon_start[] asm("_binary_apple_touch_icon_png_start");
 extern const uint8_t touch_icon_end[]   asm("_binary_apple_touch_icon_png_end");
-extern const uint8_t fav_ico_start[]    asm("_binary_cubix_ico_start");
-extern const uint8_t fav_ico_end[]      asm("_binary_cubix_ico_end");
+extern const uint8_t fav_ico_start[]    asm("_binary_cubix_paper_ico_start");
+extern const uint8_t fav_ico_end[]      asm("_binary_cubix_paper_ico_end");
 
 static esp_err_t h_touch_icon(httpd_req_t *req)
 {
@@ -325,6 +325,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cfg_get(&c);
         cJSON *o = cJSON_AddObjectToObject(r, "paper");
         cJSON_AddBoolToObject(o, "inv", c.inv);
+        cJSON_AddNumberToObject(o, "face", c.face);
         cJSON_AddBoolToObject(o, "led", c.led);
         cJSON_AddBoolToObject(o, "snd", c.snd);
         cJSON_AddStringToObject(o, "nsf", c.nsf);
@@ -1177,13 +1178,14 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/paper?inv=&led=&snd=&nsf=&vol=&quiet=&qf=&qt=&toff= — вид экрана, сигналы, поправка температуры (любой набор)
+// POST /api/paper?inv=&face=&led=&snd=&nsf=&vol=&quiet=&qf=&qt=&toff= — вид экрана, сигналы, поправка температуры (любой набор)
 static esp_err_t h_paper(httpd_req_t *req)
 {
     char v[AUDIO_NAME_MAX];
     cfg_t c;
     cfg_get(&c);
     if (get_param(req, "inv", v, sizeof(v))) c.inv = v[0] == '1';
+    if (get_param(req, "face", v, sizeof(v))) c.face = atoi(v);
     if (get_param(req, "led", v, sizeof(v))) c.led = v[0] == '1';
     if (get_param(req, "snd", v, sizeof(v))) c.snd = v[0] == '1';
     if (get_param(req, "nsf", v, sizeof(v))) strlcpy(c.nsf, v, sizeof(c.nsf));
