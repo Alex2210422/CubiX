@@ -69,6 +69,8 @@ int ui_saver_size_get(void);     // 60…100 %
 bool ui_saver_size_set(int v);
 bool ui_saver_temp_get(void);    // температура в строке даты
 void ui_saver_temp_set(bool on);
+bool ui_saver_utc_get(void);     // строка UTC под датой
+void ui_saver_utc_set(bool on);
 // цвет темы (акцент): 0 красный … 9 розовый
 int  ui_accent_get(void);
 bool ui_accent_set(int v);

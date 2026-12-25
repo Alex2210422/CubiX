@@ -10,6 +10,7 @@
 #include "esp_heap_caps.h"
 #include "nvs.h"
 #include "app_state.h"
+#include "clock.h"
 #include "storage.h"
 #include "web_server.h"
 
@@ -112,6 +113,11 @@ esp_err_t peer_h_ping(httpd_req_t *req)
     cJSON_AddNumberToObject(r, "clr", s.clr);
     cJSON_AddNumberToObject(r, "clrAge", s.clr ? (double)((app_millis() - s.clr_ms) / 1000) : -1);
     cJSON_AddNumberToObject(r, "vol", storage_volume_id());
+    struct tm tm;
+    if (clock_local(&tm)) {                  // у платы без батареи часы сбиваются: берёт время здесь
+        cJSON_AddNumberToObject(r, "time", (double)time(NULL));
+        cJSON_AddNumberToObject(r, "tz", clock_tz_min());
+    }
     settings_json(r);
     cJSON_AddBoolToObject(r, "now", s.now);
     s.now = false;

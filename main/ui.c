@@ -115,6 +115,7 @@ static volatile int s_ssbr = 50;         // яркость этих часов, 
 static volatile int s_sss = 0;           // стиль этих часов: 0 тонкие цифры, 1 пиксели, 2 точки
 static volatile int s_ssz = 100;         // размер этих часов, % (60…100)
 static volatile bool s_sstp = true;      // температура в строке даты
+static volatile bool s_ssut = true;      // строка UTC под датой
 static volatile int s_ssc = 0;           // цвет этих часов: 0 белый/серый, 1..10 цвет темы №, 11 Авто (новый цвет каждую минуту)
 static volatile bool s_sch = false;      // гасить экран по расписанию
 static volatile int s_sch_from = 23 * 60, s_sch_to = 7 * 60;   // минуты от полуночи
@@ -151,6 +152,7 @@ static void settings_load(void)
     if (nvs_get_u8(h, "ssc", &u8) == ESP_OK && u8 <= 11) s_ssc = u8;
     if (nvs_get_u8(h, "sss", &u8) == ESP_OK && u8 <= 2) s_sss = u8;
     if (nvs_get_u8(h, "sstp", &u8) == ESP_OK) s_sstp = u8 != 0;
+    if (nvs_get_u8(h, "ssut", &u8) == ESP_OK) s_ssut = u8 != 0;
     if (nvs_get_u8(h, "acc", &u8) == ESP_OK && u8 < 10) s_acc = u8;
     if (nvs_get_u8(h, "ctime", &u8) == ESP_OK) s_ctime = u8 != 0;
     if (nvs_get_u8(h, "sch", &u8) == ESP_OK) s_sch = u8 != 0;
@@ -195,6 +197,7 @@ static void settings_save(void)
     nvs_set_u8(h, "sss", (uint8_t)s_sss);
     nvs_set_u8(h, "ssz", (uint8_t)s_ssz);
     nvs_set_u8(h, "sstp", s_sstp ? 1 : 0);
+    nvs_set_u8(h, "ssut", s_ssut ? 1 : 0);
     nvs_set_u8(h, "acc", (uint8_t)s_acc);
     nvs_set_u8(h, "ctime", s_ctime ? 1 : 0);
     nvs_set_u8(h, "sch", s_sch ? 1 : 0);
@@ -290,6 +293,8 @@ int ui_saver_size_get(void) { return s_ssz; }
 bool ui_saver_size_set(int v) { if (v < 60 || v > 100) return false; s_ssz = v; settings_save(); return true; }
 bool ui_saver_temp_get(void) { return s_sstp; }
 void ui_saver_temp_set(bool on) { s_sstp = on; settings_save(); }
+bool ui_saver_utc_get(void) { return s_ssut; }
+void ui_saver_utc_set(bool on) { s_ssut = on; settings_save(); }
 bool ui_saver_style_set(int v) { if (v < 0 || v > 2) return false; s_sss = v; settings_save(); return true; }
 bool ui_saver_col_set(int v) { if (v < 0 || v > 11) return false; s_ssc = v; settings_save(); return true; }
 int ui_accent_get(void) { return s_acc; }
@@ -2846,7 +2851,8 @@ static void fill_qr(const app_state_t *st)
 // ---------------------------------------------------------------- часы при погасшем экране
 // Чёрный экран с маленькими тусклыми цифрами; раз в минуту они перескакивают на новое место.
 #define SCHED_IDLE_MS (30 * 1000)
-static lv_obj_t *s_ss, *l_ss, *l_ss_date, *s_ss_px;
+static lv_obj_t *s_ss, *l_ss, *l_ss_date, *l_ss_utc, *s_ss_px;
+static int s_ss_ut = -1;                 // строка UTC сейчас: 1 видна, 0 скрыта
 static int s_ss_min = -1;
 static int s_ss_auto = 0;                // текущий цвет в режиме Авто (0..9)
 static int s_ss_style = -1;              // стиль, в котором часы сейчас нарисованы
@@ -2908,6 +2914,7 @@ static void saver_px_draw_cb(lv_event_t *e)
 }
 
 // Раскладка: время по центру (размер — ползунок на сайте), под ним дата; дата не шире времени (сжимается).
+// Ещё ниже, если включено, UTC — в 0,7 размера даты.
 // По горизонтали всё строго по центру, плывёт только вверх-вниз.
 static void saver_place(void)
 {
@@ -2931,19 +2938,23 @@ static void saver_place(void)
     lv_obj_set_style_transform_scale(l_ss_date, ds, 0);
     int vdw = dw * ds / 256, vdh = dt && dt[0] ? dh * ds / 256 : 0;
     const int GAP = s_ss_px ? s_ss_cell : 6;
-    s_ss_gh = th + (vdh ? GAP + vdh : 0);
+    bool ut = lv_label_get_text(l_ss_utc)[0] != 0;
+    int us = ds * 7 / 10, uh = lv_obj_get_height(l_ss_utc) * us / 256, uw = lv_obj_get_width(l_ss_utc) * us / 256;
+    lv_obj_set_style_transform_scale(l_ss_utc, us, 0);
+    s_ss_gh = th + (vdh ? GAP + vdh : 0) + (ut ? 4 + uh : 0);
     int ymin = 36, ymax = 480 - 36 - s_ss_gh;
     if (ymax < ymin) ymax = ymin;
     if (s_ss_y < ymin) { s_ss_y = ymin; s_ss_vy = 1; }
     if (s_ss_y > ymax) { s_ss_y = ymax; s_ss_vy = -1; }
     lv_obj_set_pos(s_ss_px ? s_ss_px : l_ss, (480 - tw) / 2, s_ss_y);
     lv_obj_set_pos(l_ss_date, (480 - vdw) / 2, s_ss_y + th + GAP);
+    lv_obj_set_pos(l_ss_utc, (480 - uw) / 2, s_ss_y + th + GAP + vdh + 4);
 }
 
 static void saver_show(bool on, const struct tm *tm, bool time_ok)
 {
     if (!on || (s_ss && s_ss_style != s_sss)) {
-        if (s_ss) { lv_obj_delete(s_ss); s_ss = NULL; l_ss = NULL; l_ss_date = NULL; s_ss_px = NULL; s_ss_min = -1; s_ss_style = -1; }
+        if (s_ss) { lv_obj_delete(s_ss); s_ss = NULL; l_ss = NULL; l_ss_date = NULL; l_ss_utc = NULL; s_ss_px = NULL; s_ss_min = -1; s_ss_ut = -1; s_ss_style = -1; }
         if (!on) return;
     }
     if (!s_ss) {
@@ -2969,6 +2980,10 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         lv_obj_set_style_text_opa(l_ss_date, LV_OPA_80, 0);  // чуть тусклее времени
         lv_obj_set_style_transform_pivot_x(l_ss_date, 0, 0);
         lv_obj_set_style_transform_pivot_y(l_ss_date, 0, 0);
+        l_ss_utc = mk_label(s_ss, &font_ss_date, lv_color_hex(0x8E8E93));
+        lv_obj_set_style_text_opa(l_ss_utc, LV_OPA_80, 0);
+        lv_obj_set_style_transform_pivot_x(l_ss_utc, 0, 0);
+        lv_obj_set_style_transform_pivot_y(l_ss_utc, 0, 0);
         uint32_t r = esp_random();                           // старт на случайной высоте и в случайную сторону
         s_ss_y = 36 + r % 240;
         s_ss_vy = (r & 0x10000) ? 1 : -1;
@@ -2979,6 +2994,16 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
     if (lv_obj_get_index(s_ss) != (int32_t)lv_obj_get_child_count(s_scr) - 1) lv_obj_move_foreground(s_ss);
     int key = time_ok ? tm->tm_hour * 60 + tm->tm_min : -2;
     bool moved = s_ss_size != s_ssz;
+    int ut = s_ssut && time_ok;
+    if (key != s_ss_min || ut != s_ss_ut) {
+        char ubuf[16] = "";
+        time_t now_s = time(NULL);
+        struct tm u;
+        if (ut && gmtime_r(&now_s, &u)) snprintf(ubuf, sizeof(ubuf), "UTC %02d:%02d", u.tm_hour, u.tm_min);
+        lv_label_set_text(l_ss_utc, ubuf);
+        s_ss_ut = ut;
+        moved = true;
+    }
     if (key != s_ss_min) {
         if (s_ss_min != -1) s_ss_auto = (s_ss_auto + 1) % 10;     // Авто: каждую минуту следующий цвет
         s_ss_min = key;
@@ -3014,6 +3039,7 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
     if (!lv_color_eq(lv_obj_get_style_text_color(l_ss, 0), c)) {
         lv_obj_set_style_text_color(l_ss, c, 0);
         lv_obj_set_style_text_color(l_ss_date, c, 0);
+        lv_obj_set_style_text_color(l_ss_utc, c, 0);
         if (s_ss_px) lv_obj_invalidate(s_ss_px);
     }
 }

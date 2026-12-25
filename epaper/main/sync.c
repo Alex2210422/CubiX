@@ -18,6 +18,7 @@
 #include "mdns.h"
 #include "nvs.h"
 #include "app_state.h"
+#include "clock.h"
 #include "storage.h"
 #include "usb_mtp.h"
 #include "web_server.h"
@@ -315,6 +316,7 @@ static bool ping(const char *host)
     s_new_api = fresh;
     s_cube_rev = (uint32_t)num_of(j, "fsRev", 0);
     s_cube_vol = fresh ? (uint32_t)num_of(j, "vol", 0) : 0;
+    if (cJSON_GetObjectItem(j, "time")) clock_from_cube((int64_t)num_of(j, "time", 0), (int)num_of(j, "tz", 0));
     bool save = false;
     portENTER_CRITICAL(&s_mux);
     strlcpy(s_ver, str_of(j, "ver"), sizeof(s_ver));

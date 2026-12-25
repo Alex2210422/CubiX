@@ -897,7 +897,7 @@ var api = {
   usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
   sip: function (on, ip, m, g) { return api.post("/api/wifi/ip?on=" + (on ? 1 : 0) + (on ? "&ip=" + enc(ip) + "&mask=" + enc(m) + "&gw=" + enc(g) : "")); },
   usbReconnect: function () { return api.post("/api/usb/reconnect"); },
-  time: function (epoch, tz) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz); },
+  time: function (epoch, tz, auto) { return api.post("/api/time?" + (epoch ? "epoch=" + epoch + "&" : "") + "tz=" + tz + (auto ? "&auto=1" : "")); },
   fileUrl: function (p, dl) { return "/api/file?path=" + enc(p) + (dl ? "&dl=1" : ""); },
   // отправка одного файла; onProg(0..1); возвращает {abort, promise}
   send: function (url, file, onProg) {
@@ -1487,7 +1487,7 @@ function fillTz() {
   if (st) $("tzSel").value = String(st.tz);
 }
 function syncTime(quiet) {
-  return api.time(Math.floor(Date.now() / 1000), phoneTz()).then(function () { if (!quiet) toast(t("timeSet")); poll(); })
+  return api.time(Math.floor(Date.now() / 1000), phoneTz(), quiet).then(function () { if (!quiet) toast(t("timeSet")); poll(); })
     .catch(function (e) { if (!quiet) toast(t("error", e.message)); });
 }
 $("usbBtn").onclick = function () {

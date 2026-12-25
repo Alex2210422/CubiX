@@ -375,6 +375,7 @@ static esp_err_t h_time(httpd_req_t *req)
     bool has_tz = get_param(req, "tz", v, sizeof(v));
     int tz = has_tz ? atoi(v) : 0;
     clock_set(epoch, has_e, tz, has_tz);
+    if (get_param(req, "auto", v, sizeof(v))) clock_auto_set();
     cJSON *r = cJSON_CreateObject();
     cJSON_AddBoolToObject(r, "ok", true);
     return send_json(req, r);
