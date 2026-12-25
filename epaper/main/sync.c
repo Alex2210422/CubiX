@@ -29,12 +29,13 @@ static const char *TAG = "sync";
 #define SETTLE_MS      8000                 // файлы не меняются столько — можно сверять (копия с компьютера закончилась)
 #define FULL_MS        (10 * 60 * 1000)     // «сразу после изменений»: на всякий случай и раз в 10 минут
 #define RETRY_MS       30000
+#define WIPE_NOW_S     60                   // очистка такой давности — стираем на второй плате вообще всё
 #define FILES_MAX      5000
 #define DEPTH_MAX      8
 #define REL_MAX        240
 #define IO_SIZE        (16 * 1024)
-#define INDEX_DIR      ".cube"
-#define INDEX_FILE     ".cube/sync.txt"
+#define INDEX_FILE     ".sync.txt"           // в storage_private(): на карте ничего служебного
+#define PART_FILE      ".sync.part"          // файл, который сейчас копируется, — на карте, пока не готов
 #define SPACE_RESERVE  (1024 * 1024)
 
 typedef struct {
@@ -68,8 +69,14 @@ static volatile bool s_now;                 // «Sync now»
 static volatile int64_t s_last;
 static const char *volatile s_state = "";
 static volatile int s_copied;
+static volatile bool s_wipe;                // здесь нажали Clear — стереть на кубике всё, не только сверенное
+static volatile uint32_t s_wipe_ms;         // когда нажали
+static bool s_clr_now;                      // на кубике очистили только что
+static uint32_t s_clr, s_clr_done;          // очистки на кубике: сколько было и какую уже повторили
+static uint32_t s_cube_vol;                 // том карты кубика; 0 — прошивка кубика старая, удаления не переносим
 static bool s_new_api;                      // кубик понимает /api/peer
 static uint32_t s_cube_rev;
+static uint32_t s_index_vol;                // и для какой карты кубика он записан
 static uint32_t s_index_sum;                // что лежит в файле индекса (чтобы не писать на карту зря)
 
 /* ------------------------------------------------------------------ настройки */
@@ -129,6 +136,14 @@ bool sync_set(bool on, int iv, const char *host)
     cfg_save();
     if (s_task) xTaskNotifyGive(s_task);
     return true;
+}
+
+void sync_cleared(void)
+{
+    if (!s_cfg.on) return;                  // без синхронизации каждая плата сама по себе
+    s_wipe_ms = app_millis();
+    s_wipe = true;
+    sync_now();
 }
 
 void sync_now(void)
@@ -299,6 +314,7 @@ static bool ping(const char *host)
     if (!j || strcmp(str_of(j, "name"), "CubiX") != 0) { cJSON_Delete(j); return false; }
     s_new_api = fresh;
     s_cube_rev = (uint32_t)num_of(j, "fsRev", 0);
+    s_cube_vol = fresh ? (uint32_t)num_of(j, "vol", 0) : 0;
     bool save = false;
     portENTER_CRITICAL(&s_mux);
     strlcpy(s_ver, str_of(j, "ver"), sizeof(s_ver));
@@ -316,6 +332,12 @@ static bool ping(const char *host)
         }
     }
     portEXIT_CRITICAL(&s_mux);
+    uint32_t clr = fresh ? (uint32_t)num_of(j, "clr", 0) : 0;
+    int age = (int)num_of(j, "clrAge", -1);
+    s_clr = clr;
+    s_clr_now = s_cfg.on && age >= 0 && age < WIPE_NOW_S;
+    if (!s_clr_now) s_clr_done = clr;                  // давняя очистка: хватит обычного переноса удалений
+    if (s_clr != s_clr_done) s_now = true;
     if (cJSON_IsTrue(cJSON_GetObjectItem(j, "now"))) s_now = true;     // «Sync now» нажали на странице кубика
     cJSON_Delete(j);
     if (save) cfg_save();
@@ -368,11 +390,12 @@ static const char *walk(char *path, size_t root_len, int depth, list_t *out)
     const char *err = NULL;
     size_t len = strlen(path);
     struct dirent *e;
-    while (!err && (e = readdir(d)) != NULL) {
+    while (!err && (errno = 0, e = readdir(d)) != NULL) {
         if (skip_name(e->d_name) || len + 1 + strlen(e->d_name) - root_len - 1 > REL_MAX) continue;
         sprintf(path + len, "/%s", e->d_name);
         struct stat st;
-        if (stat(path, &st) == 0) {
+        if (stat(path, &st) != 0) err = "card";        // неполный список приняли бы за удаление файлов
+        else {
             if (S_ISDIR(st.st_mode)) {
                 if (depth < DEPTH_MAX) err = walk(path, root_len, depth + 1, out);
             } else if (st.st_size > 0) {              // 0 байт — файл ещё копируют с компьютера
@@ -381,6 +404,7 @@ static const char *walk(char *path, size_t root_len, int depth, list_t *out)
         }
         path[len] = 0;
     }
+    if (!err && errno) err = "card";
     closedir(d);
     return err;
 }
@@ -441,7 +465,7 @@ static const char *list_cube(list_t *out)
     return err;
 }
 
-/* ------------------------------------------------------------------ индекс на карте */
+/* ------------------------------------------------------------------ индекс (что и когда сверено) */
 
 static uint32_t index_sum(const index_t *x)
 {
@@ -459,12 +483,21 @@ static void index_load(index_t *x)
 {
     if (!storage_acquire()) return;
     char path[64], *line = malloc(REL_MAX + 100);
-    snprintf(path, sizeof(path), "%s/" INDEX_FILE, storage_root());
+    snprintf(path, sizeof(path), "%s/" INDEX_FILE, storage_private());
     FILE *f = line ? fopen(path, "r") : NULL;
+    unsigned long want = 0;
     if (f) {
         while (fgets(line, REL_MAX + 100, f)) {
             line[strcspn(line, "\r\n")] = 0;
-            if (line[0] == '#') { s_last = strtoll(line + 1, NULL, 10); continue; }
+            if (line[0] == '#') {
+                long long last = 0;
+                unsigned long vol = 0, cube = 0;
+                sscanf(line + 1, "%lld %lu %lu %lu", &last, &vol, &cube, &want);
+                s_last = last;
+                // карта здесь или в кубике другая либо отформатирована: сверяем с нуля, а не считаем файлы удалёнными
+                if (vol != storage_volume_id() || (s_cube_vol && cube != s_cube_vol)) { want = 0; break; }
+                continue;
+            }
             unsigned long cs, ps; long long ct, pt; int off = 0;
             if (sscanf(line, "%lu %lld %lu %lld %n", &cs, &ct, &ps, &pt, &off) < 4 || !off || !line[off]) continue;
             base_t *b = index_add(x, line + off);
@@ -473,6 +506,12 @@ static void index_load(index_t *x)
         }
         fclose(f);
         s_index_sum = index_sum(x);
+        if (s_index_sum != want) {             // файл повреждён: лучше сверить с нуля, чем принять это за удаления
+            ESP_LOGW(TAG, "Sync list is for another card or damaged, starting over");
+            index_free(x);
+            s_index_sum = 0;
+        }
+        s_index_vol = s_cube_vol;
     }
     free(line);
     storage_release();
@@ -482,24 +521,37 @@ static void index_save(index_t *x)
 {
     qsort(x->b, x->n, sizeof(base_t), cmp_base);
     uint32_t sum = index_sum(x);
-    if (sum == s_index_sum || !storage_acquire()) return;
+    if ((sum == s_index_sum && s_cube_vol == s_index_vol) || !storage_acquire()) return;
     char path[64], tmp[72];
-    snprintf(path, sizeof(path), "%s/" INDEX_DIR, storage_root());
-    mkdir(path, 0775);
-    snprintf(path, sizeof(path), "%s/" INDEX_FILE, storage_root());
+    snprintf(path, sizeof(path), "%s/" INDEX_FILE, storage_private());
     snprintf(tmp, sizeof(tmp), "%s.part", path);
     FILE *f = fopen(tmp, "w");
     if (f) {
-        bool ok = fprintf(f, "#%lld\n", (long long)time(NULL)) > 0;
+        bool ok = fprintf(f, "#%lld %lu %lu %lu\n", (long long)time(NULL), (unsigned long)storage_volume_id(), (unsigned long)s_cube_vol, (unsigned long)sum) > 0;
         for (int i = 0; ok && i < x->n; i++) {
             const base_t *b = &x->b[i];
             ok = fprintf(f, "%lu %lld %lu %lld %s\n", (unsigned long)b->cs, (long long)b->ct, (unsigned long)b->ps, (long long)b->pt, b->path) > 0;
         }
         ok = fclose(f) == 0 && ok;
         if (ok) { remove(path); ok = rename(tmp, path) == 0; }
-        if (ok) s_index_sum = sum;
+        if (ok) { s_index_sum = sum; s_index_vol = s_cube_vol; }
         else { remove(tmp); ESP_LOGW(TAG, "Sync list not saved"); }
     }
+    storage_release();
+}
+
+// Синхронизацию выключили: пока она выключена, стороны живут отдельно. Что сверено раньше — забываем,
+// чтобы после включения удалённое за это время не стёрлось и на второй плате.
+static void index_drop(void)
+{
+    static bool done = false;
+    if (done && !s_index_sum) return;
+    if (!storage_acquire()) return;
+    char path[64];
+    snprintf(path, sizeof(path), "%s/" INDEX_FILE, storage_private());
+    unlink(path);
+    s_index_sum = 0;
+    done = true;
     storage_release();
 }
 
@@ -531,7 +583,7 @@ static const char *fetch(const char *rel, const char *dst, uint32_t size, ent_t 
     size_t root_len = strlen(storage_root());
     snprintf(full, REL_MAX + 48, "%s/%s", storage_root(), dst);
     tmp = full + REL_MAX + 48;
-    snprintf(tmp, REL_MAX + 48, "%s/" INDEX_DIR "/sync.part", storage_root());   // на той же карте, но не в списках
+    snprintf(tmp, REL_MAX + 48, "%s/" PART_FILE, storage_root());   // на той же карте, но не в списках
     strcpy(q, "/api/file?dl=1&raw=1&path=");
     enc(q + strlen(q), REL_MAX * 3 + 32 - strlen(q), rel);
     buf = heap_caps_malloc(IO_SIZE, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
@@ -542,11 +594,6 @@ static const char *fetch(const char *rel, const char *dst, uint32_t size, ent_t 
     if (esp_http_client_open(h, 0) != ESP_OK || esp_http_client_fetch_headers(h) < 0) goto out;
     int code = esp_http_client_get_status_code(h);
     if (code != 200) { err = code == 404 ? "gone" : code == 503 ? "cubeusb" : "net"; goto out; }
-    {
-        char dir[64];
-        snprintf(dir, sizeof(dir), "%s/" INDEX_DIR, storage_root());
-        mkdir(dir, 0775);
-    }
     f = fopen(tmp, "wb");
     if (!f) { err = "card"; goto out; }
     uint32_t got = 0;
@@ -653,17 +700,22 @@ out:
 
 /* ------------------------------------------------------------------ сверка */
 
-enum { A_NONE, A_FETCH, A_PUSH, A_BOTH };          // A_BOTH — изменили с обеих сторон
+enum { A_NONE, A_FETCH, A_PUSH, A_BOTH, A_DEL_CUBE, A_DEL_HERE };     // A_BOTH — изменили с обеих сторон
 
 static bool is_clip(const char *p) { return !strcasecmp(p, "Clipboard.txt") || !strcasecmp(p, "Clipboard.docx"); }
 
-static int decide(const ent_t *c, const ent_t *p, const base_t *b)
+// Файл был с обеих сторон, а теперь с одной: его удалили. W_KNOWN — удалить и вторую копию, если она с тех пор
+// не менялась; W_ALL — нажали Clear, удалить всё; W_NO — кубик не сообщает, та ли в нём карта, не удаляем ничего.
+enum { W_NO, W_KNOWN, W_ALL };
+
+// wipe_c — что стирать на кубике, если нет здесь; wipe_p — что стирать здесь, если нет на кубике
+static int decide(const ent_t *c, const ent_t *p, const base_t *b, int wipe_c, int wipe_p)
 {
     bool dc = c && (!b || c->size != b->cs || c->mt != b->ct);      // на кубике новый или изменён
     bool dp = p && (!b || p->size != b->ps || p->mt != b->pt);      // здесь новый или изменён
     if (!c && !p) return A_NONE;
-    if (!p) return dc ? A_FETCH : A_NONE;                            // здесь удалили — обратно не возвращаем
-    if (!c) return dp ? A_PUSH : A_NONE;
+    if (!p) return wipe_c == W_ALL || (wipe_c && !dc) ? A_DEL_CUBE : dc ? A_FETCH : A_NONE;
+    if (!c) return wipe_p == W_ALL || (wipe_p && !dp) ? A_DEL_HERE : dp ? A_PUSH : A_NONE;
     if (!b && c->size == p->size) return A_NONE;                     // одинаковый уже лежит с обеих сторон
     if (dc && dp) {
         if (c->size == p->size) return A_NONE;
@@ -671,6 +723,51 @@ static int decide(const ent_t *c, const ent_t *p, const base_t *b)
         return A_BOTH;
     }
     return dc ? A_FETCH : dp ? A_PUSH : A_NONE;
+}
+
+static const char *del_cube(const char *rel)
+{
+    struct stat st;
+    char *q = malloc(REL_MAX * 3 + 48), buf[96];
+    if (!q) return "mem";
+    snprintf(q, REL_MAX + 48, "%s/%s", storage_root() ? storage_root() : "", rel);
+    if (stat(q, &st) == 0) { free(q); return "gone"; }         // файл тут всё-таки есть: сверим ещё раз
+    strcpy(q, "/api/delete?up=1&path=");
+    enc(q + strlen(q), REL_MAX * 3 + 48 - strlen(q), rel);
+    int code = request(s_ip, q, HTTP_METHOD_POST, buf, sizeof(buf));
+    free(q);
+    if (code == 200) seen();
+    return code == 200 ? NULL : code == 503 ? "cubeusb" : code > 0 ? "file" : "net";
+}
+
+static const char *del_here(const char *rel)
+{
+    char *q = malloc(REL_MAX * 3 + 48), buf[96];
+    if (!q) return "mem";
+    strcpy(q, "/api/file?path=");
+    enc(q + strlen(q), REL_MAX * 3 + 48 - strlen(q), rel);
+    int code = request(s_ip, q, HTTP_METHOD_GET, buf, sizeof(buf));
+    free(q);
+    if (code != 404) return code == 503 ? "cubeusb" : code > 0 ? "gone" : "net";    // удаляем, только если кубик подтвердил, что файла нет
+    if (!storage_acquire()) return "pcusb";
+    char *full = malloc(REL_MAX + 48);
+    const char *err = "mem";
+    if (full) {
+        size_t root = strlen(storage_root());
+        snprintf(full, REL_MAX + 48, "%s/%s", storage_root(), rel);
+        err = unlink(full) == 0 ? NULL : "file";
+        for (char *s; !err; ) {                        // и опустевшие папки
+            usb_mtp_file_removed(full);
+            s = strrchr(full, '/');
+            if (!s || (size_t)(s - full) <= root) break;
+            *s = 0;
+            if (rmdir(full) != 0) break;
+        }
+        storage_fs_changed();
+    }
+    free(full);
+    storage_release();
+    return err;
 }
 
 // «Отчёт.docx» -> «Отчёт (CubiX).docx»
@@ -695,10 +792,16 @@ static const char *sync_pass(int *copied)
 #ifndef SYNC_WITHOUT_CARD
     if (!st.storage_sd) return "nosd";
 #endif
+    bool here_now = s_wipe && app_millis() - s_wipe_ms < WIPE_NOW_S * 1000, cube_now = s_clr != s_clr_done && s_clr_now;
+    bool sure = s_cube_vol && storage_volume_id();     // обе карты опознаны: пустая или чужая карта не сойдёт за удаление
+    int wipe_c = !sure ? W_NO : here_now ? W_ALL : W_KNOWN;
+    int wipe_p = !sure ? W_NO : cube_now ? W_ALL : W_KNOWN;
+    uint32_t clr = s_clr;
+    s_wipe = false;                                    // нажмут Clear ещё раз во время сверки — повторим
     list_t cl = { 0 }, pl = { 0 };
     index_t x = { 0 }, nx = { 0 };
     job_t *jobs = NULL;
-    int nj = 0, got = 0;
+    int nj = 0, got = 0, gone = 0;
     const char *err = list_cube(&cl), *soft = NULL;
     if (!err) err = list_here(&pl);
     if (err) goto out;
@@ -716,7 +819,7 @@ static const char *sync_pass(int *copied)
         if (i < cl.n && !strcasecmp(cl.e[i].path, best)) j->c = &cl.e[i++];
         if (k < pl.n && !strcasecmp(pl.e[k].path, best)) j->p = &pl.e[k++];
         if (m < x.n && !strcasecmp(x.b[m].path, best)) j->b = &x.b[m++];
-        j->act = decide(j->c, j->p, j->b);
+        j->act = decide(j->c, j->p, j->b, wipe_c, wipe_p);
     }
     err = NULL;
     uint32_t mark = app_millis();
@@ -737,7 +840,10 @@ static const char *sync_pass(int *copied)
                 e = strlen(alt) > REL_MAX ? "file" : fetch(j->path, alt, c.size, &tmp);
                 if (!e) got++;
             }
-            if (!e && j->act == A_FETCH) {
+            if (j->act == A_DEL_CUBE || j->act == A_DEL_HERE) {
+                e = j->act == A_DEL_CUBE ? del_cube(j->c->path) : del_here(j->p->path);
+                if (!e) { gone++; continue; }          // нет с обеих сторон — и помнить нечего
+            } else if (!e && j->act == A_FETCH) {
                 e = fetch(j->c->path, j->p ? j->p->path : j->c->path, c.size, &p);
                 if (!e) got++;
             } else if (!e) {
@@ -761,12 +867,13 @@ static const char *sync_pass(int *copied)
         if ((i & 63) == 63) vTaskDelay(1);
     }
     index_save(&nx);
-    if (got) {
-        *copied += got;
-        storage_update_usage();
-    }
+    if (got || gone) storage_update_usage();
+    *copied += got;
+    if (gone) ESP_LOGI(TAG, "Deleted on one side, now on both: %d files", gone);
+    if (!err) s_clr_done = clr;
     if (!err) err = soft;
 out:
+    if (err && fatal(err) && here_now) s_wipe = true;    // не вышло — в следующий раз
     free(jobs);
     list_free(&cl);
     list_free(&pl);
@@ -779,6 +886,12 @@ out:
 
 static void sync_task(void *arg)
 {
+    if (storage_acquire()) {                           // недокачанный файл после выключения питания
+        char path[64];
+        snprintf(path, sizeof(path), "%s/" PART_FILE, storage_root());
+        unlink(path);
+        storage_release();
+    }
     uint32_t copied_ms = 0;
     uint32_t done_ms = 0, chg_ms = 0, try_ms = 0;      // последняя удачная сверка, последнее изменение, последняя попытка
     uint32_t rev_c = 0, rev_p = 0;                     // счётчики изменений, при которых сверяли
@@ -793,10 +906,12 @@ static void sync_task(void *arg)
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(PING_MS));
         app_state_t st;
         app_state_get(&st);
-        if (st.mode != NET_CONNECTED || st.ota_running || !find_cube()) continue;
+        if (st.mode != NET_CONNECTED || st.ota_running) continue;
+        if (!s_cfg.on) index_drop();
+        if (!find_cube()) continue;
         uint32_t now = app_millis(), here = storage_fs_rev();
         if (s_cube_rev != see_c || here != see_p) { see_c = s_cube_rev; see_p = here; chg_ms = now; }
-        if (!s_cfg.on) { s_now = false; if (s_state[0]) s_state = ""; continue; }
+        if (!s_cfg.on) { s_now = false; s_wipe = false; if (s_state[0]) s_state = ""; continue; }
         if (!s_new_api) { s_state = "old"; s_now = false; continue; }
         bool changed = !ever || rev_c != s_cube_rev || rev_p != here;
         uint32_t age = now - done_ms, every = s_cfg.iv ? s_cfg.iv * 60000u : FULL_MS;

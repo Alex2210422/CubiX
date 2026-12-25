@@ -1,5 +1,6 @@
 #include "peer.h"
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,8 @@ static struct {
     bool on;
     uint16_t iv;                 // минуты между проверками, 0 — сразу после изменений
     uint32_t srev;               // номер последнего изменения настроек: у кого больше, тот и прав
+    uint32_t clr;                // сколько раз с запуска карту очищали кнопкой Clear (плата помнит, какую уже повторила)
+    uint32_t clr_ms;             // когда очищали
     bool now;                    // «Sync now»: плата заберёт со следующей отметкой
     uint32_t seen_ms;            // 0 — ещё не было
     char ip[16], ver[16], st[12];
@@ -106,10 +109,20 @@ esp_err_t peer_h_ping(httpd_req_t *req)
     cJSON_AddStringToObject(r, "ver", esp_app_get_description()->version);
     cJSON_AddNumberToObject(r, "fsRev", storage_fs_rev());
     cJSON_AddNumberToObject(r, "srev", s.srev);
+    cJSON_AddNumberToObject(r, "clr", s.clr);
+    cJSON_AddNumberToObject(r, "clrAge", s.clr ? (double)((app_millis() - s.clr_ms) / 1000) : -1);
+    cJSON_AddNumberToObject(r, "vol", storage_volume_id());
     settings_json(r);
     cJSON_AddBoolToObject(r, "now", s.now);
     s.now = false;
     return web_send_json(req, r);
+}
+
+void peer_cleared(void)
+{
+    if (!s.on) return;           // без синхронизации каждая плата сама по себе
+    s.clr++;
+    s.clr_ms = app_millis();
 }
 
 esp_err_t peer_h_set(httpd_req_t *req)
@@ -159,13 +172,14 @@ static bool walk(tree_t *t, int depth)
     bool ok = true;
     size_t len = strlen(t->path);
     struct dirent *e;
-    while (ok && (e = readdir(d)) != NULL) {
+    while (ok && (errno = 0, e = readdir(d)) != NULL) {
         // служебное (точка в начале) и системные папки Windows — не для синхронизации
         if (e->d_name[0] == '.' || !strcasecmp(e->d_name, "System Volume Information") || !strcasecmp(e->d_name, "$RECYCLE.BIN")) continue;
         if (len + strlen(e->d_name) - t->root > REL_MAX) continue;
         sprintf(t->path + len, "/%s", e->d_name);
         struct stat st;
-        if (stat(t->path, &st) == 0) {
+        if (stat(t->path, &st) != 0) ok = false;       // карта не читается: неполный список приняли бы за удаление файлов
+        else {
             if (S_ISDIR(st.st_mode)) {
                 if (depth < DEPTH_MAX) ok = walk(t, depth + 1);
             } else {
@@ -175,6 +189,7 @@ static bool walk(tree_t *t, int depth)
         }
         t->path[len] = 0;
     }
+    if (errno) ok = false;
     closedir(d);
     return ok;
 }

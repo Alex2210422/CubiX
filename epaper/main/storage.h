@@ -23,6 +23,9 @@ typedef enum {
 esp_err_t storage_init(void);
 // Корневая папка для файлов ("/sdcard" или "/data"); NULL, если память сейчас у компьютера
 const char *storage_root(void);
+// Где держать служебное: внутренняя память, если файлы на карте; без карты — та же папка, что и у файлов
+const char *storage_private(void);
+uint32_t storage_volume_id(void);             // серийный номер тома с файлами (после форматирования другой)
 // Обновить свободное/всего место в app_state
 void storage_update_usage(void);
 // Счётчик изменений файлов (веб и MTP): страница перечитывает список, когда он меняется

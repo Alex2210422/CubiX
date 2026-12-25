@@ -7,7 +7,7 @@ LV_FONT_DECLARE(font_time);             // Roboto Condensed SemiBold, тольк
 LV_FONT_DECLARE(font_big_b);            // Inter Bold и Light, 118 px, только цифры
 LV_FONT_DECLARE(font_big_l);
 LV_FONT_DECLARE(font_mid);              // Inter SemiBold, 52 px, цифры и «:»
-LV_FONT_DECLARE(font_temp);             // Inter Medium, 66 px, цифры и «.-°»
+LV_FONT_DECLARE(font_temp);             // Inter Medium, 36 px, цифры и «.-°% »
 
 static lv_color_t s_fg, s_bg;
 
@@ -52,28 +52,51 @@ static lv_obj_t *box(int x, int y, int w, int h)
     return o;
 }
 
-// Сетка месяца: дни недели на y_wd, числа с y0, строка rh
+static bool leap(int y) { return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0); }
+
+// Номер недели (ISO: неделя принадлежит году, в котором её четверг). thu — число этого четверга,
+// может выходить за месяц в обе стороны
+static int iso_week(int year, int mon, int thu)
+{
+    static const int BEFORE[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+    int doy = BEFORE[mon] + (mon > 1 && leap(year)) + thu, len = 365 + leap(year);
+    if (doy < 1) doy += 365 + leap(year - 1);
+    else if (doy > len) doy -= len;
+    return (doy - 1) / 7 + 1;
+}
+
+static void cell(const char *s, int x, int y, int w)
+{
+    lv_obj_t *l = text(s, &lv_font_montserrat_14, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_width(l, w);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, x, y);
+}
+
+// Сетка месяца: слева номера недель за тонкой чертой; дни недели на y_wd, числа с y0, строка rh (rh6 — если недель шесть)
 static void month_grid(const view_model_t *m, int y_wd, int y0, int rh, int rh6)
 {
     static const char *const WD[] = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" };
     static const uint8_t LEN[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
-    enum { X0 = 2, CW = 28 };
+    enum { WEEK_W = 21, X0 = 24, CW = 25 };
     char b[8];
-    int days = LEN[m->mon % 12];
-    if (m->mon == 1 && (m->year % 4 == 0 && (m->year % 100 != 0 || m->year % 400 == 0))) days = 29;
+    int mon = m->mon % 12, days = LEN[mon] + (mon == 1 && leap(m->year));
     int col = ((m->wday + 6) % 7 - (m->mday - 1) % 7 + 7) % 7;      // столбец первого числа, 0 = понедельник
-    if (col + days > 35) rh = rh6;                       // шесть недель
-    for (int i = 0; i < 7; i++) {
-        lv_obj_t *l = text(WD[i], &lv_font_montserrat_14, 0);
-        lv_obj_set_width(l, CW);
-        lv_obj_align(l, LV_ALIGN_TOP_LEFT, X0 + i * CW, y_wd);
+    int rows = (col + days + 6) / 7;
+    if (rows > 5) rh = rh6;
+    int top = (rh - 17) / 2;
+    for (int i = 0; i < 7; i++) cell(WD[i], X0 + i * CW, y_wd, CW);
+    for (int r = 0; r < rows; r++) {
+        snprintf(b, sizeof(b), "%d", iso_week(m->year, mon, r * 7 + 4 - col));
+        cell(b, 0, y0 + r * rh + top, WEEK_W);
     }
+    box(WEEK_W + 1, y0, 1, rows * rh - 1);
     for (int d = 1, row = 0; d <= days; d++) {
         snprintf(b, sizeof(b), "%d", d);
         lv_obj_t *l = text(b, &lv_font_montserrat_14, 0);
-        lv_obj_set_size(l, CW - 2, rh - 1);
-        lv_obj_set_style_pad_top(l, (rh - 17) / 2, 0);
-        lv_obj_align(l, LV_ALIGN_TOP_LEFT, X0 + 1 + col * CW, y0 + row * rh);
+        lv_obj_set_size(l, CW - 1, rh - 1);
+        lv_obj_set_style_pad_top(l, top, 0);
+        lv_obj_align(l, LV_ALIGN_TOP_LEFT, X0 + col * CW, y0 + row * rh);
         if (d == m->mday) {                              // сегодня — вывернутый квадратик
             lv_obj_set_style_bg_color(l, s_fg, 0);
             lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
@@ -126,15 +149,17 @@ static void clock_view(const view_model_t *m)
         box(2, 62, 196, 2);
         month_grid(m, 70, 91, 21, 18);
         break;
-    case FACE_TEMP:
-        text(tm, &font_mid, 6);
-        text(date, &lv_font_montserrat_20, 53);
-        box(20, 83, 160, 2);
-        snprintf(b, sizeof(b), "%.1f°", m->temp);
-        text(b, &font_temp, 98);
-        snprintf(b, sizeof(b), "Humidity %d%%", m->hum);
-        text(b, &lv_font_montserrat_20, 164);
+    case FACE_TEMP: {                                    // часы главные, температура заметно меньше
+        text(tm, &font_time, 6);
+        text(date, &lv_font_montserrat_20, 84);
+        box(20, 120, 160, 2);
+        snprintf(b, sizeof(b), "%.1f°  %d%%", m->temp, m->hum);
+        lv_point_t w;
+        lv_text_get_size(&w, b, &font_temp, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        bool fits = w.x <= 194;                          // «-10.5°  100%» крупным не помещается
+        text(b, fits ? &font_temp : &lv_font_montserrat_28, fits ? 142 : 146);
         break;
+    }
     default: {
         int y = m->env ? 0 : 14;                         // без датчика всё чуть ниже, по центру
         text(tm, &font_time, 34 + y);

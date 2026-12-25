@@ -35,6 +35,7 @@
 #include "shtc3.h"
 #include "sync.h"
 #include "nvs.h"
+#include "miniz.h"
 
 static const char *TAG = "web";
 static const char *usb_state_name(usb_state_t s);
@@ -319,6 +320,7 @@ static esp_err_t h_status(httpd_req_t *req)
     }
     xSemaphoreGive(s_recent_lock);
     cJSON_AddNumberToObject(r, "recentKeep", keep);
+    cJSON_AddBoolToObject(r, "journal", health_journal_get());
     cJSON_AddStringToObject(r, "clipFmt", clip_fmt() ? "docx" : "txt");
     {
         cfg_t c;
@@ -610,6 +612,31 @@ static esp_err_t h_delete(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/clear — удалить с карты всё, кроме служебного (журнал, если он включён, и список сверки)
+static esp_err_t h_clear(httpd_req_t *req)
+{
+    char *p = malloc(PATH_MAX_LEN);
+    DIR *d = p ? opendir(storage_root()) : NULL;
+    if (!d) { free(p); return send_err(req, "500 Internal Server Error", "card"); }
+    int bad = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") ||
+            !strcmp(e->d_name, ".cube") || !strncmp(e->d_name, ".sync.", 6)) continue;
+        bool own = !strcasecmp(e->d_name, "System Volume Information");      // папка Windows: не удалилась — не беда
+        if (snprintf(p, PATH_MAX_LEN, "%s/%s", storage_root(), e->d_name) >= PATH_MAX_LEN) { bad++; continue; }
+        if (rm_tree(p) == 0) usb_mtp_file_removed(p);
+        else if (!own) bad++;
+    }
+    closedir(d);
+    free(p);
+    storage_update_usage();
+    storage_fs_changed();
+    sync_cleared();
+    ESP_LOGI(TAG, "All files deleted from the web page, %d failed", bad);
+    return bad ? send_err(req, "500 Internal Server Error", "some files were not deleted") : send_ok(req);
+}
+
 static esp_err_t h_rename(httpd_req_t *req)
 {
     char rel[256], to[256], fp[PATH_MAX_LEN], np[PATH_MAX_LEN];
@@ -810,7 +837,7 @@ static esp_err_t h_journal(httpd_req_t *req)
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     FILE *f = fopen(path, "rb");
-    if (!f) return httpd_resp_sendstr(req, "(journal is empty)");
+    if (!f) return httpd_resp_sendstr(req, health_journal_get() ? "(journal is empty)" : "(journal is off, turn it on in Settings, Device)");
     char *buf = malloc(4096);
     if (!buf) { fclose(f); return httpd_resp_send_500(req); }
     size_t n;
@@ -932,6 +959,15 @@ static esp_err_t h_night(httpd_req_t *req)
 
 
 
+// POST /api/journal?on=0|1 — журнал на карте (выключение удаляет его и служебную папку)
+static esp_err_t h_journal_set(httpd_req_t *req)
+{
+    char v[4];
+    if (!get_param(req, "on", v, sizeof(v))) return send_err(req, "400 Bad Request", "on");
+    health_journal_set(v[0] == '1');
+    return send_ok(req);
+}
+
 // POST /api/recent?s=<0|5|10|15|30|60> — сколько секунд показывать «Just received»
 static esp_err_t h_recent(httpd_req_t *req)
 {
@@ -951,8 +987,8 @@ static esp_err_t h_recent(httpd_req_t *req)
 
 #define CLIP_NAME "Clipboard.txt"
 #define CLIP_DOCX "Clipboard.docx"
-#define CLIP_COPY ".cube/clip.txt"      // текст для веб-страницы, когда файл сохраняется как Word
 #define CLIP_MAX  (64 * 1024)
+#define DOCX_MAX  (1024 * 1024)         // больше — это уже не буфер обмена
 
 // Формат файла буфера обмена: 0 — TXT, 1 — Word (DOCX). NVS web/clipfmt
 static int s_clip_fmt = -1;
@@ -1100,6 +1136,81 @@ static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
     return z;
 }
 
+static uint16_t get16(const uint8_t *p) { return p[0] | p[1] << 8; }
+static uint32_t get32(const uint8_t *p) { return get16(p) | (uint32_t)get16(p + 2) << 16; }
+
+// word/document.xml из DOCX (наш — без сжатия, сохранённый в Word — сжатый). Буфер в PSRAM (free) или NULL.
+static char *docx_xml(const uint8_t *z, size_t n, size_t *len)
+{
+    static const char want[] = "word/document.xml";
+    if (n < 22) return NULL;
+    size_t e = n - 22;                                       // конец оглавления ZIP ищем с хвоста
+    while (e > 0 && get32(z + e) != 0x06054b50) e--;
+    if (get32(z + e) != 0x06054b50) return NULL;
+    size_t o = get32(z + e + 16);
+    for (int left = get16(z + e + 10); left > 0 && o < n && n - o >= 46 && get32(z + o) == 0x02014b50; left--) {
+        const uint8_t *h = z + o;
+        size_t nl = get16(h + 28), packed = get32(h + 20), size = get32(h + 24), at = get32(h + 42);
+        if (n - o - 46 < nl) return NULL;
+        o += 46 + nl + get16(h + 30) + get16(h + 32);
+        if (nl != sizeof(want) - 1 || memcmp(h + 46, want, nl) != 0) continue;
+        int method = get16(h + 10);
+        if (at >= n || n - at < 30 || size > DOCX_MAX) return NULL;
+        at += 30 + get16(z + at + 26) + get16(z + at + 28);
+        if (at > n || packed > n - at || (method != 0 && method != 8) || (method == 0 && packed < size)) return NULL;
+        char *x = heap_caps_malloc(size + 1, MALLOC_CAP_SPIRAM);
+        if (!x) return NULL;
+        bool ok = true;
+        if (method == 0) memcpy(x, z + at, size);
+        else {
+            tinfl_decompressor *t = heap_caps_malloc(sizeof(*t), MALLOC_CAP_SPIRAM);
+            size_t in = packed, out = size;
+            ok = t != NULL;
+            if (ok) {
+                tinfl_init(t);
+                ok = tinfl_decompress(t, z + at, &in, (mz_uint8 *)x, (mz_uint8 *)x, &out,
+                                      TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) == TINFL_STATUS_DONE && out == size;
+            }
+            free(t);
+        }
+        if (!ok) { free(x); return NULL; }
+        x[size] = 0;
+        *len = size;
+        return x;
+    }
+    return NULL;
+}
+
+// Текст из document.xml: абзацы — строками. Пишет поверх самого XML (текст всегда короче). Возвращает длину.
+static size_t docx_text(char *x)
+{
+    static const struct { const char *s; char c; } ent[] = { { "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' }, { "&quot;", '"' }, { "&apos;", '\'' } };
+    size_t d = 0;
+    bool text = false;
+    for (const char *p = x; *p; ) {
+        if (*p == '<') {
+            const char *q = strchr(p, '>');
+            if (!q) break;
+            bool empty = q[-1] == '/';
+            if (!strncmp(p, "<w:t>", 5) || !strncmp(p, "<w:t ", 5)) text = !empty;
+            else if (!strncmp(p, "</w:t>", 6)) text = false;
+            else if (!strncmp(p, "</w:p>", 6) || !strncmp(p, "<w:br/", 6) || !strncmp(p, "<w:br ", 6)) x[d++] = '\n';
+            else if (!strncmp(p, "<w:tab/", 7)) x[d++] = '\t';
+            p = q + 1;
+            continue;
+        }
+        size_t step = 1;
+        char c = *p;
+        if (c == '&')
+            for (size_t i = 0; i < sizeof(ent) / sizeof(ent[0]); i++)
+                if (!strncmp(p, ent[i].s, strlen(ent[i].s))) { c = ent[i].c; step = strlen(ent[i].s); break; }
+        p += step;
+        if (text) x[d++] = c;
+    }
+    if (d && x[d - 1] == '\n') d--;                          // последний абзац — без пустой строки
+    return d;
+}
+
 // Записать во временный файл и подменить (при сбое старый не пропадёт)
 static bool write_replace(const char *path, const void *data, size_t len)
 {
@@ -1117,16 +1228,31 @@ static bool write_replace(const char *path, const void *data, size_t len)
 static esp_err_t h_clip_get(httpd_req_t *req)
 {
     char path[PATH_MAX_LEN];
-    if (!full_path(clip_fmt() ? CLIP_COPY : CLIP_NAME, path, sizeof(path))) return send_err(req, "400 Bad Request", "bad path");
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    FILE *f = fopen(path, "rb");
-    if (!f && full_path(clip_fmt() ? CLIP_NAME : CLIP_COPY, path, sizeof(path))) f = fopen(path, "rb");  // формат только что сменили
+    bool docx = clip_fmt() == 1;
+    FILE *f = full_path(docx ? CLIP_DOCX : CLIP_NAME, path, sizeof(path)) ? fopen(path, "rb") : NULL;
+    if (!f) {                                                // формат только что сменили
+        docx = !docx;
+        f = full_path(docx ? CLIP_DOCX : CLIP_NAME, path, sizeof(path)) ? fopen(path, "rb") : NULL;
+    }
     if (!f) return httpd_resp_sendstr(req, "");
-    char *buf = malloc(CLIP_MAX);
-    size_t n = buf ? fread(buf, 1, CLIP_MAX, f) : 0;
+    size_t cap = CLIP_MAX;
+    struct stat fs;
+    if (docx) cap = stat(path, &fs) == 0 && fs.st_size <= DOCX_MAX ? fs.st_size : 0;
+    if (!cap) { fclose(f); return httpd_resp_sendstr(req, ""); }
+    char *buf = heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+    size_t n = buf ? fread(buf, 1, cap, f) : 0;
     fclose(f);
     if (!buf) return httpd_resp_send_500(req);
+    if (docx) {
+        size_t xl = 0;
+        char *x = docx_xml((const uint8_t *)buf, n, &xl);
+        free(buf);
+        if (!x) return httpd_resp_sendstr(req, "");
+        n = docx_text(x);
+        buf = x;
+    }
     esp_err_t r = httpd_resp_send(req, buf, n);
     free(buf);
     return r;
@@ -1157,13 +1283,6 @@ static esp_err_t h_clip_set(httpd_req_t *req)
         uint8_t *z = docx_build(buf, got, &zl);
         ok = z && write_replace(path, z, zl);
         free(z);
-        if (ok) {                       // текст для страницы — в служебной папке
-            char cp[PATH_MAX_LEN];
-            if (full_path(CLIP_COPY, cp, sizeof(cp))) {
-                FILE *f = fopen(cp, "wb");
-                if (f) { fwrite(buf, 1, got, f); fclose(f); }
-            }
-        }
     } else {
         ok = write_replace(path, buf, got);
     }
@@ -1233,6 +1352,7 @@ static esp_err_t g_list(httpd_req_t *req)   { return guarded(req, h_list); }
 static esp_err_t g_file(httpd_req_t *req)   { return guarded(req, h_file); }
 static esp_err_t g_upload(httpd_req_t *req) { return guarded(req, h_upload); }
 static esp_err_t g_delete(httpd_req_t *req) { return guarded(req, h_delete); }
+static esp_err_t g_clear(httpd_req_t *req)  { return guarded(req, h_clear); }
 static esp_err_t g_rename(httpd_req_t *req) { return guarded(req, h_rename); }
 static esp_err_t g_mkdir(httpd_req_t *req)  { return guarded(req, h_mkdir); }
 static esp_err_t g_clip_get(httpd_req_t *req) { return guarded(req, h_clip_get); }
@@ -1284,6 +1404,8 @@ esp_err_t web_server_start(void)
         { .uri = "/api/file",        .method = HTTP_GET,  .handler = g_file },
         { .uri = "/api/upload",      .method = HTTP_POST, .handler = g_upload },
         { .uri = "/api/delete",      .method = HTTP_POST, .handler = g_delete },
+        { .uri = "/api/clear",       .method = HTTP_POST, .handler = g_clear },
+        { .uri = "/api/journal",     .method = HTTP_POST, .handler = h_journal_set },
         { .uri = "/api/rename",      .method = HTTP_POST, .handler = g_rename },
         { .uri = "/api/mkdir",       .method = HTTP_POST, .handler = g_mkdir },
         { .uri = "/api/wifi/scan",   .method = HTTP_GET,  .handler = h_wifi_scan },

@@ -54,7 +54,7 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .batt { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; }
 .batt svg { width: 25px; height: 13px; display: block; }
 .batt .z { fill: var(--bg); }
-.syi { flex: none; display: inline-flex; color: var(--muted); }
+.syi { flex: none; display: inline-flex; color: var(--muted); padding: 12px 8px; margin: 0 -6px; }
 .syi svg { width: 16px; height: 16px; }
 .syi.go svg { animation: syspin 2.4s linear infinite; }
 @keyframes syspin { to { transform: rotate(360deg); } }
@@ -113,7 +113,7 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .nm { flex: 1; min-width: 0; }
 .nm b { display: block; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nm small { color: var(--muted); font-size: 12.5px; }
-.ib { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+.ib { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .ib.dl { color: var(--accent); background: var(--accent-soft); }
 .ib.more { color: var(--muted); }
 .ib svg.i { width: 19px; height: 19px; }
@@ -196,10 +196,10 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: va
 .stack { display: grid; gap: 10px; margin-top: 10px; }
 .note { font-size: 14px; color: var(--muted); margin: 8px 2px 0; }
 .note.fold { display: none; }
-.ib { display: inline-block; box-sizing: border-box; width: 20px; height: 20px; margin-left: 8px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted);
+.hint { display: inline-block; box-sizing: border-box; width: 20px; height: 20px; margin-left: 8px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted);
   font: italic 600 12px/17px Georgia, serif; cursor: pointer; vertical-align: middle; flex: none; }
-.ib, .kv span.ib { text-align: center; overflow-wrap: normal; }
-.ib.on { border-color: var(--accent); color: var(--accent); }
+.hint, .kv span.hint { text-align: center; overflow-wrap: normal; }
+.hint.on { border-color: var(--accent); color: var(--accent); }
 .usb { padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); margin-bottom: 12px; }
 .usb b { display: block; margin-bottom: 4px; }
 .usb .btn { margin-top: 10px; }
@@ -328,7 +328,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="M3.8 7.2 12 11.7l8.2-4.5M12 11.7v9.6"/><g transform="matrix(0.85,-0.45,0.85,0.45,3.5,7)"><rect x="1.8" y="1.8" width="3.4" height="3.4" vector-effect="non-scaling-stroke" stroke-width="1.3"/><g fill="currentColor" stroke="none"><rect x="6.5" y="2.2" width="1.8" height="1.8"/><rect x="6.3" y="6.3" width="2.2" height="2.2"/><rect x="2.3" y="6.6" width="1.8" height="1.8"/></g></g><g transform="matrix(0.85,0.45,0,1,3.5,7)" fill="currentColor" stroke="none"><rect x="2" y="2.2" width="2.4" height="2.2"/><rect x="5.6" y="5" width="2.2" height="2"/><rect x="2.2" y="6.8" width="2" height="2"/></g><g transform="matrix(0.85,-0.45,0,1,12,11.5)" fill="currentColor" stroke="none"><rect x="2" y="1.8" width="2" height="2"/><rect x="5.8" y="4.4" width="2.4" height="2.2"/><rect x="2.4" y="6.6" width="2" height="2"/></g></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M6 20h12"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H10l2 2.5h6.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
   <symbol id="i-newdir" viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H10l2 2.5h6.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.5v6M9 13.5h6"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></symbol>
@@ -360,7 +360,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
   <section id="home" class="hidden">
     <header>
       <h1><button class="logo" id="logoBtn" aria-label="Quick menu"><svg class="i"><use href="#i-cube"/></svg></button>CubiX<span class="ond" id="onDot" aria-label="online"></span><span class="sig hidden" id="sigBars" aria-label="Wi-Fi"><i></i><i></i><i></i></span></h1>
-      <span class="syi hidden" id="syHdr" role="img" aria-label="sync"><svg class="i"><use href="#i-refresh"/></svg></span>
+      <button class="syi hidden" id="syHdr" aria-label="sync now"><svg class="i"><use href="#i-refresh"/></svg></button>
       <span class="batt hidden" id="battHdr"><svg viewBox="0 0 25 13" aria-hidden="true"><rect width="22" height="13" rx="3.5" fill="currentColor"/><rect x="23" y="4" width="2" height="5" rx="1" fill="currentColor"/><path class="z" id="battZ" d="M12.6 1.2 7 7.3h3.4L9.4 11.8 15 5.7h-3.4z"/></svg><span id="battP"></span></span>
       <button class="chip" id="themeBtn" aria-label="theme"><svg class="i"><use id="themeIco" href="#i-moon"/></svg></button>
       <button class="chip" id="setBtn" aria-label="settings"><svg class="i"><use href="#i-gear"/></svg></button>
@@ -390,8 +390,11 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="clipSend" data-t="clipSend" style="flex:1"></button><button class="btn ghost" id="clipClear" data-t="clipClear" style="flex:none;min-width:60px;padding:0 12px;font-size:15px"></button></div>
       </div>
       <div class="panel">
-        <div class="rt"><span id="storName"></span><span id="storFree"></span></div>
-        <div class="meter"><i id="storBar"></i></div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div style="flex:1;min-width:0"><div class="rt"><span id="storName"></span><span id="storFree"></span></div>
+            <div class="meter"><i id="storBar"></i></div></div>
+          <button class="btn ghost" id="clrBtn" data-t="clipClear" style="flex:none;min-width:60px;padding:0 12px;font-size:15px"></button>
+        </div>
       </div>
       <div class="credit">by Oleksandr Shytikov · Hello from Moldova 🇲🇩</div>
     </div>
@@ -663,6 +666,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="kv"><span data-t="storage"></span><span id="sStor"></span></div>
         <div class="kv"><span data-t="uptime"></span><span id="sUp"></span></div>
         <div class="kv"><span data-t="lastReset"></span><span id="sReset" style="text-align:right"></span></div>
+        <div class="kv" style="align-items:center"><span data-t="jrT"></span><button class="sw" id="jrSw" aria-label="journal"></button></div>
         <div class="seg"><button class="btn ghost" id="logBtn" data-t="logBtn"></button><button class="btn ghost" id="journalBtn" data-t="journalBtn"></button></div>
         <div class="seg"><button class="btn ghost" id="logCopy" data-t="logCopy"></button><button class="btn ghost" id="journalCopy" data-t="journalCopy"></button></div>
         <div id="logBox" class="hidden" style="margin-top:10px"><textarea id="logText" readonly style="width:100%;height:140px;font:12px ui-monospace,monospace;box-sizing:border-box"></textarea>
@@ -709,7 +713,7 @@ var T = {
     deleted: "Удалено", renamed: "Переименовано", created: "Папка создана", uploadedN: "Загружено файлов: {0}", upErrN: "Не загрузилось: {0}",
     error: "Ошибка: {0}", offline: "Нет связи с кубиком", selected: "Выбрано: {0}", all: "Все",
     agoNow: "только что", agoS: "{0} с назад", agoM: "{0} мин назад",
-    sd: "Карта microSD", flash: "Память кубика", free: "свободно {0} из {1}",
+    sd: "microSD", flash: "Память кубика", free: "своб. {0} из {1}",
     settings: "Настройки", setupTitle: "Настройка Wi-Fi", setupHint: "Выберите сеть Wi-Fi и введите пароль. Кубик подключится к ней, а эта временная сеть через минуту выключится. Новый адрес появится на экране кубика.",
     network: "Сеть", address: "Адрес", scan: "Найти сети", scanning: "Ищу сети…", connect: "Подключить",
     sipT: "Постоянный адрес", sipSave: "Сохранить и перезапустить", sipIp: "Адрес, напр. 10.0.2.250", sipMask: "Маска, напр. 255.255.255.0", sipGw: "Шлюз (роутер), напр. 10.0.2.1", sipBad: "Неверный адрес: проверь, что адрес и шлюз из одной сети.", sipNote: "Кубик всегда будет по одному адресу. Бери адрес в конце диапазона (например .250), чтобы роутер не выдал его другому устройству. Выключатель выключен — адрес снова автоматически. Если кубик пропал из сети: долгое нажатие KEY включит его точку доступа, или «Забыть сеть». Кубик перезапустится.",
@@ -747,9 +751,9 @@ var T = {
     clock: "Часы", cubeTime: "Время на кубике", phoneTime: "Взять время с телефона", tz: "Часовой пояс", timeSet: "Время на кубике обновлено", notSet: "не задано",
     timeNote: "Если время на кубике не задано, оно само берётся с телефона, когда вы открываете эту страницу. В сети с интернетом кубик сверяет время сам.",
     device: "Устройство", battery: "Батарея", storage: "Хранилище", uptime: "Работает", reboot: "Перезагрузить кубик", poweroff: "Выключить кубик", confirmOff: "Выключить кубик? Включить снова — долго держать PWR.", offDone: "Кубик выключается…",
-    logBtn: "Лог", journalBtn: "Журнал", logCopy: "Копировать лог", journalCopy: "Копировать журнал", loading: "Загрузка…", copyAgain: "Текст ниже — нажмите «Скопировать»", logNote: "Лог — всё, что кубик пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: кубик понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… Кубик перезапустится, подождите около минуты", confirmReboot: "Перезагрузить кубик?", rebooting: "Перезагрузка…", noBatt: "нет (питание от USB)", charging: "заряжается",
+    jrT: "Журнал на карте", clearAsk: "Удалить все файлы?", clearAsk2: "Удалить все файлы здесь и на CubiX Paper?", cleared: "Файлы удалены", logBtn: "Лог", journalBtn: "Журнал", logCopy: "Копировать лог", journalCopy: "Копировать журнал", loading: "Загрузка…", copyAgain: "Текст ниже — нажмите «Скопировать»", logNote: "Лог — всё, что кубик пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Он хранится на карте в папке .cube; когда выключен, папки на карте нет. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: кубик понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… Кубик перезапустится, подождите около минуты", confirmReboot: "Перезагрузить кубик?", rebooting: "Перезагрузка…", noBatt: "нет (питание от USB)", charging: "заряжается",
     syConn: "Связь", syOn: "Синхронизация файлов", syLast: "Последняя сверка", syNow: "Синхронизировать сейчас", syGo: "Сверяю файлы…", syYes: "На связи", syNo: "Не на связи", syNoSeen: "Не на связи, был {0}", syNever: "ещё не было", syN: "файлов: {0}", syAt: "Сразу после изменений", syEach: "Каждые {0} мин", agoH: "{0} ч назад", agoD: "{0} д назад", syWork: "Копирую файлы…", syErr: "Не получается, причина видна в настройках CubiX Paper.",
-    syNote: "CubiX Paper — вторая плата с бумажным экраном. Новые и изменённые файлы копируются в обе стороны, когда обе в одной сети Wi-Fi. Удаление не передаётся. Если один файл изменили с обеих сторон, сохранятся оба. Выключатель и частота общие для обеих плат.",
+    syNote: "CubiX Paper — вторая плата с бумажным экраном. Новые и изменённые файлы копируются в обе стороны, когда обе в одной сети Wi-Fi. Удаление тоже передаётся: удалил на одной, удалится и на второй. Если один файл изменили с обеих сторон, сохранятся оба. Выключатель и частота общие для обеих плат.",
     days: "д", hours: "ч", mins: "мин",
     demo: "Демо-режим: это предпросмотр страницы без кубика. Файлы никуда не отправляются."
   },
@@ -803,9 +807,9 @@ var T = {
     clock: "Clock", cubeTime: "CubiX time", phoneTime: "Take time from this phone", tz: "Time zone", timeSet: "CubiX time updated", notSet: "not set",
     timeNote: "If CubiX has no time yet, it takes it from your phone when you open this page. On a network with internet CubiX syncs time itself.",
     device: "Device", battery: "Battery", storage: "Storage", uptime: "Uptime", reboot: "Restart CubiX", poweroff: "Turn off CubiX", confirmOff: "Turn off CubiX? To turn it on again, hold PWR.", offDone: "CubiX is turning off…",
-    logBtn: "Log", journalBtn: "Journal", logCopy: "Copy log", journalCopy: "Copy journal", loading: "Loading…", copyAgain: "Text is below: tap Copy", logNote: "Log: everything CubiX printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX will restart, wait about a minute", confirmReboot: "Restart CubiX?", rebooting: "Restarting…", noBatt: "none (USB power)", charging: "charging",
+    jrT: "Journal on the card", clearAsk: "Delete all files?", clearAsk2: "Delete all files here and on CubiX Paper?", cleared: "All files deleted", logBtn: "Log", journalBtn: "Journal", logCopy: "Copy log", journalCopy: "Copy journal", loading: "Loading…", copyAgain: "Text is below: tap Copy", logNote: "Log: everything CubiX printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. It is kept on the card in the .cube folder; when it is off, there is no such folder. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX will restart, wait about a minute", confirmReboot: "Restart CubiX?", rebooting: "Restarting…", noBatt: "none (USB power)", charging: "charging",
     syConn: "Connection", syOn: "Sync files", syLast: "Last sync", syNow: "Sync now", syGo: "Checking files…", syYes: "Connected", syNo: "Not connected", syNoSeen: "Not connected, seen {0}", syNever: "not yet", syN: "files: {0}", syAt: "Right after changes", syEach: "Every {0} min", agoH: "{0} h ago", agoD: "{0} d ago", syWork: "Copying files…", syErr: "Not working, see the reason in CubiX Paper settings.",
-    syNote: "CubiX Paper is the second device, with a paper screen. New and changed files are copied both ways while both are on the same Wi-Fi. Deleting is not passed on. If the same file was changed on both, both are kept. The switch and the interval are shared by both devices.",
+    syNote: "CubiX Paper is the second device, with a paper screen. New and changed files are copied both ways while both are on the same Wi-Fi. Deleting is passed on too: a file deleted on one is deleted on the other. If the same file was changed on both, both are kept. The switch and the interval are shared by both devices.",
     days: "d", hours: "h", mins: "min",
     demo: "Demo mode: a preview of the page without CubiX. Files are not sent anywhere."
   }
@@ -889,6 +893,8 @@ var api = {
             function (e) { clearTimeout(tm); throw e; });
   },
   list: function (p) { return api.get("/api/list?path=" + enc(p)); },
+  clear: function () { return api.post("/api/clear"); },
+  journal: function (on) { return api.post("/api/journal?on=" + (on ? 1 : 0)); },
   del: function (p) { return api.post("/api/delete?path=" + enc(p)); },
   ren: function (p, to) { return api.post("/api/rename?path=" + enc(p) + "&to=" + enc(to)); },
   mkdir: function (p, n) { return api.post("/api/mkdir?path=" + enc(p) + "&name=" + enc(n)); },
@@ -963,10 +969,11 @@ if (demo) (function () {
     var rec = recent.filter(function (r) { return (Date.now() - r.at) / 1000 < dkeep; }).reverse()
       .map(function (r) { return { path: r.path, size: r.size, age: Math.floor((Date.now() - r.at) / 1000) }; });
     return wait(120, { name: "CubiX", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-1A2B", rssi: -58,
-      uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly",
+      uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly", journal: djr,
       batt: { ok: true, present: true, pct: 76, mv: 3940, chg: false, usb: false, lim: dlim },
       storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, mute: dmute, sens: dsens, screen: dscreen, alarm: dalarm, ble: dble, peer: dpeer, fsRev: 1 });
   };
+  var djr = false;
   var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbp: 50, ssc: 0, sss: 0, sstp: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 };
   var dpeer = { on: true, iv: 0, conn: true, seen: 4, ip: "192.168.1.61", ver: "0.4", last: now() - 300, st: "ok", n: 3 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
@@ -989,6 +996,8 @@ if (demo) (function () {
     if (!fs[p]) return Promise.reject(new Error("404"));
     return wait(150, { path: p, items: fs[p].map(function (x) { return { n: x.n, d: x.d, s: x.s, t: x.t }; }) });
   };
+  api.clear = function () { for (var k in fs) delete fs[k]; fs[""] = []; return wait(300, { ok: true }); };
+  api.journal = function (on) { djr = on; return wait(100, { ok: true }); };
   api.del = function (p) { var f = find(p); if (f) { f.arr.splice(f.idx, 1); delete fs[p]; } return wait(100, { ok: true }); };
   api.ren = function (p, to) { var f = find(p); if (!f) return Promise.reject(new Error("404")); var np = join(f.dir, to);
     if (fs[p]) { fs[np] = fs[p]; delete fs[p]; } if (blobs[p]) { blobs[np] = blobs[p]; delete blobs[p]; } f.it.n = to; return wait(100, { ok: true }); };
@@ -1434,7 +1443,7 @@ $("setBtn").onclick = function () { show("settings"); };
     }
     if (!host) {                     // заголовок раздела, если у него ещё нет кружка, иначе кнопка над текстом
       var box = n.closest(".sub, .panel"), h = box && box.querySelector("h4");
-      host = h && !h.querySelector(".ib") ? h : btn || h;
+      host = h && !h.querySelector(".hint") ? h : btn || h;
     }
     if (!host) return;
     // подпись с data-t переписывается при смене языка — текст уносим во вложенный span, кружок рядом
@@ -1447,7 +1456,7 @@ $("setBtn").onclick = function () { show("settings"); };
       host.appendChild(sp);
     }
     var b = document.createElement("span");
-    b.className = "ib"; b.textContent = "i"; b.setAttribute("role", "button"); b.setAttribute("aria-label", "info");
+    b.className = "hint"; b.textContent = "i"; b.setAttribute("role", "button"); b.setAttribute("aria-label", "info");
     b.onclick = function (e) { e.stopPropagation(); e.preventDefault(); var open = !n.classList.toggle("fold"); b.classList.toggle("on", open); };
     n.classList.add("fold");
     host.appendChild(b);
@@ -1891,6 +1900,7 @@ function renderSettings() {
   } else $("sTime").textContent = t("notSet");
   if (document.activeElement !== $("tzSel")) $("tzSel").value = String(st.tz);
   $("sReset").textContent = st.lastReset || "—";
+  renderJournal();
   var nr = st.night || { on: true, min: 240 };
   $("nrOn").className = "btn" + (nr.on ? "" : " ghost");
   $("nrOff").className = "btn" + (nr.on ? " ghost" : "");
@@ -1975,9 +1985,10 @@ $("wsyncSw").onclick = function () {
 /* ---------- CubiX Paper: связь и синхронизация ---------- */
 function agoLong(s) { return s < 3600 ? ago(s) : s < 86400 ? t("agoH", Math.floor(s / 3600)) : t("agoD", Math.floor(s / 86400)); }
 // Стрелки вверху страницы: платы на связи; крутятся, пока копируются файлы
+var sySpin = 0;
 function renderSyHdr() {
   var y = st && st.peer, on = !!(y && y.on && y.conn);
-  $("syHdr").className = "syi" + (on ? y.st === "work" ? " go" : "" : " hidden");
+  $("syHdr").className = "syi" + (on ? y.st === "work" || Date.now() < sySpin ? " go" : "" : " hidden");
 }
 function renderPeer() {
   var y = st && st.peer;
@@ -1997,6 +2008,7 @@ function renderPeer() {
 function savePeer(o, msg) { api.psync(o).then(function () { toast(t(msg || "nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); poll(); }); }
 $("sySw").onclick = function () { if (st && st.peer) savePeer({ on: st.peer.on ? 0 : 1 }); };
 $("syIv").onchange = function () { var v = +this.value; this.blur(); savePeer({ iv: v }); };
+$("syHdr").onclick = function () { sySpin = Date.now() + 2500; renderSyHdr(); setTimeout(renderSyHdr, 2600); savePeer({ now: 1 }, "syGo"); };
 $("syNow").onclick = function () { savePeer({ now: 1 }, "syGo"); };
 /* ---------- ночная перезагрузка ---------- */
 function saveNight(on) {
@@ -2101,6 +2113,23 @@ $("sdFmtBtn").onclick = function () {
   });
 };
 function openText(url) { if (demo) return toast(t("demo")); window.open(url + "?t=" + Date.now(), "_blank"); }
+$("clrBtn").onclick = function () {
+  var b = this;
+  sure(t(st && st.peer && st.peer.on ? "clearAsk2" : "clearAsk"), true).then(function () {
+  b.disabled = true;
+  api.clear().then(function () { toast(t("cleared")); }).catch(function (e) { toast(t("error", e.message)); })
+    .then(function () { b.disabled = false; poll(); }); }, function () {});
+};
+$("jrSw").onclick = function () {
+  var on = !(st && st.journal);
+  api.journal(on).then(function () { if (st) st.journal = on; renderJournal(); toast(t("nightSaved")); }).catch(function (e) { toast(t("error", e.message)); });
+};
+function renderJournal() {
+  var on = !!(st && st.journal);
+  $("jrSw").className = "sw" + (on ? " on" : "");
+  $("journalBtn").classList.toggle("hidden", !on);
+  $("journalCopy").classList.toggle("hidden", !on);
+}
 $("logBtn").onclick = function () { openText("/api/log"); };
 $("journalBtn").onclick = function () { openText("/api/journal"); };
 // Быстрое копирование: загружаем текст в поле и сразу копируем; если браузер не дал

@@ -100,6 +100,8 @@ static sdmmc_card_t *init_sd_card(void)
     return NULL;
 }
 
+static bool s_priv = false;     // внутренняя память смонтирована отдельно, под служебное
+static uint32_t s_volume = 0;
 static bool s_sd_bad = false;   // карта есть, но файловая система не читается
 
 static bool take_format_flag(void)
@@ -168,6 +170,9 @@ static esp_err_t init_storage(bool *sd)
         err = tinyusb_msc_new_storage_sdmmc(&scfg, &s_msc);
         if (err == ESP_OK) {
             *sd = true;
+            char drv[3] = { (char)('0' + ff_diskio_get_pdrv_card(card)), ':', 0 };
+            DWORD vsn = 0;
+            if (f_getlabel(drv, NULL, &vsn) == FR_OK) s_volume = vsn;
             s_root = SD_MOUNT;
             return ESP_OK;
         }
@@ -219,6 +224,12 @@ esp_err_t storage_init(void)
     st->storage_sd = sd;
     st->storage_sd_bad = s_sd_bad;
     app_state_unlock();
+    if (sd) {                        // карта — только для файлов, своё держим во внутренней памяти
+        const esp_vfs_fat_mount_config_t cfg = { .format_if_mount_failed = true, .max_files = 2, .allocation_unit_size = 4096 };
+        err = esp_vfs_fat_spiflash_mount_rw_wl(FLASH_MOUNT, FLASH_LABEL, &cfg, &s_wl);
+        s_priv = err == ESP_OK;
+        if (!s_priv) ESP_LOGW(TAG, "Internal memory not mounted: %s", esp_err_to_name(err));
+    }
     storage_update_usage();
     return ESP_OK;
 }
@@ -227,6 +238,9 @@ const char *storage_root(void)
 {
     return s_on_usb ? NULL : s_root;
 }
+
+const char *storage_private(void) { return s_priv ? FLASH_MOUNT : storage_root(); }
+uint32_t storage_volume_id(void) { return s_volume; }
 
 bool storage_acquire(void)
 {

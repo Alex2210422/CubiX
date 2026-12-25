@@ -100,6 +100,7 @@ static sdmmc_card_t *init_sd_card(void)
     return NULL;
 }
 
+static uint32_t s_volume = 0;
 static bool s_sd_bad = false;   // карта есть, но файловая система не читается
 
 static bool take_format_flag(void)
@@ -168,6 +169,9 @@ static esp_err_t init_storage(bool *sd)
         err = tinyusb_msc_new_storage_sdmmc(&scfg, &s_msc);
         if (err == ESP_OK) {
             *sd = true;
+            char drv[3] = { (char)('0' + ff_diskio_get_pdrv_card(card)), ':', 0 };
+            DWORD vsn = 0;
+            if (f_getlabel(drv, NULL, &vsn) == FR_OK) s_volume = vsn;
             s_root = SD_MOUNT;
             return ESP_OK;
         }
@@ -227,6 +231,8 @@ const char *storage_root(void)
 {
     return s_on_usb ? NULL : s_root;
 }
+
+uint32_t storage_volume_id(void) { return s_volume; }
 
 bool storage_acquire(void)
 {

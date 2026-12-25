@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <time.h>
 #include "esp_system.h"
 #include "esp_attr.h"
@@ -11,6 +12,7 @@
 #include "nvs.h"
 #include "app_state.h"
 #include "storage.h"
+#include "usb_mtp.h"
 #include "clock.h"
 #include "logbuf.h"
 #include <stdlib.h>
@@ -30,6 +32,8 @@ static RTC_NOINIT_ATTR uint32_t s_planned_magic;
 #define PLANNED_MAGIC 0xC0BE1234
 
 static char s_last[64] = "";
+static bool s_journal = false;              // NVS sys/journal
+static bool s_tidy = false;                 // убрать с карты служебную папку
 static bool s_night_on = true;
 static int  s_night_min = 4 * 60;          // 04:00
 static int  s_low_count = 0;
@@ -50,8 +54,50 @@ static const char *reason_text(esp_reset_reason_t r)
     }
 }
 
+// Журнал выключен: убираем с карты всё служебное. Чужого не трогаем: папка уйдёт, только если пуста.
+static void tidy(void)
+{
+    static const char *const names[] = { "log.txt", "log.old.txt", "clip.txt", "sync.part", "sync.txt.part" };
+    if (!storage_acquire()) return;          // память у компьютера — попробуем позже
+    char path[96];
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        snprintf(path, sizeof(path), "%s/" LOG_DIR "/%s", storage_root(), names[i]);
+        unlink(path);
+    }
+    snprintf(path, sizeof(path), "%s/" LOG_DIR, storage_root());
+    if (rmdir(path) == 0) usb_mtp_file_removed(path);
+    s_tidy = false;
+    storage_release();
+}
+
+bool health_journal_get(void) { return s_journal; }
+
+void health_journal_set(bool on)
+{
+    if (on == s_journal) return;
+    s_journal = on;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "journal", on ? 1 : 0);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    s_tidy = !on;
+    if (on) health_log("Journal turned on. Last restart: %s", s_last);
+    else tidy();
+}
+
 void health_log(const char *fmt, ...)
 {
+    if (!s_journal) {                        // на карту не пишем — строка останется в живом логе
+        char line[200];
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(line, sizeof(line), fmt, ap);
+        va_end(ap);
+        ESP_LOGI(TAG, "%s", line);
+        return;
+    }
     if (!storage_acquire()) return;          // память у компьютера — журнал не пишем
     const char *root = storage_root();
     char dir[64], path[96], old[96];
@@ -97,12 +143,15 @@ void health_init(void)
 {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
-        uint8_t on = 1;
+        uint8_t on = 1, j = 0;
         uint16_t m = 0;
         if (nvs_get_u8(h, "nr_on", &on) == ESP_OK) s_night_on = on != 0;
         if (nvs_get_u16(h, "nr_min", &m) == ESP_OK && m < 24 * 60) s_night_min = m;
+        if (nvs_get_u8(h, "journal", &j) == ESP_OK) s_journal = j != 0;
         nvs_close(h);
     }
+    s_tidy = !s_journal;
+    if (s_tidy) tidy();
     esp_reset_reason_t r = esp_reset_reason();
     if (r == ESP_RST_SW && s_planned_magic == PLANNED_MAGIC) {
         snprintf(s_last, sizeof(s_last), "planned: %s", s_planned);
@@ -149,6 +198,7 @@ static bool idle(bool screen_awake)
 // Предупреждения и ошибки из лога — в журнал на карте (переживают перезапуск)
 static void flush_warnings(void)
 {
+    if (!s_journal) return;
     char *buf = heap_caps_malloc(8 * 1024, MALLOC_CAP_SPIRAM);
     if (!buf) return;
     size_t n = logbuf_take_warnings(buf, 8 * 1024);
@@ -172,6 +222,7 @@ void health_poll(bool screen_awake)
                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     if (n % 60 != 15) return;                 // всё ниже — раз в 30 с
     flush_warnings();
+    if (s_tidy) tidy();
 
     // Память: если её стало мало, перезапускаемся, пока ничего не сломалось
     size_t freeb = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
