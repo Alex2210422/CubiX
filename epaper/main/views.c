@@ -4,6 +4,8 @@
 #include "lvgl.h"
 
 LV_FONT_DECLARE(font_time);             // Roboto Condensed SemiBold, только цифры
+LV_FONT_DECLARE(font_eta50);            // Roboto Condensed SemiBold, цифры, «:» и буквы месяцев
+LV_FONT_DECLARE(font_eta66);
 LV_FONT_DECLARE(font_big_b);            // Inter Bold и Light, 118 px, только цифры
 LV_FONT_DECLARE(font_big_l);
 LV_FONT_DECLARE(font_mid);              // Inter SemiBold, 52 px, цифры и «:»
@@ -186,7 +188,7 @@ static void calendar_view(const view_model_t *m)
 static void eta_view(const view_model_t *m)
 {
     static const lv_font_t *const F[] = { &lv_font_montserrat_36, &lv_font_montserrat_32, &lv_font_montserrat_28, &lv_font_montserrat_24, &lv_font_montserrat_20, &lv_font_montserrat_14 };
-    text("NEXT PORT", &lv_font_montserrat_14, 4);
+    text(m->pil ? "PILOT STATION" : "NEXT PORT", &lv_font_montserrat_14, 4);
     if (m->low) {
         lv_obj_t *l = text(LV_SYMBOL_BATTERY_1, &lv_font_montserrat_20, 0);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
@@ -205,11 +207,20 @@ static void eta_view(const view_model_t *m)
     box(2, 66, 196, 2);
     static const uint8_t K[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };      // день недели: формула Сакамото
     int yy = mo < 3 ? y - 1 : y;
-    char b[40];
-    snprintf(b, sizeof(b), "ETA  %s, %d %s", WD3[(yy + yy / 4 - yy / 100 + yy / 400 + K[(mo + 11) % 12] + d) % 7], d, MO3[(mo + 11) % 12]);
-    text(b, &lv_font_montserrat_20, 77);
-    snprintf(b, sizeof(b), "%02d:%02d", h, mi);
-    text(b, &font_time, 104);
+    const char *wd = WD3[(yy + yy / 4 - yy / 100 + yy / 400 + K[(mo + 11) % 12] + d) % 7];
+    char b[40], day[24], hm[24];
+    snprintf(day, sizeof(day), "%d %s", d, MO3[(mo + 11) % 12]);
+    snprintf(hm, sizeof(hm), "%02d:%02d", h, mi);
+    if (m->sty == 0) {                               // крупно время
+        snprintf(b, sizeof(b), "ETA  %s, %s", wd, day);
+        text(b, &lv_font_montserrat_20, 77);
+        text(hm, &font_time, 104);
+    } else {
+        snprintf(b, sizeof(b), "ETA  %s", wd);
+        text(b, &lv_font_montserrat_14, 71);
+        text(day, m->sty == 1 ? &font_eta50 : &font_eta66, 91);
+        text(hm, m->sty == 1 ? &font_eta50 : &lv_font_montserrat_32, m->sty == 1 ? 137 : 146);
+    }
     text(m->note, &lv_font_montserrat_14, 182);
 }
 

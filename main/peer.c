@@ -133,7 +133,7 @@ esp_err_t peer_h_ping(httpd_req_t *req)
 
 static bool eta_param(void *ctx, const char *key, char *out, size_t size) { return web_param(ctx, key, out, size); }
 
-// POST /api/eta?port=&eta=2026-12-28T06:00&on=&only=&slp=&iv=15|30|60&ports=A|B|C (любой набор)
+// POST /api/eta?port=&eta=2026-12-28T06:00&on=&only=&slp=&iv=15|30|60&sty=0..2&pil=&ports=A|B|C (любой набор)
 esp_err_t peer_h_eta(httpd_req_t *req)
 {
     return eta_apply(eta_param, req) ? web_send_ok(req) : web_send_err(req, "400 Bad Request", "bad value");

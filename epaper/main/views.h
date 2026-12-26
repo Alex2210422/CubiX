@@ -23,6 +23,8 @@ typedef struct {
     int  rot;            // поворот картинки по часовой: 0..3 — по 90° (делает screen.c)
     char port[28];       // VIEW_ETA; пусто — ещё не задано
     char eta[17];        // VIEW_ETA: «2026-12-28T06:00»
+    int  sty;            // VIEW_ETA: что крупно, как eta_t.sty
+    bool pil;            // VIEW_ETA: ETA на лоцманскую станцию
     bool low;            // VIEW_ETA: пора зарядить
     char ssid[33];       // VIEW_START: к какой сети подключаемся; VIEW_SETUP: имя точки доступа
     char pass[65];       // VIEW_SETUP

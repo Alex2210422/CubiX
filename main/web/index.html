@@ -207,6 +207,11 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: va
 .seg .btn { padding: 0 10px; font-size: 16px; }
 .etrow { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
 .etrow.hidden { display: none; }
+.pfs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; margin-bottom: 14px; }
+.pfs button { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
+.pfs img { width: 100%; max-width: 100px; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.pfs button.on { color: var(--text); font-weight: 600; }
+.pfs button.on img { box-shadow: 0 0 0 3px var(--accent); }
 .etrow span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seg.three { grid-template-columns: 1fr 1fr 1fr; }
 .seg.three .btn { padding: 0 6px; font-size: 14px; }
@@ -388,7 +393,6 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <div class="timer"><i id="recentBar"></i></div>
         <div class="card" id="recentList"></div>
       </div>
-      <button class="panel etrow hidden" id="etRow"><b>ETA</b><span id="etSum"></span></button>
       <div class="panel">
         <textarea class="field clip" id="clipText" spellcheck="false" style="margin-top:0"></textarea>
         <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="clipSend" data-t="clipSend" style="flex:1"></button><button class="btn ghost" id="clipClear" data-t="clipClear" style="flex:none;min-width:60px;padding:0 12px;font-size:15px"></button></div>
@@ -462,6 +466,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         <span data-t="abMin"></span><input type="range" id="qkMin" min="5" max="100" step="5" value="15" aria-label="min"><span class="pct" id="qkMinV">15%</span>
         <span data-t="abMax"></span><input type="range" id="qkMax" min="5" max="100" step="5" value="100" aria-label="max"><span class="pct" id="qkMaxV">100%</span>
       </div>
+      <button class="panel etrow hidden" id="etRow"><b>ETA</b><span id="etSum"></span></button>
       <div class="panel">
         <div class="alHead" id="cfHead"><svg class="i chev"><use href="#i-back"/></svg><div style="flex:1;min-width:0"><h4 data-t="face" style="margin:0"></h4><div class="alSum" id="cfSum"></div></div></div>
         <div id="cfBody" class="hidden" style="margin-top:6px">
@@ -554,13 +559,15 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
   <!-- ТАБЛО ETA (одинаково на кубике и e-Paper) -->
   <section id="eta" class="hidden">
     <header>
-      <button class="back" data-home aria-label="back"><svg class="i"><use href="#i-back"/></svg></button>
+      <button class="back" id="etBack" aria-label="back"><svg class="i"><use href="#i-back"/></svg></button>
       <h1>ETA</h1>
     </header>
     <div class="set">
       <div class="panel">
         <h4 data-t="etPort"></h4>
         <div class="seg" id="etPorts" style="margin-top:0"></div>
+        <div class="kv" style="margin-top:12px;border:0"><span data-t="etTo"></span></div>
+        <div class="seg" style="margin-top:4px"><button class="btn" id="etTo0" data-t="etTo0"></button><button class="btn" id="etTo1" data-t="etTo1"></button></div>
         <div class="kv" style="margin-top:12px;align-items:center;border:0"><span data-t="etDate"></span><input class="field" type="date" id="etD" style="width:170px;height:44px"></div>
         <div class="kv" style="align-items:center;border:0"><span data-t="etTime"></span><input class="field" type="time" id="etT" style="width:170px;height:44px"></div>
         <div class="stack">
@@ -572,6 +579,7 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       </div>
       <div class="panel">
         <h4 data-t="etScr"></h4>
+        <div class="pfs" id="etSty"></div>
         <div class="kv" style="align-items:center"><span data-t="etOnly"></span><button class="sw" id="etOnlySw" aria-label="ETA only"></button></div>
         <div class="note" data-t="etOnlyN"></div>
         <div class="kv" style="align-items:center"><span data-t="etSlp"></span><button class="sw" id="etSlpSw" aria-label="battery mode"></button></div>
@@ -800,6 +808,7 @@ var T = {
     etNone: "не показано", etNow: "На экране: {0}", etUpd: "Изменено {0}", etPast: "Это время уже прошло. Всё равно показать?", etFill: "Выберите порт, дату и время",
     etScr: "Экран CubiX Paper", etOnly: "Только ETA", etOnlyN: "Часы, календарь и QR-код скрыты. Кнопки только обновляют ETA. Выйти без этой страницы: держать BOOT 10 секунд.",
     etSlp: "От аккумулятора", etSlpN: "CubiX Paper спит, просыпается по расписанию и спрашивает ETA у кубика. Любая кнопка обновляет сразу. Во сне не работают файлы, USB и его страница: ETA вводится на странице кубика. После включения он не спит 3 минуты. На экране в этом режиме только ETA.",
+    etTo: "ETA на", etTo0: "Next port", etTo1: "Pilot station", etSty: ["Крупное время", "Поровну", "Крупная дата"],
     etEach: "Просыпаться раз в {0} мин", etList: "Порты", etListN: "По одному в строке, в порядке заходов. Только английские буквы: других на экране нет.", etSave: "Сохранить", etBad: "Только английские буквы, до 27 в названии и до 240 всего",
     etAwake: "CubiX Paper на связи", etLost: "CubiX Paper не на связи", etSleep: "CubiX Paper спит, проверял: {0}", etNever: "CubiX Paper ещё не проверял", etBat: "аккумулятор {0}%",
     demo: "Демо-режим: это предпросмотр страницы без кубика. Файлы никуда не отправляются."
@@ -862,6 +871,7 @@ var T = {
     etNone: "not shown", etNow: "On the screen: {0}", etUpd: "Updated {0}", etPast: "That time has already passed. Show it anyway?", etFill: "Choose a port, date and time",
     etScr: "CubiX Paper screen", etOnly: "ETA only", etOnlyN: "Hides the clock, calendar and QR code. The buttons only refresh the ETA. To leave without this page, hold BOOT for 10 seconds.",
     etSlp: "Battery mode", etSlpN: "CubiX Paper sleeps and wakes up on schedule to ask CubiX for the ETA. Press any button to refresh it at once. While it sleeps, files, USB and its own page do not work: set the ETA on the CubiX page. After power-on it stays awake for 3 minutes, then falls asleep. Works only on the ETA screen.",
+    etTo: "ETA to", etTo0: "Next port", etTo1: "Pilot station", etSty: ["Big time", "Equal", "Big date"],
     etEach: "Wake up every {0} min", etList: "Ports", etListN: "One port per line, in the order you visit them. English letters only: the screen has no others.", etSave: "Save", etBad: "English letters only, up to 27 per port and 240 in total",
     etAwake: "CubiX Paper is connected", etLost: "CubiX Paper is not connected", etSleep: "CubiX Paper is asleep, last check: {0}", etNever: "CubiX Paper has not checked yet", etBat: "battery {0}%",
     demo: "Demo mode: a preview of the page without CubiX. Files are not sent anywhere."
@@ -1029,7 +1039,7 @@ if (demo) (function () {
   };
   var djr = false;
   var dsens = { bh: true, lux: 180, env: true, hum: true, t: 23.4, h: 41, p: 1013, toff: 0, tr: 1, auto: true, poff: 40 }, dmute = false, dlim = 80, dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dscreen = { face: 0, dim: 180, off: 0, br: 70, nbr: 70, dimp: 50, frcv: true, theme: 0, utc: false, saver: true, ssbp: 50, ssc: 0, sss: 0, sstp: true, ssut: true, acc: 0, sch: false, schf: 1380, scht: 420, thf: 1320, tht: 420, arot: true, imu: true, abr: true, abmn: 15, abmx: 100, brNow: 76 };
-  var deta = { rev: 3, on: true, only: false, slp: false, iv: 15, port: "Kingston", eta: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 11) + "06:00", upd: now() - 3600, ports: "Miami|Rio Haina|St. John's|Bridgetown|Point Lisas|Kingston" };
+  var deta = { rev: 3, on: true, only: false, slp: false, iv: 15, sty: 0, pil: false, port: "Kingston", eta: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 11) + "06:00", upd: now() - 3600, ports: "Miami|Rio Haina|St. John's|Bridgetown|Point Lisas|Kingston" };
   var dpeer = { on: true, iv: 0, conn: true, seen: 4, ip: "192.168.1.61", ver: "0.4", last: now() - 300, st: "ok", n: 3, nap: 0, bat: 0 };
   var dble = { en: true, conn: true, pbat: 64, ams: true, name: "CubiX", title: "Blinding Lights", artist: "The Weeknd", nmode: 1, nsnd: true, pstyle: 0, nsf: "", nvol: 100, pauto: true, apps: [{ id: "ph.telegra.Telegraph", muted: false }, { id: "net.whatsapp.WhatsApp", muted: false }, { id: "com.apple.mobilemail", muted: true }] };
   var dalarm = { on: true, ringing: false, vol: 100, list: [{ on: true, h: 7, m: 0, days: 31, file: "", label: "Wake up" }, { on: false, h: 8, m: 0, days: 96, file: "Argon", label: "" }, { on: false, h: 6, m: 30, days: 31, file: "", label: "" }] };
@@ -1065,7 +1075,7 @@ if (demo) (function () {
   api.sdFormat = function () { return wait(300, { ok: true }); };
   var dtz = -new Date().getTimezoneOffset(), dset = false, dusb = { flash: true, mode: "flash", state: /usb/.test(location.search) ? "pc" : "wait" };
   api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
-  api.eta = function (o) { Object.keys(o).forEach(function (k) { deta[k] = /^(on|only|slp)$/.test(k) ? !!o[k] : o[k]; }); if (o.eta) deta.upd = now(); deta.rev++; return wait(150, { ok: true }); };
+  api.eta = function (o) { Object.keys(o).forEach(function (k) { deta[k] = /^(on|only|slp|pil)$/.test(k) ? !!o[k] : o[k]; }); if (o.eta) deta.upd = now(); deta.rev++; return wait(150, { ok: true }); };
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
   api.smb = function (on) { return wait(150, { ok: true }); };
@@ -2073,7 +2083,13 @@ $("syIv").onchange = function () { var v = +this.value; this.blur(); savePeer({ 
 $("syHdr").onclick = function () { sySpin = Date.now() + 2500; renderSyHdr(); setTimeout(renderSyHdr, 2600); savePeer({ now: 1 }, "syGo"); };
 $("syNow").onclick = function () { savePeer({ now: 1 }, "syGo"); };
 /* ---------- табло ETA (одинаково на кубике и e-Paper) ---------- */
-var etP = "";                                  // выбранный порт; дата и время — в полях
+var etP = "", etL = 0;                         // выбранный порт; 1 — ETA на лоцманскую станцию; дата и время — в полях
+// Виды табло: снимки настоящего экрана (epaper/main/views.c), 200×200
+var ESTY = [
+  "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"
+];
 function etPorts() { return ((st && st.eta && st.eta.ports) || "").split("|").filter(Boolean); }
 function etText(e) {
   var m = /^(\d+)-(\d+)-(\d+)T(\d+:\d+)$/.exec(e.eta || "");
@@ -2088,6 +2104,7 @@ function etOpen() {
   if (!e) return;
   var i = l.indexOf(e.port), next = e.eta && etPast(e.eta);
   etP = next ? l[(i + 1) % l.length] || "" : e.port || l[0] || "";
+  etL = e.pil ? 1 : 0;
   $("etD").value = e.eta && !next ? e.eta.slice(0, 10) : "";
   $("etT").value = e.eta && !next ? e.eta.slice(11) : "";
   $("etEdit").value = l.join("\n");
@@ -2097,6 +2114,13 @@ function renderEta() {
   var e = st && st.eta;
   if (!e) return;
   $("etPorts").innerHTML = etPorts().map(function (p) { return '<button class="btn' + (p === etP ? "" : " ghost") + '" aria-pressed="' + (p === etP) + '" data-p="' + esc(p) + '">' + esc(p) + "</button>"; }).join("");
+  [0, 1].forEach(function (k) { $("etTo" + k).className = "btn" + (etL === k ? "" : " ghost"); $("etTo" + k).setAttribute("aria-pressed", etL === k); });
+  var g = $("etSty"), names = t("etSty");
+  if (g.dataset.k !== names[0]) {
+    g.dataset.k = names[0];
+    g.innerHTML = ESTY.map(function (s, i) { return '<button data-v="' + i + '"><img alt="" src="data:image/png;base64,' + s + '"><span>' + names[i] + "</span></button>"; }).join("");
+  }
+  g.querySelectorAll("button").forEach(function (b) { var on = +b.dataset.v === (e.sty || 0); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   $("etOff").classList.toggle("hidden", !e.on);
   $("etNow").textContent = t("etNow", e.on ? etText(e) : t("etNone")) + (e.on && e.upd ? ". " + t("etUpd", fmtDate(e.upd)) : "");
   $("etOnlySw").className = "sw" + (e.only || e.slp ? " on" : "");
@@ -2125,11 +2149,15 @@ function saveEta(o, msg) {
   return api.eta(o).then(function () { toast(t(msg || "nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); poll(); });
 }
 $("etRow").onclick = function () { show("eta"); };
+$("etBack").onclick = function () { show("cube"); };
+$("etTo0").onclick = function () { etL = 0; renderEta(); };
+$("etTo1").onclick = function () { etL = 1; renderEta(); };
+$("etSty").onclick = function (e) { var b = e.target.closest("button"); if (b) saveEta({ sty: +b.dataset.v }); };
 $("etPorts").onclick = function (e) { var b = e.target.closest("button"); if (b) { etP = b.dataset.p; renderEta(); } };
 $("etShow").onclick = function () {
   var d = $("etD").value, h = $("etT").value.slice(0, 5);
   if (!etP || !d || !h) return toast(t("etFill"));
-  var go = function () { saveEta({ port: etP, eta: d + "T" + h, on: 1 }); };
+  var go = function () { saveEta({ port: etP, eta: d + "T" + h, pil: etL, on: 1 }); };
   if (etPast(d + "T" + h)) sure(t("etPast")).then(go, function () {}); else go();
 };
 $("etOff").onclick = function () { saveEta({ on: 0 }); };

@@ -42,12 +42,13 @@ static bool valid(const eta_t *e)
         p += n;
         if (*p) p++;
     }
-    return e->iv == 15 || e->iv == 30 || e->iv == 60;
+    return (e->iv == 15 || e->iv == 30 || e->iv == 60) && e->sty <= 2;
 }
 
 static bool same(const eta_t *a, const eta_t *b)
 {
     return a->on == b->on && a->only == b->only && a->slp == b->slp && a->iv == b->iv && a->upd == b->upd &&
+           a->sty == b->sty && a->pil == b->pil &&
            !strcmp(a->port, b->port) && !strcmp(a->eta, b->eta) && !strcmp(a->ports, b->ports);
 }
 
@@ -69,6 +70,8 @@ void eta_init(void)
     if (nvs_get_u8(h, "only", &v) == ESP_OK) e.only = v;
     if (nvs_get_u8(h, "slp", &v) == ESP_OK) e.slp = v;
     if (nvs_get_u8(h, "iv", &v) == ESP_OK) e.iv = v;
+    if (nvs_get_u8(h, "sty", &v) == ESP_OK) e.sty = v;
+    if (nvs_get_u8(h, "pil", &v) == ESP_OK) e.pil = v;
     nvs_get_i64(h, "upd", &e.upd);
     rd_str(h, "port", e.port, sizeof(e.port));
     rd_str(h, "eta", e.eta, sizeof(e.eta));
@@ -96,6 +99,8 @@ static void put(const eta_t *e)
     nvs_set_u8(h, "only", e->only);
     nvs_set_u8(h, "slp", e->slp);
     nvs_set_u8(h, "iv", e->iv);
+    nvs_set_u8(h, "sty", e->sty);
+    nvs_set_u8(h, "pil", e->pil);
     nvs_set_i64(h, "upd", e->upd);
     nvs_set_str(h, "port", e->port);
     nvs_set_str(h, "eta", e->eta);
@@ -114,6 +119,8 @@ bool eta_apply(bool (*param)(void *ctx, const char *key, char *out, size_t size)
     if (param(ctx, "only", v, sizeof(v))) e.only = v[0] == '1';
     if (param(ctx, "slp", v, sizeof(v))) e.slp = v[0] == '1';
     if (param(ctx, "iv", v, sizeof(v))) e.iv = atoi(v);
+    if (param(ctx, "sty", v, sizeof(v))) e.sty = atoi(v);
+    if (param(ctx, "pil", v, sizeof(v))) e.pil = v[0] == '1';
     // param возвращает false и для слишком длинного значения: тогда буфер пуст, а старое не трогаем
     char port[ETA_PORT_MAX], eta[sizeof(e.eta)], ports[ETA_PORTS_MAX];
     if (param(ctx, "port", port, sizeof(port))) strcpy(e.port, port);
@@ -127,7 +134,7 @@ bool eta_apply(bool (*param)(void *ctx, const char *key, char *out, size_t size)
         put(&e);
         return true;
     }
-    if (strcmp(e.port, old.port) || strcmp(e.eta, old.eta) || (e.on && !old.on)) {
+    if (strcmp(e.port, old.port) || strcmp(e.eta, old.eta) || e.pil != old.pil || (e.on && !old.on)) {
         time_t now = time(NULL);
         e.upd = now >= VALID_FROM ? now : 0;
     }
@@ -147,6 +154,8 @@ void eta_json(cJSON *parent)
     cJSON_AddBoolToObject(o, "only", e.only);
     cJSON_AddBoolToObject(o, "slp", e.slp);
     cJSON_AddNumberToObject(o, "iv", e.iv);
+    cJSON_AddNumberToObject(o, "sty", e.sty);
+    cJSON_AddBoolToObject(o, "pil", e.pil);
     cJSON_AddStringToObject(o, "port", e.port);
     cJSON_AddStringToObject(o, "eta", e.eta);
     cJSON_AddNumberToObject(o, "upd", (double)e.upd);
@@ -176,6 +185,9 @@ bool eta_from_json(const cJSON *o)
     e.only = cJSON_IsTrue(cJSON_GetObjectItem(o, "only"));
     e.slp = cJSON_IsTrue(cJSON_GetObjectItem(o, "slp"));
     e.iv = (uint8_t)js_num(o, "iv");
+    // старая прошивка кубика этих полей не знает: оставляем свои
+    if (cJSON_HasObjectItem(o, "sty")) e.sty = (uint8_t)js_num(o, "sty");
+    if (cJSON_HasObjectItem(o, "pil")) e.pil = cJSON_IsTrue(cJSON_GetObjectItem(o, "pil"));
     e.upd = (int64_t)js_num(o, "upd");
     js_str(o, "port", e.port, sizeof(e.port));
     js_str(o, "eta", e.eta, sizeof(e.eta));

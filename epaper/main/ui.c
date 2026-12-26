@@ -129,6 +129,8 @@ void ui_eta_model(view_model_t *m, bool low)
     m->view = VIEW_ETA;
     m->low = low;
     if (!e.on) return;
+    m->sty = e.sty;
+    m->pil = e.pil;
     strlcpy(m->port, e.port, sizeof(m->port));
     strlcpy(m->eta, e.eta, sizeof(m->eta));
     if (!e.upd) return;

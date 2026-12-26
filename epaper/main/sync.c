@@ -308,8 +308,8 @@ static void eta_push(const char *host)
     enc(ports, sizeof(ports), e.ports);
     char *path = malloc(1024);
     if (!path) return;
-    snprintf(path, 1024, "/api/eta?rev=%lu&upd=%lld&on=%d&only=%d&slp=%d&iv=%d&eta=%s&port=%s&ports=%s", (unsigned long)e.rev,
-             (long long)e.upd, e.on, e.only, e.slp, e.iv, e.eta, port, ports);
+    snprintf(path, 1024, "/api/eta?rev=%lu&upd=%lld&on=%d&only=%d&slp=%d&iv=%d&sty=%d&pil=%d&eta=%s&port=%s&ports=%s", (unsigned long)e.rev,
+             (long long)e.upd, e.on, e.only, e.slp, e.iv, e.sty, e.pil, e.eta, port, ports);
     if (request(host, path, HTTP_METHOD_POST, ans, sizeof(ans)) != 200) ESP_LOGW(TAG, "CubiX did not take the ETA");
     free(path);
 }
