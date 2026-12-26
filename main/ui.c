@@ -2859,11 +2859,16 @@ static int s_ss_style = -1;              // стиль, в котором час
 static int s_ss_size = -1;               // размер, под который всё разложено
 static char s_ss_hm[4];                  // цифры для пиксельного/точечного стиля
 static int s_ss_cell = 12;               // клетка пиксельных/точечных цифр, px
-static int s_ss_y, s_ss_vy = 1;          // плавный дрейф вверх-вниз, по горизонтали строго по центру
+static int s_ss_y, s_ss_vy = 1;          // плавный дрейф вверх-вниз
+static int s_ss_x, s_ss_vx = 1;          // и вбок от центра, −SS_SIDE…+SS_SIDE
+static int s_ss_xn;                      // шагов по вертикали с последнего шага вбок
 static int s_ss_gh;                      // высота группы «время + дата»
 static uint32_t s_ss_step_ms;
 
 #define SS_DRIFT_MS 2000                 // раз в 2 с — на 1 px
+#define SS_EDGE     24                   // отступ сверху и снизу, px
+#define SS_SIDE     12                   // сдвиг вбок от центра, px (около 1 мм)
+#define SS_SIDE_DIV 7                    // вбок — 1 px на 7 шагов по вертикали (раз в 14 с)
 
 static void saver_tap_cb(lv_event_t *e) { ui_wake(); }
 
@@ -2915,7 +2920,7 @@ static void saver_px_draw_cb(lv_event_t *e)
 
 // Раскладка: время по центру (размер — ползунок на сайте), под ним дата; дата не шире времени (сжимается).
 // Ещё ниже, если включено, UTC — в 0,7 размера даты.
-// По горизонтали всё строго по центру, плывёт только вверх-вниз.
+// Плывёт вверх-вниз и медленно вбок вокруг центра: вертикальные штрихи цифр не стоят на одних столбцах.
 static void saver_place(void)
 {
     lv_obj_update_layout(s_ss);
@@ -2942,13 +2947,13 @@ static void saver_place(void)
     int us = ds * 7 / 10, uh = lv_obj_get_height(l_ss_utc) * us / 256, uw = lv_obj_get_width(l_ss_utc) * us / 256;
     lv_obj_set_style_transform_scale(l_ss_utc, us, 0);
     s_ss_gh = th + (vdh ? GAP + vdh : 0) + (ut ? 4 + uh : 0);
-    int ymin = 36, ymax = 480 - 36 - s_ss_gh;
+    int ymin = SS_EDGE, ymax = 480 - SS_EDGE - s_ss_gh;
     if (ymax < ymin) ymax = ymin;
     if (s_ss_y < ymin) { s_ss_y = ymin; s_ss_vy = 1; }
     if (s_ss_y > ymax) { s_ss_y = ymax; s_ss_vy = -1; }
-    lv_obj_set_pos(s_ss_px ? s_ss_px : l_ss, (480 - tw) / 2, s_ss_y);
-    lv_obj_set_pos(l_ss_date, (480 - vdw) / 2, s_ss_y + th + GAP);
-    lv_obj_set_pos(l_ss_utc, (480 - uw) / 2, s_ss_y + th + GAP + vdh + 4);
+    lv_obj_set_pos(s_ss_px ? s_ss_px : l_ss, (480 - tw) / 2 + s_ss_x, s_ss_y);
+    lv_obj_set_pos(l_ss_date, (480 - vdw) / 2 + s_ss_x, s_ss_y + th + GAP);
+    lv_obj_set_pos(l_ss_utc, (480 - uw) / 2 + s_ss_x, s_ss_y + th + GAP + vdh + 4);
 }
 
 static void saver_show(bool on, const struct tm *tm, bool time_ok)
@@ -2984,9 +2989,12 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         lv_obj_set_style_text_opa(l_ss_utc, LV_OPA_80, 0);
         lv_obj_set_style_transform_pivot_x(l_ss_utc, 0, 0);
         lv_obj_set_style_transform_pivot_y(l_ss_utc, 0, 0);
-        uint32_t r = esp_random();                           // старт на случайной высоте и в случайную сторону
-        s_ss_y = 36 + r % 240;
+        uint32_t r = esp_random();                           // старт в случайном месте и в случайную сторону
+        s_ss_y = SS_EDGE + (r & 0xFFFF) % 256;
         s_ss_vy = (r & 0x10000) ? 1 : -1;
+        s_ss_x = (int)((r >> 18) % (2 * SS_SIDE + 1)) - SS_SIDE;
+        s_ss_vx = (r & 0x20000) ? 1 : -1;
+        s_ss_xn = 0;
         s_ss_step_ms = app_millis();
         s_ss_size = -1;
     }
@@ -3027,11 +3035,18 @@ static void saver_show(bool on, const struct tm *tm, bool time_ok)
         }
         moved = true;
     }
-    // медленный дрейф: на 1 px раз в 2 с вверх-вниз, отскок от краёв — ни одна точка экрана не горит подолгу
+    // медленный дрейф: на 1 px раз в 2 с вверх-вниз и раз в 14 с вбок, отскок от краёв — нагрузка
+    // размазана по экрану, ни одна точка не горит подолгу
     uint32_t now = app_millis();
     if (now - s_ss_step_ms >= SS_DRIFT_MS) {
         s_ss_step_ms = now;
         s_ss_y += s_ss_vy;
+        if (++s_ss_xn >= SS_SIDE_DIV) {
+            s_ss_xn = 0;
+            if (s_ss_x >= SS_SIDE) s_ss_vx = -1;
+            else if (s_ss_x <= -SS_SIDE) s_ss_vx = 1;
+            s_ss_x += s_ss_vx;
+        }
         moved = true;
     }
     if (moved) { s_ss_size = s_ssz; saver_place(); }
