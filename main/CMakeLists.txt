@@ -24,6 +24,7 @@ idf_component_register(
         "media.c"
         "smb_share.c"
         "peer.c"
+        "eta.c"
         ${FONT_SRCS}
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"

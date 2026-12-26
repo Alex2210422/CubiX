@@ -6,6 +6,7 @@
 #define POLL_MS     20
 #define DEBOUNCE    2          // столько одинаковых замеров подряд
 #define LONG_MS     1500
+#define VLONG_MS    10000
 
 static btn_cb_t s_cb;
 
@@ -28,10 +29,11 @@ static void buttons_task(void *arg)
             if (now) {
                 if (!down[i]) { down[i] = true; held[i] = 0; }
                 held[i] += POLL_MS;
-                if (held[i] >= LONG_MS && held[i] < LONG_MS + POLL_MS) s_cb(i, true);
+                if (held[i] >= LONG_MS && held[i] < LONG_MS + POLL_MS) s_cb(i, PRESS_LONG);
+                if (held[i] >= VLONG_MS && held[i] < VLONG_MS + POLL_MS) s_cb(i, PRESS_10S);
             } else if (down[i]) {
                 down[i] = false;
-                if (held[i] < LONG_MS) s_cb(i, false);
+                if (held[i] < LONG_MS) s_cb(i, PRESS_SHORT);
             }
         }
     }

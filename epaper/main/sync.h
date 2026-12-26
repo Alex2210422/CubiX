@@ -26,4 +26,6 @@ void sync_start(void);
 void sync_get(sync_info_t *out);
 bool sync_set(bool on, int iv, const char *host);     // host NULL — не менять
 void sync_now(void);
+void sync_check(void);        // спросить у кубика ETA прямо сейчас
+bool sync_once(void);         // то же без задачи, для режима сна (nap.c); false — кубик не ответил
 void sync_cleared(void);      // карту очистили кнопкой Clear: стереть всё и на кубике

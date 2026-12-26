@@ -11,6 +11,7 @@
 #include "nvs.h"
 #include "app_state.h"
 #include "clock.h"
+#include "eta.h"
 #include "storage.h"
 #include "web_server.h"
 
@@ -28,6 +29,7 @@ static struct {
     bool now;                    // «Sync now»: плата заберёт со следующей отметкой
     uint32_t seen_ms;            // 0 — ещё не было
     char ip[16], ver[16], st[12];
+    int nap, bat;                // плата спит и отмечается раз в столько минут (0 — не спит), её аккумулятор, мВ
     int64_t last;                // когда последний раз сверяли файлы (UTC)
     int n;                       // сколько файлов скопировали тогда
 } s;                             // меняется только из задачи веб-сервера
@@ -68,6 +70,8 @@ void peer_status(cJSON *root)
     settings_json(o);
     cJSON_AddBoolToObject(o, "conn", s.seen_ms && age < LOST_MS);
     cJSON_AddNumberToObject(o, "seen", s.seen_ms ? (double)(age / 1000) : -1);
+    cJSON_AddNumberToObject(o, "nap", s.nap);
+    cJSON_AddNumberToObject(o, "bat", s.bat);
     cJSON_AddStringToObject(o, "ip", s.ip);
     cJSON_AddStringToObject(o, "ver", s.ver);
     cJSON_AddStringToObject(o, "st", s.st);
@@ -94,6 +98,8 @@ esp_err_t peer_h_ping(httpd_req_t *req)
     take(req, "st", s.st, sizeof(s.st));
     if (web_param(req, "last", v, sizeof(v))) s.last = strtoll(v, NULL, 10);
     if (web_param(req, "n", v, sizeof(v))) s.n = atoi(v);
+    s.nap = web_param(req, "slp", v, sizeof(v)) ? atoi(v) : 0;
+    s.bat = web_param(req, "bat", v, sizeof(v)) ? atoi(v) : 0;
     if (web_param(req, "srev", v, sizeof(v))) {
         uint32_t r = strtoul(v, NULL, 10);
         char on[4], iv[8];
@@ -119,9 +125,18 @@ esp_err_t peer_h_ping(httpd_req_t *req)
         cJSON_AddNumberToObject(r, "tz", clock_tz_min());
     }
     settings_json(r);
+    eta_json(r);
     cJSON_AddBoolToObject(r, "now", s.now);
     s.now = false;
     return web_send_json(req, r);
+}
+
+static bool eta_param(void *ctx, const char *key, char *out, size_t size) { return web_param(ctx, key, out, size); }
+
+// POST /api/eta?port=&eta=2026-12-28T06:00&on=&only=&slp=&iv=15|30|60&ports=A|B|C (любой набор)
+esp_err_t peer_h_eta(httpd_req_t *req)
+{
+    return eta_apply(eta_param, req) ? web_send_ok(req) : web_send_err(req, "400 Bad Request", "bad value");
 }
 
 void peer_cleared(void)

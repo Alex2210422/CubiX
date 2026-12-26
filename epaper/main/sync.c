@@ -19,6 +19,8 @@
 #include "nvs.h"
 #include "app_state.h"
 #include "clock.h"
+#include "eta.h"
+#include "nap.h"
 #include "storage.h"
 #include "usb_mtp.h"
 #include "web_server.h"
@@ -152,6 +154,8 @@ void sync_now(void)
     s_now = true;
     if (s_task) xTaskNotifyGive(s_task);
 }
+
+void sync_check(void) { if (s_task) xTaskNotifyGive(s_task); }
 
 static bool connected(void) { return s_seen_ms && app_millis() - s_seen_ms < LOST_MS; }
 static void seen(void) { uint32_t n = app_millis(); s_seen_ms = n ? n : 1; }
@@ -294,16 +298,35 @@ static double num_of(cJSON *j, const char *k, double def)
     return cJSON_IsNumber(x) ? x->valuedouble : def;
 }
 
+// ETA поменяли здесь — отдать кубику
+static void eta_push(const char *host)
+{
+    eta_t e;
+    eta_get(&e);
+    char port[ETA_PORT_MAX * 3], ports[ETA_PORTS_MAX * 3], ans[64];
+    enc(port, sizeof(port), e.port);
+    enc(ports, sizeof(ports), e.ports);
+    char *path = malloc(1024);
+    if (!path) return;
+    snprintf(path, 1024, "/api/eta?rev=%lu&upd=%lld&on=%d&only=%d&slp=%d&iv=%d&eta=%s&port=%s&ports=%s", (unsigned long)e.rev,
+             (long long)e.upd, e.on, e.only, e.slp, e.iv, e.eta, port, ports);
+    if (request(host, path, HTTP_METHOD_POST, ans, sizeof(ans)) != 200) ESP_LOGW(TAG, "CubiX did not take the ETA");
+    free(path);
+}
+
 static bool ping(const char *host)
 {
     app_state_t st;
     app_state_get(&st);
-    char path[320];
+    char path[360];
     portENTER_CRITICAL(&s_mux);
     bool on = s_cfg.on; int iv = s_cfg.iv; uint32_t srev = s_cfg.srev;
     portEXIT_CRITICAL(&s_mux);
     snprintf(path, sizeof(path), "/api/peer?ver=%s&ip=%s&on=%d&iv=%d&srev=%lu&last=%lld&n=%d&st=%s", esp_app_get_description()->version,
              st.ip, on, iv, (unsigned long)srev, (long long)s_last, s_copied, s_state);
+    eta_t et;
+    eta_get(&et);
+    if (et.slp) snprintf(path + strlen(path), sizeof(path) - strlen(path), "&slp=%d&bat=%d", et.iv, nap_battery_mv());
     char *buf = heap_caps_malloc_prefer(8192, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_8BIT);
     if (!buf) return false;
     int code = request(host, path, HTTP_METHOD_POST, buf, 8192);
@@ -317,6 +340,7 @@ static bool ping(const char *host)
     s_cube_rev = (uint32_t)num_of(j, "fsRev", 0);
     s_cube_vol = fresh ? (uint32_t)num_of(j, "vol", 0) : 0;
     if (cJSON_GetObjectItem(j, "time")) clock_from_cube((int64_t)num_of(j, "time", 0), (int)num_of(j, "tz", 0));
+    bool give = fresh && eta_from_json(cJSON_GetObjectItem(j, "eta"));
     bool save = false;
     portENTER_CRITICAL(&s_mux);
     strlcpy(s_ver, str_of(j, "ver"), sizeof(s_ver));
@@ -343,6 +367,7 @@ static bool ping(const char *host)
     if (cJSON_IsTrue(cJSON_GetObjectItem(j, "now"))) s_now = true;     // «Sync now» нажали на странице кубика
     cJSON_Delete(j);
     if (save) cfg_save();
+    if (give) eta_push(host);
     if (!connected()) ESP_LOGI(TAG, "CubiX found at %s", host);
     seen();
     return true;
@@ -375,6 +400,14 @@ static bool find_cube(void)
         ip_save();
     }
     return true;
+}
+
+bool sync_once(void)
+{
+    cfg_load();
+    if (find_cube()) return true;
+    vTaskDelay(pdMS_TO_TICKS(500));
+    return find_cube();
 }
 
 /* ------------------------------------------------------------------ списки файлов */

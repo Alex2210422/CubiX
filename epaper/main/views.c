@@ -182,6 +182,37 @@ static void calendar_view(const view_model_t *m)
     month_grid(m, 36, 58, 23, 23);
 }
 
+// Время прибытия читают издалека, поэтому оно самое крупное
+static void eta_view(const view_model_t *m)
+{
+    static const lv_font_t *const F[] = { &lv_font_montserrat_36, &lv_font_montserrat_32, &lv_font_montserrat_28, &lv_font_montserrat_24, &lv_font_montserrat_20, &lv_font_montserrat_14 };
+    text("NEXT PORT", &lv_font_montserrat_14, 4);
+    if (m->low) {
+        lv_obj_t *l = text(LV_SYMBOL_BATTERY_1, &lv_font_montserrat_20, 0);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+    }
+    int y, mo, d, h, mi;
+    if (!m->port[0] || sscanf(m->eta, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5) {
+        text(m->port[0] ? m->port : "No ETA yet", &lv_font_montserrat_28, 84);
+        return;
+    }
+    int f = 0;
+    for (lv_point_t w; f < 5; f++) {
+        lv_text_get_size(&w, m->port, F[f], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (w.x <= 194) break;
+    }
+    text(m->port, F[f], 42 - lv_font_get_line_height(F[f]) / 2);
+    box(2, 66, 196, 2);
+    static const uint8_t K[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };      // день недели: формула Сакамото
+    int yy = mo < 3 ? y - 1 : y;
+    char b[40];
+    snprintf(b, sizeof(b), "ETA  %s, %d %s", WD3[(yy + yy / 4 - yy / 100 + yy / 400 + K[(mo + 11) % 12] + d) % 7], d, MO3[(mo + 11) % 12]);
+    text(b, &lv_font_montserrat_20, 77);
+    snprintf(b, sizeof(b), "%02d:%02d", h, mi);
+    text(b, &font_time, 104);
+    text(m->note, &lv_font_montserrat_14, 182);
+}
+
 static void check_view(void)
 {
     static const lv_point_precise_t P[] = { { 36, 106 }, { 82, 152 }, { 164, 52 } };
@@ -238,6 +269,14 @@ void views_draw(const view_model_t *m)
         break;
     case VIEW_CHECK:
         check_view();
+        break;
+    case VIEW_ETA:
+        eta_view(m);
+        break;
+    case VIEW_EMPTY:
+        text(LV_SYMBOL_BATTERY_EMPTY, &lv_font_montserrat_36, 50);
+        text("Battery empty", &lv_font_montserrat_24, 100);
+        text("Connect the charger", &lv_font_montserrat_14, 134);
         break;
     }
 }

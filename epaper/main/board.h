@@ -17,6 +17,7 @@
 #define PIN_BOOT       GPIO_NUM_0     // кнопка, 0 = нажата
 #define PIN_PWR        GPIO_NUM_18    // кнопка, 0 = нажата
 #define PIN_LED        GPIO_NUM_3     // зелёный светодиод, 0 = горит (красный — от микросхемы зарядки)
+#define BAT_ADC_CH     ADC_CHANNEL_3   // GPIO4: половина напряжения аккумулятора
 #define PIN_I2C_SDA    GPIO_NUM_47    // часы PCF85063, датчик SHTC3, кодек ES8311
 #define PIN_I2C_SCL    GPIO_NUM_48
 #define PIN_SD_CLK     GPIO_NUM_39

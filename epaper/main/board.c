@@ -1,4 +1,5 @@
 #include "board.h"
+#include "driver/rtc_io.h"
 #include "esp_log.h"
 
 static i2c_master_bus_handle_t s_bus;
@@ -14,6 +15,7 @@ static void out(gpio_num_t pin, int level)
 void board_init(void)
 {
     out(PIN_VBAT_HOLD, 1);        // держать питание от аккумулятора, когда отпустили кнопку PWR
+    rtc_gpio_hold_dis(PIN_VBAT_HOLD);   // после сна (nap.c) вывод ещё заперт в «1»
     out(PIN_AUDIO_PWR, 0);        // кодек висит на общей шине I2C: без питания он может её прижать
     out(PIN_PA, 0);
     out(PIN_LED, 1);

@@ -13,8 +13,10 @@
 #include "buttons.h"
 #include "cfg.h"
 #include "clock.h"
+#include "eta.h"
 #include "health.h"
 #include "logbuf.h"
+#include "nap.h"
 #include "storage.h"
 #include "sync.h"
 #include "ui.h"
@@ -63,6 +65,8 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     cfg_init();
     clock_init();
+    eta_init();
+    if (nap_wake()) nap_cycle();     // режим «от аккумулятора»: только обновить ETA и снова спать
 
     // Сначала сеть и страница, потом экран: обновление должно работать, даже если с экраном беда
     storage_init();
@@ -81,6 +85,7 @@ void app_main(void)
             storage_poll();
             health_poll();
             confirm_firmware(web_ok);
+            nap_poll();
             app_state_t st;
             app_state_get(&st);
             if (storage_busy() || st.ota_running) busy_ms = app_millis();
