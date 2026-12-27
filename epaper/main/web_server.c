@@ -1359,7 +1359,7 @@ static esp_err_t h_sync(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/eta?port=&eta=2026-12-28T06:00&on=&only=&slp=&iv=15|30|60&sty=0..2&pil=&ports=A|B|C — табло ETA (любой набор)
+// POST /api/eta?port=&eta=2026-12-28T06:00&on=&only=&slp=&iv=15|30|60&pil=0..2&ports=A|B|C — табло ETA (любой набор)
 static bool eta_param(void *ctx, const char *key, char *out, size_t size) { return get_param(ctx, key, out, size); }
 static esp_err_t h_eta(httpd_req_t *req)
 {

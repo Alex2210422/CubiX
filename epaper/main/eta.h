@@ -16,17 +16,16 @@ typedef struct {
     bool only;                    // «Только ETA»: часы, календарь и QR скрыты
     bool slp;                     // «От аккумулятора»: e-Paper спит и просыпается раз в iv минут
     uint8_t iv;                   // 15, 30 или 60
-    uint8_t sty;                  // что крупно: 0 — время, 1 — дата и время поровну, 2 — дата
-    bool pil;                     // ETA на лоцманскую станцию: сверху «PILOT STATION», а не «NEXT PORT»
+    uint8_t pil;                  // 0 — следующий порт, 1 — ETA на лоцманскую станцию, 2 — стоим в порту: port — он, eta — отход
     char port[ETA_PORT_MAX];      // латиница: других букв в шрифте экрана нет
-    char eta[17];                 // «2026-12-28T06:00» — как ввели, без пересчёта поясов; пусто — не задано
+    char eta[17];                 // «2026-12-28T06:00» — как ввели, без пересчёта поясов; пусто — неизвестно (TBA)
     int64_t upd;                  // когда изменили порт или время (UTC), 0 — часы не стояли
     char ports[ETA_PORTS_MAX];    // список портов через «|»
 } eta_t;
 
 void eta_init(void);                                   // после nvs_flash_init
 void eta_get(eta_t *out);
-// Правка со страницы: param(ctx, ключ, куда, размер) достаёт параметры on, port, eta, only, slp, iv, sty, pil, ports.
+// Правка со страницы: param(ctx, ключ, куда, размер) достаёт параметры on, port, eta, only, slp, iv, pil, ports.
 // С параметрами rev и upd это копия со второй платы: берём, только если она новее. false — неверные значения.
 bool eta_apply(bool (*param)(void *ctx, const char *key, char *out, size_t size), void *ctx);
 void eta_json(cJSON *parent);                          // раздел "eta"

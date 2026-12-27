@@ -3,9 +3,10 @@
 #include <string.h>
 #include "lvgl.h"
 
+#include "ship.inc"
+
 LV_FONT_DECLARE(font_time);             // Roboto Condensed SemiBold, только цифры
-LV_FONT_DECLARE(font_eta50);            // Roboto Condensed SemiBold, цифры, «:» и буквы месяцев
-LV_FONT_DECLARE(font_eta66);
+LV_FONT_DECLARE(font_eta50);            // Roboto Condensed SemiBold, цифры, «:~», буквы месяцев и TBA
 LV_FONT_DECLARE(font_big_b);            // Inter Bold и Light, 118 px, только цифры
 LV_FONT_DECLARE(font_big_l);
 LV_FONT_DECLARE(font_mid);              // Inter SemiBold, 52 px, цифры и «:»
@@ -206,16 +207,25 @@ static void battery(int pct)
     if (low) lv_obj_set_style_text_color(l, s_bg, 0);
 }
 
+// Рисунок 1 бит на точку цветом текста
+static void bitmap(const uint8_t *bits, int w, int h, int x, int y)
+{
+    for (int r = 0; r < h; r++)
+        for (int c = 0, from = -1; c <= w; c++) {
+            bool on = c < w && (bits[r * w / 8 + c / 8] >> (7 - c % 8) & 1);
+            if (on && from < 0) from = c;
+            if (!on && from >= 0) { box(x + from, y + r, c - from, 1); from = -1; }
+        }
+}
+
 static void eta_view(const view_model_t *m)
 {
     static const lv_font_t *const F[] = { &lv_font_montserrat_36, &lv_font_montserrat_32, &lv_font_montserrat_28, &lv_font_montserrat_24, &lv_font_montserrat_20, &lv_font_montserrat_14 };
-    text(m->pil ? "PILOT STATION" : "NEXT PORT", &lv_font_montserrat_14, 4);
+    static const char *const HEAD[] = { "NEXT PORT", "PILOT STATION", "IN PORT" };
+    bool stay = m->pil == 2;
+    text(HEAD[stay ? 2 : m->pil == 1], &lv_font_montserrat_14, 4);
     if (m->bat) battery(m->bat);
-    int y, mo, d, h, mi;
-    if (!m->port[0] || sscanf(m->eta, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5) {
-        text(m->port[0] ? m->port : "No ETA yet", &lv_font_montserrat_28, 84);
-        return;
-    }
+    if (!m->port[0]) { text("No ETA yet", &lv_font_montserrat_28, 84); return; }
     int f = 0;
     for (lv_point_t w; f < 5; f++) {
         lv_text_get_size(&w, m->port, F[f], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -223,23 +233,28 @@ static void eta_view(const view_model_t *m)
     }
     text(m->port, F[f], 42 - lv_font_get_line_height(F[f]) / 2);
     box(2, 66, 196, 2);
+    text(m->note, &lv_font_montserrat_14, 182);
+    int y, mo, d, h, mi;
+    if (sscanf(m->eta, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5) {      // время неизвестно
+        if (stay) {
+            bitmap(SHIP_BIG, 112, 56, 44, 78);
+            text("ETD  TBA", &lv_font_montserrat_28, 143);
+        } else {
+            text("ETA", &lv_font_montserrat_20, 78);
+            text("TBA", &font_eta50, 114);
+        }
+        return;
+    }
+    if (stay) bitmap(SHIP_SMALL, 32, 16, 4, 3);
     static const uint8_t K[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };      // день недели: формула Сакамото
     int yy = mo < 3 ? y - 1 : y;
-    const char *wd = WD3[(yy + yy / 4 - yy / 100 + yy / 400 + K[(mo + 11) % 12] + d) % 7];
-    char b[40], day[24], hm[24];
-    snprintf(day, sizeof(day), "%d %s", d, MO3[(mo + 11) % 12]);
-    snprintf(hm, sizeof(hm), "%02d:%02d", h, mi);
-    if (m->sty == 0) {                               // крупно время
-        snprintf(b, sizeof(b), "ETA  %s, %s", wd, day);
-        text(b, &lv_font_montserrat_20, 77);
-        text(hm, &font_time, 104);
-    } else {
-        snprintf(b, sizeof(b), "ETA  %s", wd);
-        text(b, &lv_font_montserrat_14, 71);
-        text(day, m->sty == 1 ? &font_eta50 : &font_eta66, 91);
-        text(hm, m->sty == 1 ? &font_eta50 : &lv_font_montserrat_32, m->sty == 1 ? 137 : 146);
-    }
-    text(m->note, &lv_font_montserrat_14, 182);
+    char b[40];
+    snprintf(b, sizeof(b), "%s  %s", stay ? "ETD" : "ETA", WD3[(yy + yy / 4 - yy / 100 + yy / 400 + K[(mo + 11) % 12] + d) % 7]);
+    text(b, &lv_font_montserrat_14, 71);
+    snprintf(b, sizeof(b), "%d %s", d, MO3[(mo + 11) % 12]);
+    text(b, &font_eta50, 90);
+    snprintf(b, sizeof(b), "%s%02d:%02d", stay ? "~" : "", h, mi);          // отход известен только примерно
+    text(b, &font_eta50, 139);
 }
 
 static void check_view(void)

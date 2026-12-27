@@ -138,7 +138,6 @@ void ui_eta_model(view_model_t *m)
     bool off = e.slp && nap_is_off();             // сон выключили пятью нажатиями
     if (off) strlcpy(m->note, "Sleep off", sizeof(m->note));
     if (!e.on) return;
-    m->sty = e.sty;
     m->pil = e.pil;
     strlcpy(m->port, e.port, sizeof(m->port));
     strlcpy(m->eta, e.eta, sizeof(m->eta));
