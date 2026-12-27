@@ -9,12 +9,9 @@
 #include "esp_log.h"
 #include "app_state.h"
 #include "audio.h"
-#include "bat.h"
 #include "board.h"
 #include "cfg.h"
 #include "clock.h"
-#include "eta.h"
-#include "nap.h"
 #include "screen.h"
 #include "shtc3.h"
 #include "sync.h"
@@ -25,7 +22,8 @@ static const char *TAG = "ui";
 #define PAGE_MS         60000         // календарь и QR сами возвращаются к часам
 #define FULL_AFTER      12            // столько смен экрана без мигания, потом полное обновление (стереть следы)
 #define ENV_MS          60000
-#define DAY_MS          (24 * 3600 * 1000)    // табло ETA может стоять неделями: раз в сутки перерисовать полностью
+#define LED_PRESS       1                     // сигналы огоньку: нажали кнопку, пришёл файл
+#define LED_FILE        2
 
 typedef enum { PAGE_CLOCK, PAGE_CALENDAR, PAGE_QR, PAGE_SETUP } page_t;
 
@@ -33,10 +31,8 @@ static volatile page_t s_page = PAGE_CLOCK;
 static volatile uint32_t s_page_ms;
 static volatile uint32_t s_files;                 // сколько всего пришло файлов
 static TaskHandle_t s_led;
-static volatile bool s_led_one;                   // мигнуть один раз: нажатие принято
 static view_model_t s_shown;
 static bool s_have_shown;
-static uint32_t s_eta_ms;                         // когда рисовали табло
 
 static void set_page(page_t p)
 {
@@ -44,28 +40,15 @@ static void set_page(page_t p)
     s_page = p;
 }
 
-static bool exit_param(void *ctx, const char *key, char *out, size_t size)
-{
-    if (strcmp(key, "only") != 0 && strcmp(key, "slp") != 0) return false;
-    strlcpy(out, "0", size);
-    return true;
-}
-
-void ui_eta_exit(void) { eta_apply(exit_param, NULL); }
-
 void ui_button(btn_id_t id, btn_press_t press)
 {
-    static const char *const NAME[] = { "short", "long", "10 s", "x5" };
-    ESP_LOGI(TAG, "Button %s %s", id == BTN_BOOT ? "BOOT" : "PWR", NAME[press]);
-    eta_t e;
-    eta_get(&e);
-    if (e.only || e.slp) {                        // «Только ETA»: кнопками никуда не уйти, они лишь обновляют табло
-        if (press == PRESS_X5 && id == BTN_BOOT && e.slp) { s_led_one = true; nap_toggle(); }
-        else if (press == PRESS_SHORT || press == PRESS_X5) { s_led_one = true; sync_check(); }
-        else if (press == PRESS_10S && id == BTN_BOOT) { ui_eta_exit(); set_page(PAGE_CLOCK); }
+    if (press == PRESS_DOWN) {                    // мигнуть сразу: видно, что кнопка нажалась
+        cfg_t c;
+        cfg_get(&c);
+        if (c.led && s_led) xTaskNotify(s_led, LED_PRESS, eSetBits);
         return;
     }
-    if (press == PRESS_10S) return;               // настройка уже открылась на 1,5 с
+    ESP_LOGI(TAG, "Button %s %s", id == BTN_BOOT ? "BOOT" : "PWR", press == PRESS_LONG ? "long" : "short");
     if (press == PRESS_LONG) {
         if (id != BTN_BOOT) return;
         wifi_mgr_start_setup_ap();
@@ -86,20 +69,22 @@ static void led_blink(int off_ms)
     vTaskDelay(pdMS_TO_TICKS(off_ms));
 }
 
-// Зелёный огонёк: файл получен — пять быстрых миганий; нет Wi-Fi — мигает раз в секунду, пока сеть не вернётся
+// Зелёный огонёк: нажали кнопку — мигнул один раз; файл получен — пять быстрых миганий; нет Wi-Fi — мигает раз в секунду, пока сеть не вернётся
 static void led_task(void *arg)
 {
+    int wait = 200;
     while (1) {
-        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(200))) {
-            for (int i = 0; i < 5; i++) led_blink(180);
-            continue;
-        }
-        if (s_led_one) { s_led_one = false; led_blink(0); continue; }
+        uint32_t what = 0;
+        xTaskNotifyWait(0, UINT32_MAX, &what, pdMS_TO_TICKS(wait));
+        wait = 200;
+        if (what & LED_PRESS) led_blink(60);
+        if (what & LED_FILE) for (int i = 0; i < 5; i++) led_blink(180);
+        if (what) continue;
         app_state_t st;
         app_state_get(&st);
         cfg_t c;
         cfg_get(&c);
-        if (c.led && st.mode != NET_CONNECTED) led_blink(680);
+        if (c.led && st.mode != NET_CONNECTED) { led_blink(0); wait = 880; }
     }
 }
 
@@ -120,35 +105,6 @@ bool ui_test_sound(const char *name)
     return true;
 }
 
-void ui_eta_model(view_model_t *m)
-{
-    cfg_t c;
-    cfg_get(&c);
-    eta_t e;
-    eta_get(&e);
-    memset(m, 0, sizeof(*m));
-    m->inv = c.inv;
-    m->rot = c.rot;
-    m->view = VIEW_ETA;
-    if (e.slp) {
-        bat_info_t b;
-        bat_get(&b);
-        m->bat = b.pct;
-    }
-    bool off = e.slp && nap_is_off();             // сон выключили пятью нажатиями
-    if (off) strlcpy(m->note, "Sleep off", sizeof(m->note));
-    if (!e.on) return;
-    m->pil = e.pil;
-    strlcpy(m->port, e.port, sizeof(m->port));
-    strlcpy(m->eta, e.eta, sizeof(m->eta));
-    if (!e.upd || off) return;
-    static const char *const MO[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
-    time_t t = (time_t)e.upd + clock_tz_min() * 60;
-    struct tm tm;
-    gmtime_r(&t, &tm);
-    snprintf(m->note, sizeof(m->note), "Last update: %d %s %02d:%02d", tm.tm_mday, MO[tm.tm_mon % 12], tm.tm_hour, tm.tm_min);
-}
-
 static void compose(view_model_t *m, bool check)
 {
     app_state_t st;
@@ -166,12 +122,7 @@ static void compose(view_model_t *m, bool check)
     page_t p = s_page;
 
     if (st.ota_running) { m->view = VIEW_UPDATING; return; }
-    eta_t e;
-    eta_get(&e);
-    bool only = e.only || e.slp;
-    if (check && !only) { m->view = VIEW_CHECK; return; }
-    // Табло вместо часов. «Только ETA» не пускает и на остальные экраны, кроме первой настройки Wi-Fi
-    if ((only && st.ssid[0]) || (e.on && p == PAGE_CLOCK && (st.ssid[0] || !st.ap_on))) { ui_eta_model(m); return; }
+    if (check) { m->view = VIEW_CHECK; return; }
     // Сеть ещё не выбрана — сразу настройка. Сеть просто пропала — часы остаются, настройка по кнопке
     if (p == PAGE_SETUP || (st.ap_on && st.mode != NET_CONNECTED && (!st.ssid[0] || p == PAGE_QR || !time_ok))) {
         m->view = VIEW_SETUP;
@@ -202,10 +153,9 @@ static void compose(view_model_t *m, bool check)
     m->min = tm.tm_min;
     float t, h;
     m->face = c.face;
-    if (shtc3_get(&t, &h)) {
+    if (c.tmp && shtc3_get(&t, &h)) {
         m->env = true;
-        m->temp = t;
-        m->hum = (int)lroundf(h);
+        m->temp = (int)lroundf(t);
     }
 }
 
@@ -229,7 +179,7 @@ void ui_poll(void)
         cfg_t c;
         cfg_get(&c);
         if (!check && !quiet_now(&c)) {           // пачка файлов — один сигнал
-            if (c.led && s_led) xTaskNotifyGive(s_led);
+            if (c.led && s_led) xTaskNotify(s_led, LED_FILE, eSetBits);
             if (c.snd) audio_play(c.nsf, c.vol);
         }
         check = true;
@@ -252,16 +202,31 @@ void ui_poll(void)
         // температура на часах меняется только вместе с минутой
         if (m.view == VIEW_CLOCK && s_shown.view == VIEW_CLOCK && m.min == s_shown.min && m.hour == s_shown.hour &&
             m.mday == s_shown.mday && m.inv == s_shown.inv && m.rot == s_shown.rot && m.face == s_shown.face) return;
-        if (memcmp(&m, &s_shown, sizeof(m)) == 0 && (m.view != VIEW_ETA || now - s_eta_ms < DAY_MS)) return;
+        if (memcmp(&m, &s_shown, sizeof(m)) == 0) return;
     }
     bool same_view = s_have_shown && m.view == s_shown.view && m.inv == s_shown.inv;
     bool hour = m.view == VIEW_CLOCK && s_shown.view == VIEW_CLOCK && m.hour != s_shown.hour;      // раз в час
     if (!same_view) partial++;
     // галочка всегда быстрая; следы после неё уберёт следующее полное обновление
-    bool full = !s_have_shown || m.view == VIEW_ETA || hour || m.inv != s_shown.inv || m.rot != s_shown.rot || (same_view && m.face != s_shown.face) || (partial >= FULL_AFTER && m.view == VIEW_CLOCK);
+    bool full = !s_have_shown || hour || m.inv != s_shown.inv || m.rot != s_shown.rot || (same_view && (m.face != s_shown.face || m.env != s_shown.env)) || (partial >= FULL_AFTER && m.view == VIEW_CLOCK);
     if (full) partial = 0;
-    if (m.view == VIEW_ETA) s_eta_ms = now;
     s_shown = m;
     s_have_shown = true;
     screen_show(&m, full);
+}
+
+void ui_battery_empty(void)
+{
+    cfg_t c;
+    cfg_get(&c);
+    view_model_t m;
+    memset(&m, 0, sizeof(m));
+    m.view = VIEW_EMPTY;
+    m.inv = c.inv;
+    m.rot = c.rot;
+    screen_show(&m, true);
+    gpio_set_level(PIN_VBAT_HOLD, 0);             // от аккумулятора — выключились
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    gpio_set_level(PIN_VBAT_HOLD, 1);             // ещё работаем — значит, питает USB
+    s_have_shown = false;
 }

@@ -7,6 +7,7 @@ typedef struct {
     bool inv;                      // светлое на чёрном
     int  rot;                      // поворот картинки по часовой: 0..3 — по 90°
     int  face;                     // вид часов, face_t (views.h)
+    bool tmp;                      // температура и влажность на любом виде часов
     bool led;                      // мигать зелёным: получен файл или нет Wi-Fi
     bool snd;                      // звук, когда получен файл
     char nsf[AUDIO_NAME_MAX];      // какой: "" — Bell

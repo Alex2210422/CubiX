@@ -51,16 +51,15 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 700;
 .ond { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8e8e93; transition: background .3s; }
 .ond.on { background: #34c759; }
 .ond.off { background: #ff3b30; }
-.batt { flex: none; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; margin-right: 2px; }
 .batt { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; }
 .batt svg { width: 25px; height: 13px; display: block; }
 .syi { flex: none; display: inline-flex; color: var(--muted); padding: 12px 8px; margin: 0 -6px; }
 .syi svg { width: 16px; height: 16px; }
 .syi.go svg { animation: syspin 2.4s linear infinite; }
 @keyframes syspin { to { transform: rotate(360deg); } }
-.pfs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; margin-bottom: 14px; }
+.pfs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; margin-bottom: 14px; }
 .pfs button { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
-.pfs img { width: 100%; max-width: 100px; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.pfs img { width: 100%; max-width: 130px; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); display: block; }
 .pfs.inv img { filter: invert(1); border-color: transparent; }
 .pfs button.on { color: var(--text); font-weight: 600; }
 .pfs button.on img { box-shadow: 0 0 0 3px var(--accent); }
@@ -211,9 +210,6 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: va
 .usb .btn { margin-top: 10px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .seg .btn { padding: 0 10px; font-size: 16px; }
-.etrow { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
-.etrow.hidden { display: none; }
-.etrow span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seg.three { grid-template-columns: 1fr 1fr 1fr; }
 .seg.four { grid-template-columns: repeat(4, 1fr); margin-top: 4px; }
 .seg.four .btn { padding: 0; }
@@ -459,55 +455,16 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
       <h1 data-t="clock"></h1>
     </header>
     <div class="set">
-      <button class="panel etrow" id="etRow"><b>ETA</b><span id="etSum"></span></button>
       <div class="panel">
         <h4 data-t="screen"></h4>
         <div class="pfs" id="pFaces"></div>
+        <div class="kv" style="align-items:center;margin-bottom:12px"><span data-t="pfTmp"></span><button class="sw" id="tmpSw" aria-label="temperature"></button></div>
         <div class="seg" style="margin-top:0"><button class="btn" id="inv0" data-t="inv0"></button><button class="btn" id="inv1" data-t="inv1"></button></div>
         <div class="kv" style="margin-top:10px;border:0"><span data-t="rot"></span></div>
         <div class="seg four" id="rotBox"><button class="btn" data-r="0">0°</button><button class="btn" data-r="1">90°</button><button class="btn" data-r="2">180°</button><button class="btn" data-r="3">270°</button></div>
         <div class="kv" style="margin-top:10px"><span data-t="room"></span><span id="snV"></span></div>
         <select class="field" id="toffSel" style="margin-top:8px"></select>
         <div class="note" data-t="screenNote"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ТАБЛО ETA (одинаково на кубике и e-Paper) -->
-  <section id="eta" class="hidden">
-    <header>
-      <button class="back" id="etBack" aria-label="back"><svg class="i"><use href="#i-back"/></svg></button>
-      <h1>ETA</h1>
-    </header>
-    <div class="set">
-      <div class="panel">
-        <h4 data-t="etPort"></h4>
-        <div class="seg" id="etPorts" style="margin-top:0"></div>
-        <div class="kv" style="margin-top:12px;border:0"><span data-t="etTo"></span></div>
-        <div class="seg three" style="margin-top:4px"><button class="btn" id="etTo0" data-t="etTo0"></button><button class="btn" id="etTo1" data-t="etTo1"></button><button class="btn" id="etTo2" data-t="etTo2"></button></div>
-        <div class="kv" style="margin-top:12px;align-items:center;border:0"><span data-t="etTba"></span><button class="sw" id="etTbaSw" aria-label="TBA"></button></div>
-        <div class="kv" id="etDR" style="align-items:center;border:0"><span id="etDL"></span><input class="field" type="date" id="etD" style="width:170px;height:44px"></div>
-        <div class="kv" id="etTR" style="align-items:center;border:0"><span id="etTL"></span><input class="field" type="time" id="etT" style="width:170px;height:44px"></div>
-        <div class="stack">
-          <button class="btn wide" id="etShow" data-t="etShow"></button>
-          <button class="btn ghost wide" id="etOff" data-t="etOff"></button>
-        </div>
-        <div class="note" id="etNow" style="margin-top:10px"></div>
-        <div class="note hidden" id="etPeer" style="margin-top:4px"></div>
-      </div>
-      <div class="panel">
-        <h4 data-t="etScr"></h4>
-        <div class="kv" style="align-items:center"><span data-t="etOnly"></span><button class="sw" id="etOnlySw" aria-label="ETA only"></button></div>
-        <div class="note" data-t="etOnlyN"></div>
-        <div class="kv" style="align-items:center"><span data-t="etSlp"></span><button class="sw" id="etSlpSw" aria-label="battery mode"></button></div>
-        <div class="note" data-t="etSlpN"></div>
-        <select class="field hidden" id="etIv" style="margin-top:8px"></select>
-      </div>
-      <div class="panel">
-        <h4 data-t="etList"></h4>
-        <textarea class="field" id="etEdit" rows="6" autocapitalize="words" autocomplete="off" spellcheck="false" style="margin-top:0;font-family:inherit;height:auto;padding:10px 14px;line-height:1.6"></textarea>
-        <button class="btn ghost wide" id="etSave" data-t="etSave" style="margin-top:10px"></button>
-        <div class="note" data-t="etListN"></div>
       </div>
     </div>
   </section>
@@ -724,7 +681,7 @@ var T = {
     device: "Устройство", storage: "Хранилище", uptime: "Работает", reboot: "Перезагрузить CubiX Paper",
     jrT: "Журнал на карте", clearAsk: "Удалить все файлы?", clearAsk2: "Удалить все файлы здесь и на CubiX?", cleared: "Файлы удалены", logBtn: "Лог", journalBtn: "Журнал", logCopy: "Копировать лог", journalCopy: "Копировать журнал", loading: "Загрузка…", copyAgain: "Текст ниже — нажмите «Скопировать»", logNote: "Лог — всё, что CubiX Paper пишет с момента запуска (как по кабелю). Журнал — перезапуски, сбои и ошибки за всё время. Он хранится на карте в папке .cube; когда выключен, папки на карте нет. Откроется текстом: можно скопировать и прислать.", sdFmt: "Форматировать карту (FAT32)", sdBadNote: "Карта не читается: CubiX Paper понимает только FAT32 (а у карт на 64 ГБ и больше часто exFAT). Отформатируйте её здесь.", sdOkNote: "Форматирование удаляет все файлы на карте и делает её FAT32.", sdConfirm: "Все файлы на карте microSD будут удалены. Форматировать?", sdFmtGo: "Форматирование… CubiX Paper перезапустится, подождите около минуты", confirmReboot: "Перезагрузить CubiX Paper?", rebooting: "Перезагрузка…",
     room: "В комнате",
-    pf: ["Обычный", "Крупный", "Пиксели", "Месяц", "Температура"],
+    pf: ["Обычный", "Крупный", "Пиксели", "Месяц"], pfTmp: "Температура на часах",
     inv0: "Чёрным на белом",
     inv1: "Белым на чёрном",
     rot: "Поворот экрана",
@@ -762,14 +719,7 @@ var T = {
     sy_many: "Слишком много файлов на карте.",
     sy_mem: "Не хватило памяти, попробую ещё раз.",
     days: "д", hours: "ч", mins: "мин",
-    etPort: "Порт", etDate: "дата", etTime: "время", etTba: "Время неизвестно (TBA)", etIn: "В порту", etShow: "Показать на экране", etOff: "Убрать с экрана",
-    etNone: "не показано", etNow: "На экране: {0}", etUpd: "Изменено {0}", etPast: "Это время уже прошло. Всё равно показать?", etFill: "Выберите порт, дату и время",
-    etScr: "Экран CubiX Paper", etOnly: "Только ETA", etOnlyN: "Часы, календарь и QR-код скрыты. Кнопки только обновляют ETA. Выйти без этой страницы: держать BOOT 10 секунд.",
-    etSlp: "От аккумулятора", etSlpN: "CubiX Paper спит, просыпается по расписанию и спрашивает ETA у кубика. Любая кнопка обновляет сразу. Во сне не работают файлы, USB и его страница: ETA вводится на странице кубика. После включения он не спит 3 минуты. На экране в этом режиме только ETA. Пять быстрых нажатий BOOT выключают сон, ещё пять включают. От аккумулятора сон вернётся сам через 30 минут.",
-    btT: "Аккумулятор", btC: "Заряд", btUp: "Работает после зарядки", btLeft: "Осталось", btDH: "{0} д {1} ч", btN: "около {0} дн., {1}% в день", btWait: "оценка примерно через сутки",
-    etTo: "Что показать", etTo0: "Next port", etTo1: "Pilot station", etTo2: "In port",
-    etEach: "Просыпаться раз в {0} мин", etList: "Порты", etListN: "По одному в строке, в порядке заходов. Только английские буквы: других на экране нет.", etSave: "Сохранить", etBad: "Только английские буквы, до 27 в названии и до 240 всего",
-    etAwake: "CubiX Paper на связи", etLost: "CubiX Paper не на связи", etSleep: "CubiX Paper спит, проверял: {0}", etNever: "CubiX Paper ещё не проверял", etBat: "аккумулятор {0}%",
+    btT: "Аккумулятор", btC: "Заряд", btUp: "Работает после зарядки", btLeft: "Осталось", btDH: "{0} д {1} ч", btChg: "заряжается или заряжен", btN: "около {0} ч", btWait: "оценка примерно через 3 часа",
     demo: "Демо-режим: это предпросмотр страницы без CubiX Paper. Файлы никуда не отправляются."
   },
   en: {
@@ -818,7 +768,7 @@ var T = {
     device: "Device", storage: "Storage", uptime: "Uptime", reboot: "Restart CubiX Paper",
     jrT: "Journal on the card", clearAsk: "Delete all files?", clearAsk2: "Delete all files here and on CubiX?", cleared: "All files deleted", logBtn: "Log", journalBtn: "Journal", logCopy: "Copy log", journalCopy: "Copy journal", loading: "Loading…", copyAgain: "Text is below: tap Copy", logNote: "Log: everything CubiX Paper printed since it started (same as over the cable). Journal: restarts, crashes and errors over time. It is kept on the card in the .cube folder; when it is off, there is no such folder. Opens as text you can copy and send.", sdFmt: "Format card (FAT32)", sdBadNote: "The card cannot be read: CubiX Paper only understands FAT32 (cards of 64 GB and more often come as exFAT). Format it here.", sdOkNote: "Formatting deletes all files on the card and makes it FAT32.", sdConfirm: "All files on the microSD card will be deleted. Format?", sdFmtGo: "Formatting… CubiX Paper will restart, wait about a minute", confirmReboot: "Restart CubiX Paper?", rebooting: "Restarting…",
     room: "Room",
-    pf: ["Classic", "Big", "Pixel", "Month", "Temperature"],
+    pf: ["Classic", "Big", "Pixel", "Month"], pfTmp: "Temperature on the clock",
     inv0: "Black on white",
     inv1: "White on black",
     rot: "Rotate the screen",
@@ -856,14 +806,7 @@ var T = {
     sy_many: "Too many files on the card.",
     sy_mem: "Not enough memory, will try again.",
     days: "d", hours: "h", mins: "min",
-    etPort: "Port", etDate: "date", etTime: "time", etTba: "Time not known (TBA)", etIn: "In port", etShow: "Show on the screen", etOff: "Remove from the screen",
-    etNone: "not shown", etNow: "On the screen: {0}", etUpd: "Updated {0}", etPast: "That time has already passed. Show it anyway?", etFill: "Choose a port, date and time",
-    etScr: "CubiX Paper screen", etOnly: "ETA only", etOnlyN: "Hides the clock, calendar and QR code. The buttons only refresh the ETA. To leave without this page, hold BOOT for 10 seconds.",
-    etSlp: "Battery mode", etSlpN: "CubiX Paper sleeps and wakes up on schedule to ask CubiX for the ETA. Press any button to refresh it at once. While it sleeps, files, USB and its own page do not work: set the ETA on the CubiX page. After power-on it stays awake for 3 minutes, then falls asleep. Works only on the ETA screen. Press BOOT five times quickly to turn sleep off, five more to turn it on. On battery, sleep comes back by itself after 30 minutes.",
-    btT: "Battery", btC: "Charge", btUp: "Running since charge", btLeft: "Time left", btDH: "{0} d {1} h", btN: "about {0} days, {1}% a day", btWait: "estimate in about a day",
-    etTo: "What to show", etTo0: "Next port", etTo1: "Pilot station", etTo2: "In port",
-    etEach: "Wake up every {0} min", etList: "Ports", etListN: "One port per line, in the order you visit them. English letters only: the screen has no others.", etSave: "Save", etBad: "English letters only, up to 27 per port and 240 in total",
-    etAwake: "CubiX Paper is connected", etLost: "CubiX Paper is not connected", etSleep: "CubiX Paper is asleep, last check: {0}", etNever: "CubiX Paper has not checked yet", etBat: "battery {0}%",
+    btT: "Battery", btC: "Charge", btUp: "Running since charge", btLeft: "Time left", btDH: "{0} d {1} h", btChg: "charging or full", btN: "about {0} h", btWait: "estimate in about 3 hours",
     demo: "Demo mode: a preview of the page without CubiX Paper. Files are not sent anywhere."
   }
 };
@@ -966,7 +909,6 @@ var api = {
   night: function (on, min) { return api.post("/api/night?on=" + (on ? 1 : 0) + "&min=" + min); },
   usbMode: function (m) { return api.post("/api/usb?mode=" + m); },
   usbRefresh: function () { return api.post("/api/usb/refresh"); },
-  eta: function (o) { return api.post("/api/eta?" + Object.keys(o).map(function (k) { return k + "=" + enc(o[k]); }).join("&")); },
   usbWsync: function (on) { return api.post("/api/usb/wsync?on=" + (on ? 1 : 0)); },
   usbArec: function (on) { return api.post("/api/usb/arec?on=" + (on ? 1 : 0)); },
   sip: function (on, ip, m, g) { return api.post("/api/wifi/ip?on=" + (on ? 1 : 0) + (on ? "&ip=" + enc(ip) + "&mask=" + enc(m) + "&gw=" + enc(g) : "")); },
@@ -1012,11 +954,10 @@ if (demo) (function () {
       .map(function (r) { return { path: r.path, size: r.size, age: Math.floor((Date.now() - r.at) / 1000) }; });
     return wait(120, { name: "CubiX Paper", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-Paper-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly", journal: djr,
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, sens: dsens, paper: dpaper, sync: dsync, eta: deta, bat: { mv: 4012, pct: 79, up: 190800, rate: 0, left: 0 }, fsRev: 1 });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, sens: dsens, paper: dpaper, sync: dsync, bat: { mv: 4012, pct: 79, up: 18400, rate: 1200, left: 7 }, fsRev: 1 });
   };
   var djr = false; var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dsens = { ok: true, t: 23.4, h: 41, toff: 0 };
   var dpaper = { inv: false, rot: 0, face: 0, led: true, snd: true, nsf: "", vol: 70, quiet: false, qf: 1320, qt: 420 };
-  var deta = { rev: 3, on: true, only: false, slp: false, iv: 15, pil: 0, port: "Kingston", eta: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 11) + "06:00", upd: now() - 3600, ports: "Miami|Rio Haina|St. John's|Bridgetown|Point Lisas|Kingston" };
   var dsync = { on: true, iv: 0, host: "", conn: true, seen: 4, ip: "192.168.1.60", ver: "226", last: now() - 300, st: "ok", n: 3 };
   api.paper = function (q) { q.split("&").forEach(function (kv) { var p = kv.split("="), v = decodeURIComponent(p[1]);
     if (p[0] === "toff") dsens.toff = +v; else dpaper[p[0]] = p[0] === "nsf" ? v : /^(vol|qf|qt|face|rot)$/.test(p[0]) ? +v : v === "1"; }); return wait(150, { ok: true }); };
@@ -1045,7 +986,6 @@ if (demo) (function () {
   api.sdFormat = function () { return wait(300, { ok: true }); };
   var dtz = -new Date().getTimezoneOffset(), dset = false, dusb = { flash: true, mode: "flash", state: /usb/.test(location.search) ? "pc" : "wait" };
   api.usbMode = function (m) { dusb.mode = m; dusb.flash = m === "flash"; dusb.state = m === "charge" ? "off" : "wait"; return wait(200, { ok: true }); };
-  api.eta = function (o) { Object.keys(o).forEach(function (k) { deta[k] = /^(on|only|slp)$/.test(k) ? !!o[k] : o[k]; }); if (o.eta) deta.upd = now(); deta.rev++; return wait(150, { ok: true }); };
   api.usbWsync = function (on) { dusb.wsync = on; return wait(150, { ok: true }); };
   api.usbArec = function (on) { dusb.arec = on; return wait(150, { ok: true }); };
   api.sip = function () { return wait(150, { ok: true }); };
@@ -1144,12 +1084,11 @@ function openFile(p, name) {
 /* ---------- экраны ---------- */
 var screen = "home";
 function show(name, noPush) {
-  ["home", "send", "browse", "settings", "eta", "face"].forEach(function (s) { $(s).classList.toggle("hidden", s !== name); });
+  ["home", "send", "browse", "settings", "face"].forEach(function (s) { $(s).classList.toggle("hidden", s !== name); });
   screen = name;
   if (name !== "browse") endSelect();
   if (name === "browse") loadDir();
   if (name === "settings") renderSettings();
-  if (name === "eta") etOpen();
   if (name === "face") renderPaper();
   if (name === "home") loadClip();
   if (!noPush) try { history.pushState({ s: name, p: cwd }, ""); } catch (e) {}
@@ -1216,7 +1155,6 @@ function applyLang() {
   renderStatus(); renderUploads();
   if (screen === "browse") renderList();
   if (screen === "settings") renderSettings();
-  if (screen === "eta") renderEta();
   if (screen === "face") renderPaper();
 }
 function setLang(l) { lang = l; store("cc_lang", l); applyLang(); }
@@ -1230,7 +1168,6 @@ function poll() {
     var rev = st ? st.fsRev : undefined;
     st = s; offline = false; fails = 0; $("onDot").className = "ond on"; renderSig(); renderStatus();
     if (screen === "settings") renderSettings();
-    if (screen === "eta") renderEta();
     if (screen === "face") renderPaper();
     // файлы изменились (через Wi-Fi или компьютер) — тихо перечитать список
     if (screen === "browse" && !selecting && s.fsRev != null && rev != null && s.fsRev !== rev) loadDir(true);
@@ -1269,7 +1206,6 @@ function renderUsb() {
 }
 var recentKey = "";
 function renderStatus() {
-  renderEtRow();
   if (!st) return;
   renderUsb();
   renderSyHdr();
@@ -1633,19 +1569,23 @@ $("wsyncSw").onclick = function () {
 var SOUNDS = ["", "Io", "Rhea", "Tethys"];
 function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 function minOf(v) { var p = (v || "00:00").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }
-// Картинки — снимки настоящего экрана (epaper/main/views.c), 200×200
+// Картинки — снимки настоящего экрана (epaper/main/views.c), 200×200: четыре вида без температуры, потом с ней
 var PFACES = [
-  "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"
+  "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"
 ];
 function renderFaces(p) {
   var g = $("pFaces"), names = t("pf");
-  if (g.dataset.k !== names[0]) {
-    g.dataset.k = names[0];
-    g.innerHTML = PFACES.map(function (s, i) { return '<button data-f="' + i + '"><img alt="" src="data:image/png;base64,' + s + '"><span>' + names[i] + "</span></button>"; }).join("");
+  var k = names[0] + !!p.tmp;
+  if (g.dataset.k !== k) {
+    g.dataset.k = k;
+    g.innerHTML = PFACES.slice(p.tmp ? 4 : 0, p.tmp ? 8 : 4).map(function (s, i) { return '<button data-f="' + i + '"><img alt="" src="data:image/png;base64,' + s + '"><span>' + names[i] + "</span></button>"; }).join("");
   }
   g.classList.toggle("inv", !!p.inv);
   g.querySelectorAll("button").forEach(function (b) { var on = +b.dataset.f === (p.face || 0); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
@@ -1664,6 +1604,7 @@ function renderPaper() {
     $("toffSel").innerHTML = o.join("");
     $("toffSel").value = String(se.toff || 0);
   }
+  $("tmpSw").className = "sw" + (p.tmp ? " on" : "");
   $("ledSw").className = "sw" + (p.led ? " on" : "");
   $("sndSw").className = "sw" + (p.snd ? " on" : "");
   $("sndBox").classList.toggle("hidden", !p.snd);
@@ -1684,7 +1625,7 @@ function savePaper(k, v) {
   }).catch(function (e) { toast(t("error", e.message)); });
 }
 function flip(id, k) { $(id).onclick = function () { if (st && st.paper) savePaper(k, !st.paper[k]); }; }
-flip("ledSw", "led"); flip("sndSw", "snd"); flip("quietSw", "quiet");
+flip("tmpSw", "tmp"); flip("ledSw", "led"); flip("sndSw", "snd"); flip("quietSw", "quiet");
 $("inv0").onclick = function () { savePaper("inv", false); };
 $("rotBox").onclick = function (e) { var b = e.target.closest("button"); if (b && st && st.paper) savePaper("rot", +b.dataset.r); };
 $("inv1").onclick = function () { savePaper("inv", true); };
@@ -1722,103 +1663,16 @@ function renderSync() {
   if (document.activeElement !== $("syHost")) $("syHost").value = y.host || "";
 }
 $("syHdr").onclick = function () { sySpin = Date.now() + 2500; renderSyHdr(); setTimeout(renderSyHdr, 2600); saveSync({ now: 1 }, "syGo"); };
-/* ---------- табло ETA (одинаково на кубике и e-Paper) ---------- */
-// Аккумулятор e-Paper: b — {mv, pct, up, rate, left}, приходит от платы (epaper/main/bat.c)
+/* ---------- аккумулятор e-Paper: b — {mv, pct, up, rate, left}, считает плата (epaper/main/bat.c) ---------- */
 function renderBat(b) {
   var on = !!(b && b.pct), h = on && b.up >= 0 ? Math.floor(b.up / 3600) : -1;
   document.querySelectorAll(".btr").forEach(function (r) { r.classList.toggle("hidden", !on); });
   if (!on) return;
   $("btPct").textContent = b.pct + "% · " + (b.mv / 1000).toFixed(2) + " V";
-  $("btUp").textContent = h < 0 ? "\u2014" : t("btDH", Math.floor(h / 24), h % 24);
-  $("btLeft").textContent = b.left ? t("btN", b.left < 100 ? f1(b.left / 10) : Math.round(b.left / 10), f1(b.rate / 10)) : t("btWait");
+  var chg = b.up >= 0 && b.up < 180;
+  $("btUp").textContent = chg ? t("btChg") : h < 0 ? "\u2014" : t("btDH", Math.floor(h / 24), h % 24);
+  $("btLeft").textContent = chg ? "\u2014" : b.rate ? t("btN", Math.max(1, Math.round(b.pct * 240 / b.rate))) : t("btWait");
 }
-var etP = "", etL = 0, etU = false;            // порт; 0 — следующий порт, 1 — лоцманская станция, 2 — стоим в порту; время неизвестно. Дата и время — в полях
-function etPorts() { return ((st && st.eta && st.eta.ports) || "").split("|").filter(Boolean); }
-function etText(e) {
-  var m = /^(\d+)-(\d+)-(\d+)T(\d+:\d+)$/.exec(e.eta || "");
-  var pre = e.pil === 2 ? t("etIn") + ": " + e.port + ", ETD" : e.port + ",";
-  if (!m) return pre + " TBA";
-  var d = new Date(+m[1], m[2] - 1, +m[3]);
-  return pre + " " + d.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "short" }) + " " + m[4];
-}
-function etPast(s) { var d = new Date(s); return !(d.getTime() > Date.now()); }
-// Открыли страницу: пока судно не дошло — тот же порт (ETA меняется часто), время прошло — следующий по списку
-function etNext(p) { var l = etPorts(); return l[(l.indexOf(p) + 1) % l.length] || ""; }
-function etFields(s) { $("etD").value = s.slice(0, 10); $("etT").value = s.slice(11); }
-function etOpen() {
-  var e = st && st.eta, l = etPorts();
-  if (!e) return;
-  var next = e.pil !== 2 && e.eta && etPast(e.eta);
-  etP = next ? etNext(e.port) : e.port || l[0] || "";
-  etL = +e.pil || 0;
-  etU = !!(e.on && e.port && !e.eta);
-  etFields(next ? "" : e.eta || "");
-  $("etEdit").value = l.join("\n");
-  renderEta();
-}
-// Пришли в порт: порт тот же, а время отхода обычно ещё неизвестно. Вышли: следующий порт, время надо ввести
-function etKind(k) {
-  var e = st && st.eta, stay = k === 2;
-  if (e && stay !== (etL === 2)) {
-    var same = stay === (e.pil === 2);
-    etP = same || stay ? e.port || etP : etNext(e.port);
-    etFields(same ? e.eta || "" : "");
-    etU = same ? !!(e.on && e.port && !e.eta) : stay;
-  }
-  etL = k;
-  renderEta();
-}
-function renderEta() {
-  var e = st && st.eta;
-  if (!e) return;
-  $("etPorts").innerHTML = etPorts().map(function (p) { return '<button class="btn' + (p === etP ? "" : " ghost") + '" aria-pressed="' + (p === etP) + '" data-p="' + esc(p) + '">' + esc(p) + "</button>"; }).join("");
-  [0, 1, 2].forEach(function (k) { $("etTo" + k).className = "btn" + (etL === k ? "" : " ghost"); $("etTo" + k).setAttribute("aria-pressed", etL === k); });
-  $("etDL").textContent = (etL === 2 ? "ETD" : "ETA") + ", " + t("etDate");
-  $("etTL").textContent = (etL === 2 ? "ETD" : "ETA") + ", " + t("etTime");
-  $("etTbaSw").className = "sw" + (etU ? " on" : "");
-  $("etTbaSw").setAttribute("aria-pressed", etU);
-  $("etDR").classList.toggle("hidden", etU); $("etTR").classList.toggle("hidden", etU);
-  $("etOff").classList.toggle("hidden", !e.on);
-  $("etNow").textContent = t("etNow", e.on ? etText(e) : t("etNone")) + (e.on && e.upd ? ". " + t("etUpd", fmtDate(e.upd)) : "");
-  $("etOnlySw").className = "sw" + (e.only || e.slp ? " on" : "");
-  $("etOnlySw").disabled = !!e.slp;
-  $("etSlpSw").className = "sw" + (e.slp ? " on" : "");
-  $("etIv").classList.toggle("hidden", !e.slp);
-  if (document.activeElement !== $("etIv")) {
-    $("etIv").innerHTML = [15, 30, 60].map(function (m) { return '<option value="' + m + '">' + t("etEach", m) + "</option>"; }).join("");
-    $("etIv").value = String(e.iv);
-  }
-}
-function renderEtRow() {
-  var e = st && st.eta;
-  $("etRow").classList.toggle("hidden", !e);
-  $("etSum").textContent = e && e.on ? etText(e) : t("etNone");
-}
-function saveEta(o, msg) {
-  return api.eta(o).then(function () { toast(t(msg || "nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); poll(); });
-}
-$("etRow").onclick = function () { show("eta"); };
-$("etBack").onclick = function () { show("face"); };
-$("etTo0").onclick = function () { etKind(0); };
-$("etTo1").onclick = function () { etKind(1); };
-$("etTo2").onclick = function () { etKind(2); };
-$("etTbaSw").onclick = function () { etU = !etU; renderEta(); };
-$("etPorts").onclick = function (e) { var b = e.target.closest("button"); if (b) { etP = b.dataset.p; renderEta(); } };
-$("etShow").onclick = function () {
-  var d = $("etD").value, h = $("etT").value.slice(0, 5), v = etU ? "" : d + "T" + h;
-  if (!etP || (!etU && (!d || !h))) return toast(t("etFill"));
-  var go = function () { saveEta({ port: etP, eta: v, pil: etL, on: 1 }); };
-  if (v && etPast(v)) sure(t("etPast")).then(go, function () {}); else go();
-};
-$("etOff").onclick = function () { saveEta({ on: 0 }); };
-$("etOnlySw").onclick = function () { if (st && st.eta) saveEta({ only: st.eta.only ? 0 : 1 }); };
-$("etSlpSw").onclick = function () { if (st && st.eta) saveEta({ slp: st.eta.slp ? 0 : 1 }); };
-$("etIv").onchange = function () { var v = +this.value; this.blur(); saveEta({ iv: v }); };
-$("etSave").onclick = function () {
-  var l = $("etEdit").value.replace(/[\u2018\u2019]/g, "'").split("\n").map(function (s) { return s.trim(); }).filter(Boolean), s = l.join("|");
-  if (!/^[ -{}~|]*$/.test(s) || s.length > 240 || l.some(function (p) { return p.length > 27 || p.indexOf("|") >= 0; })) return toast(t("etBad"));
-  saveEta({ ports: s }).then(function () { if (l.indexOf(etP) < 0) etP = ""; });
-};
 function saveSync(o, msg) { api.sync(o).then(function () { toast(t(msg || "nightSaved")); poll(); }).catch(function (e) { toast(t("error", e.message)); poll(); }); }
 $("sySw").onclick = function () { if (st && st.sync) saveSync({ on: st.sync.on ? 0 : 1 }); };
 $("syIv").onchange = function () { var v = +this.value; this.blur(); saveSync({ iv: v }); };

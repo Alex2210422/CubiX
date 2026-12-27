@@ -2,12 +2,9 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
 #include "esp_err.h"
 
 void wifi_mgr_start(void);
-// Только подключиться, без точки доступа и повторов, — для режима сна (nap.c). false — не вышло за timeout_ms
-bool wifi_mgr_quick(uint32_t timeout_ms);
 // Сохранить сеть и подключиться к ней
 esp_err_t wifi_mgr_set_network(const char *ssid, const char *pass);
 // Забыть сеть и включить точку доступа

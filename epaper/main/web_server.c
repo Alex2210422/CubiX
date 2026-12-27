@@ -28,7 +28,6 @@
 #include "wifi_mgr.h"
 #include "clock.h"
 #include "bat.h"
-#include "eta.h"
 #include "health.h"
 #include "logbuf.h"
 #include "usb_mtp.h"
@@ -258,12 +257,8 @@ static const char *mode_name(net_mode_t m)
     }
 }
 
-static volatile uint32_t s_last_ms;
-uint32_t web_last_ms(void) { return s_last_ms; }
-
 static esp_err_t h_status(httpd_req_t *req)
 {
-    s_last_ms = app_millis();
     app_state_t st;
     app_state_get(&st);
     const esp_app_desc_t *d = esp_app_get_description();
@@ -335,6 +330,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddBoolToObject(o, "inv", c.inv);
         cJSON_AddNumberToObject(o, "rot", c.rot);
         cJSON_AddNumberToObject(o, "face", c.face);
+        cJSON_AddBoolToObject(o, "tmp", c.tmp);
         cJSON_AddBoolToObject(o, "led", c.led);
         cJSON_AddBoolToObject(o, "snd", c.snd);
         cJSON_AddStringToObject(o, "nsf", c.nsf);
@@ -369,7 +365,6 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddStringToObject(o, "st", y.state);
         cJSON_AddNumberToObject(o, "n", y.copied);
     }
-    eta_json(r);
     {
         bat_info_t b;
         bat_get(&b);
@@ -1316,7 +1311,7 @@ static esp_err_t h_clip_set(httpd_req_t *req)
     return send_ok(req);
 }
 
-// POST /api/paper?inv=&rot=0..3&face=&led=&snd=&nsf=&vol=&quiet=&qf=&qt=&toff= — вид экрана, сигналы, поправка температуры (любой набор)
+// POST /api/paper?inv=&rot=0..3&face=0..3&tmp=&led=&snd=&nsf=&vol=&quiet=&qf=&qt=&toff= — вид экрана, сигналы, поправка температуры (любой набор)
 static esp_err_t h_paper(httpd_req_t *req)
 {
     char v[AUDIO_NAME_MAX];
@@ -1325,6 +1320,7 @@ static esp_err_t h_paper(httpd_req_t *req)
     if (get_param(req, "inv", v, sizeof(v))) c.inv = v[0] == '1';
     if (get_param(req, "rot", v, sizeof(v))) c.rot = atoi(v);
     if (get_param(req, "face", v, sizeof(v))) c.face = atoi(v);
+    if (get_param(req, "tmp", v, sizeof(v))) c.tmp = v[0] == '1';
     if (get_param(req, "led", v, sizeof(v))) c.led = v[0] == '1';
     if (get_param(req, "snd", v, sizeof(v))) c.snd = v[0] == '1';
     if (get_param(req, "nsf", v, sizeof(v))) strlcpy(c.nsf, v, sizeof(c.nsf));
@@ -1356,15 +1352,6 @@ static esp_err_t h_sync(httpd_req_t *req)
     bool host = get_param(req, "host", v, sizeof(v));
     if (!sync_set(y.on, y.iv, host ? v : NULL)) return send_err(req, "400 Bad Request", "bad value");
     if (get_param(req, "now", v, sizeof(v))) sync_now();
-    return send_ok(req);
-}
-
-// POST /api/eta?port=&eta=2026-12-28T06:00&on=&only=&slp=&iv=15|30|60&pil=0..2&ports=A|B|C — табло ETA (любой набор)
-static bool eta_param(void *ctx, const char *key, char *out, size_t size) { return get_param(ctx, key, out, size); }
-static esp_err_t h_eta(httpd_req_t *req)
-{
-    if (!eta_apply(eta_param, req)) return send_err(req, "400 Bad Request", "bad value");
-    sync_check();                        // сразу отдать кубику
     return send_ok(req);
 }
 
@@ -1456,7 +1443,6 @@ esp_err_t web_server_start(void)
         { .uri = "/api/paper",       .method = HTTP_POST, .handler = h_paper },
         { .uri = "/api/sound",       .method = HTTP_POST, .handler = h_sound },
         { .uri = "/api/sync",        .method = HTTP_POST, .handler = h_sync },
-        { .uri = "/api/eta",         .method = HTTP_POST, .handler = h_eta },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },
         { .uri = "/api/journal",     .method = HTTP_GET,  .handler = g_journal },

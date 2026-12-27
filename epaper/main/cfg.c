@@ -33,7 +33,11 @@ void cfg_init(void)
     uint8_t v; uint16_t m;
     if (nvs_get_u8(h, "vol", &v) == ESP_OK) c.vol = v;
     if (nvs_get_u8(h, "rot", &v) == ESP_OK && v < 4) c.rot = v;
-    if (nvs_get_u8(h, "face", &v) == ESP_OK && v < FACE_COUNT) c.face = v;
+    if (nvs_get_u8(h, "face", &v) == ESP_OK) {
+        if (v < FACE_COUNT) c.face = v;
+        else if (v == 4) c.tmp = true;       // до 0.14 был отдельный вид с температурой: теперь это обычный и выключатель
+    }
+    rd_bool(h, "tmp", &c.tmp);
     if (nvs_get_u16(h, "qf", &m) == ESP_OK) c.qf = m;
     if (nvs_get_u16(h, "qt", &m) == ESP_OK) c.qt = m;
     nvs_close(h);
@@ -58,6 +62,7 @@ bool cfg_set(const cfg_t *c)
     nvs_set_u8(h, "inv", c->inv);
     nvs_set_u8(h, "rot", c->rot);
     nvs_set_u8(h, "face", c->face);
+    nvs_set_u8(h, "tmp", c->tmp);
     nvs_set_u8(h, "led", c->led);
     nvs_set_u8(h, "snd", c->snd);
     nvs_set_u8(h, "quiet", c->quiet);

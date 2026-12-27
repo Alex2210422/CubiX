@@ -5,7 +5,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
-#include "esp_attr.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
 #include "esp_event.h"
@@ -357,61 +356,6 @@ void wifi_mgr_start(void)
     }
 
     xTaskCreate(wifi_task, "wifi_mgr", 4096, NULL, 4, NULL);
-}
-
-// Точка, к которой подключились в прошлый раз: без поиска по всем каналам подключение вдвое короче
-static RTC_DATA_ATTR struct { uint8_t bssid[6], ch; } s_last_ap;
-
-bool wifi_mgr_quick(uint32_t timeout_ms)
-{
-    ESP_ERROR_CHECK(esp_netif_init());
-    s_sta = esp_netif_create_default_wifi_sta();
-    esp_netif_set_hostname(s_sta, "cubix-paper");
-    static_ip_apply();
-    s_sntp_started = true;                   // время даст кубик, в интернет не ходим
-    wifi_config_t sta = { 0 };
-    load_creds(&sta);
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    if (!s_have_creds || esp_wifi_init(&cfg) != ESP_OK) return false;
-    esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
-    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
-    sta.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
-    sta.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-    sta.sta.threshold.authmode = WIFI_AUTH_OPEN;
-    wifi_config_t first = sta;
-    bool fast = s_last_ap.ch != 0;
-    if (fast) {
-        first.sta.bssid_set = true;
-        memcpy(first.sta.bssid, s_last_ap.bssid, 6);
-        first.sta.channel = s_last_ap.ch;
-        first.sta.scan_method = WIFI_FAST_SCAN;
-    }
-    esp_wifi_set_mode(WIFI_MODE_STA);
-    esp_wifi_set_config(WIFI_IF_STA, &first);
-    if (esp_wifi_start() != ESP_OK) return false;             // подключение начнёт событие STA_START
-    uint32_t t0 = app_millis();
-    while (!s_connected && app_millis() - t0 < timeout_ms) {
-        vTaskDelay(pdMS_TO_TICKS(20));
-        if (fast && (s_retry_at_ms || app_millis() - t0 > 4000)) {        // той точки больше нет — ищем любую
-            fast = false;
-            s_last_ap.ch = 0;
-            esp_wifi_disconnect();
-            esp_wifi_set_config(WIFI_IF_STA, &sta);
-            s_retry_at_ms = 0;
-            vTaskDelay(pdMS_TO_TICKS(100));
-            try_connect();
-        } else if (s_retry_at_ms && (int32_t)(app_millis() - s_retry_at_ms) >= 0) {
-            s_retry_at_ms = 0;
-            try_connect();
-        }
-    }
-    wifi_ap_record_t ap;
-    if (s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
-        memcpy(s_last_ap.bssid, ap.bssid, 6);
-        s_last_ap.ch = ap.primary;
-    }
-    return s_connected;
 }
 
 esp_err_t wifi_mgr_set_network(const char *ssid, const char *pass)
