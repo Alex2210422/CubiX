@@ -1,5 +1,6 @@
 // CubiX Paper — Waveshare ESP32-S3-ePaper-1.54: часы и календарь на e-Paper, файлы по Wi-Fi и по кабелю,
 // синхронизация с кубиком CubiX, обновление прошивки по Wi-Fi.
+#include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
@@ -9,6 +10,7 @@
 #include "esp_app_desc.h"
 #include "esp_task_wdt.h"
 #include "app_state.h"
+#include "bat.h"
 #include "board.h"
 #include "buttons.h"
 #include "cfg.h"
@@ -66,7 +68,9 @@ void app_main(void)
     cfg_init();
     clock_init();
     eta_init();
+    bat_init();
     if (nap_wake()) nap_cycle();     // режим «от аккумулятора»: только обновить ETA и снова спать
+    bat_add(nap_battery_mv(), time(NULL), true);     // до Wi-Fi напряжение ещё не просело
 
     // Сначала сеть и страница, потом экран: обновление должно работать, даже если с экраном беда
     storage_init();

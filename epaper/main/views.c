@@ -185,14 +185,32 @@ static void calendar_view(const view_model_t *m)
 }
 
 // Время прибытия читают издалека, поэтому оно самое крупное
+// Батарейка с процентами внутри, в правом верхнем углу. Пора зарядить — закрашена
+static void battery(int pct)
+{
+    bool low = pct <= 10;
+    int w = pct > 99 ? 33 : 28;
+    lv_obj_t *o = box(196 - w, 2, w, 18);
+    lv_obj_set_style_radius(o, 3, 0);
+    if (!low) {
+        lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_color(o, s_fg, 0);
+        lv_obj_set_style_border_width(o, 1, 0);
+    }
+    box(196, 8, 2, 6);
+    char b[8];
+    snprintf(b, sizeof(b), "%d", pct);
+    lv_obj_t *l = text(b, &lv_font_montserrat_14, 0);
+    lv_obj_set_width(l, w);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 196 - w, 4);
+    if (low) lv_obj_set_style_text_color(l, s_bg, 0);
+}
+
 static void eta_view(const view_model_t *m)
 {
     static const lv_font_t *const F[] = { &lv_font_montserrat_36, &lv_font_montserrat_32, &lv_font_montserrat_28, &lv_font_montserrat_24, &lv_font_montserrat_20, &lv_font_montserrat_14 };
     text(m->pil ? "PILOT STATION" : "NEXT PORT", &lv_font_montserrat_14, 4);
-    if (m->low) {
-        lv_obj_t *l = text(LV_SYMBOL_BATTERY_1, &lv_font_montserrat_20, 0);
-        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
-    }
+    if (m->bat) battery(m->bat);
     int y, mo, d, h, mi;
     if (!m->port[0] || sscanf(m->eta, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5) {
         text(m->port[0] ? m->port : "No ETA yet", &lv_font_montserrat_28, 84);

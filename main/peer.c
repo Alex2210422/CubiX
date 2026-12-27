@@ -30,6 +30,7 @@ static struct {
     uint32_t seen_ms;            // 0 — ещё не было
     char ip[16], ver[16], st[12];
     int nap, bat;                // плата спит и отмечается раз в столько минут (0 — не спит), её аккумулятор, мВ
+    int pct, up, rate, left;     // заряд, %; секунд после зарядки; расход, 0,1 % в сутки; на сколько хватит, 0,1 суток
     int64_t last;                // когда последний раз сверяли файлы (UTC)
     int n;                       // сколько файлов скопировали тогда
 } s;                             // меняется только из задачи веб-сервера
@@ -71,7 +72,12 @@ void peer_status(cJSON *root)
     cJSON_AddBoolToObject(o, "conn", s.seen_ms && age < LOST_MS);
     cJSON_AddNumberToObject(o, "seen", s.seen_ms ? (double)(age / 1000) : -1);
     cJSON_AddNumberToObject(o, "nap", s.nap);
-    cJSON_AddNumberToObject(o, "bat", s.bat);
+    cJSON *b = cJSON_AddObjectToObject(o, "bat");
+    cJSON_AddNumberToObject(b, "mv", s.bat);
+    cJSON_AddNumberToObject(b, "pct", s.pct);
+    cJSON_AddNumberToObject(b, "up", s.up);
+    cJSON_AddNumberToObject(b, "rate", s.rate);
+    cJSON_AddNumberToObject(b, "left", s.left);
     cJSON_AddStringToObject(o, "ip", s.ip);
     cJSON_AddStringToObject(o, "ver", s.ver);
     cJSON_AddStringToObject(o, "st", s.st);
@@ -98,8 +104,9 @@ esp_err_t peer_h_ping(httpd_req_t *req)
     take(req, "st", s.st, sizeof(s.st));
     if (web_param(req, "last", v, sizeof(v))) s.last = strtoll(v, NULL, 10);
     if (web_param(req, "n", v, sizeof(v))) s.n = atoi(v);
-    s.nap = web_param(req, "slp", v, sizeof(v)) ? atoi(v) : 0;
-    s.bat = web_param(req, "bat", v, sizeof(v)) ? atoi(v) : 0;
+    static const struct { const char *key; int *to; } NUM[] = {
+        { "slp", &s.nap }, { "bat", &s.bat }, { "pct", &s.pct }, { "up", &s.up }, { "rate", &s.rate }, { "left", &s.left } };
+    for (int i = 0; i < 6; i++) *NUM[i].to = web_param(req, NUM[i].key, v, sizeof(v)) ? atoi(v) : 0;
     if (web_param(req, "srev", v, sizeof(v))) {
         uint32_t r = strtoul(v, NULL, 10);
         char on[4], iv[8];

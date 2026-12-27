@@ -27,6 +27,7 @@
 #include "audio.h"
 #include "wifi_mgr.h"
 #include "clock.h"
+#include "bat.h"
 #include "eta.h"
 #include "health.h"
 #include "logbuf.h"
@@ -369,6 +370,16 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddNumberToObject(o, "n", y.copied);
     }
     eta_json(r);
+    {
+        bat_info_t b;
+        bat_get(&b);
+        cJSON *o = cJSON_AddObjectToObject(r, "bat");
+        cJSON_AddNumberToObject(o, "mv", b.mv);
+        cJSON_AddNumberToObject(o, "pct", b.pct);
+        cJSON_AddNumberToObject(o, "up", b.up_s);
+        cJSON_AddNumberToObject(o, "rate", b.rate);
+        cJSON_AddNumberToObject(o, "left", b.left);
+    }
     cJSON_AddNumberToObject(r, "fsRev", storage_fs_rev());
     return send_json(req, r);
 }

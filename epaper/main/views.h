@@ -25,7 +25,7 @@ typedef struct {
     char eta[17];        // VIEW_ETA: «2026-12-28T06:00»
     int  sty;            // VIEW_ETA: что крупно, как eta_t.sty
     bool pil;            // VIEW_ETA: ETA на лоцманскую станцию
-    bool low;            // VIEW_ETA: пора зарядить
+    int  bat;            // VIEW_ETA: заряд в процентах, 0 — не показывать
     char ssid[33];       // VIEW_START: к какой сети подключаемся; VIEW_SETUP: имя точки доступа
     char pass[65];       // VIEW_SETUP
     char ip[16];         // VIEW_READY

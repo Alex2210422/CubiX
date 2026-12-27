@@ -561,6 +561,12 @@ textarea.field.clip { height: 120px; padding: 10px 12px; resize: vertical; font:
         </div>
         <div class="note" data-t="syNote"></div>
       </div>
+      <div class="panel btr hidden">
+        <h4 data-t="btT"></h4>
+        <div class="kv btr hidden"><span data-t="btC"></span><span id="btPct" style="text-align:right"></span></div>
+        <div class="kv btr hidden"><span data-t="btUp"></span><span id="btUp" style="text-align:right"></span></div>
+        <div class="kv btr hidden"><span data-t="btLeft"></span><span id="btLeft" style="text-align:right"></span></div>
+      </div>
       <div class="panel">
         <h4 data-t="frcv"></h4>
         <div class="kv" style="align-items:center"><span data-t="led"></span><button class="sw" id="ledSw" aria-label="light"></button></div>
@@ -757,7 +763,8 @@ var T = {
     etPort: "Следующий порт", etDate: "Дата", etTime: "Время", etShow: "Показать на экране", etOff: "Убрать с экрана",
     etNone: "не показано", etNow: "На экране: {0}", etUpd: "Изменено {0}", etPast: "Это время уже прошло. Всё равно показать?", etFill: "Выберите порт, дату и время",
     etScr: "Экран CubiX Paper", etOnly: "Только ETA", etOnlyN: "Часы, календарь и QR-код скрыты. Кнопки только обновляют ETA. Выйти без этой страницы: держать BOOT 10 секунд.",
-    etSlp: "От аккумулятора", etSlpN: "CubiX Paper спит, просыпается по расписанию и спрашивает ETA у кубика. Любая кнопка обновляет сразу. Во сне не работают файлы, USB и его страница: ETA вводится на странице кубика. После включения он не спит 3 минуты. На экране в этом режиме только ETA.",
+    etSlp: "От аккумулятора", etSlpN: "CubiX Paper спит, просыпается по расписанию и спрашивает ETA у кубика. Любая кнопка обновляет сразу. Во сне не работают файлы, USB и его страница: ETA вводится на странице кубика. После включения он не спит 3 минуты. На экране в этом режиме только ETA. Пять быстрых нажатий BOOT выключают сон, ещё пять включают. От аккумулятора сон вернётся сам через 30 минут.",
+    btT: "Аккумулятор", btC: "Заряд", btUp: "Работает после зарядки", btLeft: "Осталось", btDH: "{0} д {1} ч", btN: "около {0} дн., {1}% в день", btWait: "оценка примерно через сутки",
     etTo: "ETA на", etTo0: "Next port", etTo1: "Pilot station", etSty: ["Крупное время", "Поровну", "Крупная дата"],
     etEach: "Просыпаться раз в {0} мин", etList: "Порты", etListN: "По одному в строке, в порядке заходов. Только английские буквы: других на экране нет.", etSave: "Сохранить", etBad: "Только английские буквы, до 27 в названии и до 240 всего",
     etAwake: "CubiX Paper на связи", etLost: "CubiX Paper не на связи", etSleep: "CubiX Paper спит, проверял: {0}", etNever: "CubiX Paper ещё не проверял", etBat: "аккумулятор {0}%",
@@ -850,7 +857,8 @@ var T = {
     etPort: "Next port", etDate: "Date", etTime: "Time", etShow: "Show on the screen", etOff: "Remove from the screen",
     etNone: "not shown", etNow: "On the screen: {0}", etUpd: "Updated {0}", etPast: "That time has already passed. Show it anyway?", etFill: "Choose a port, date and time",
     etScr: "CubiX Paper screen", etOnly: "ETA only", etOnlyN: "Hides the clock, calendar and QR code. The buttons only refresh the ETA. To leave without this page, hold BOOT for 10 seconds.",
-    etSlp: "Battery mode", etSlpN: "CubiX Paper sleeps and wakes up on schedule to ask CubiX for the ETA. Press any button to refresh it at once. While it sleeps, files, USB and its own page do not work: set the ETA on the CubiX page. After power-on it stays awake for 3 minutes, then falls asleep. Works only on the ETA screen.",
+    etSlp: "Battery mode", etSlpN: "CubiX Paper sleeps and wakes up on schedule to ask CubiX for the ETA. Press any button to refresh it at once. While it sleeps, files, USB and its own page do not work: set the ETA on the CubiX page. After power-on it stays awake for 3 minutes, then falls asleep. Works only on the ETA screen. Press BOOT five times quickly to turn sleep off, five more to turn it on. On battery, sleep comes back by itself after 30 minutes.",
+    btT: "Battery", btC: "Charge", btUp: "Running since charge", btLeft: "Time left", btDH: "{0} d {1} h", btN: "about {0} days, {1}% a day", btWait: "estimate in about a day",
     etTo: "ETA to", etTo0: "Next port", etTo1: "Pilot station", etSty: ["Big time", "Equal", "Big date"],
     etEach: "Wake up every {0} min", etList: "Ports", etListN: "One port per line, in the order you visit them. English letters only: the screen has no others.", etSave: "Save", etBad: "English letters only, up to 27 per port and 240 in total",
     etAwake: "CubiX Paper is connected", etLost: "CubiX Paper is not connected", etSleep: "CubiX Paper is asleep, last check: {0}", etNever: "CubiX Paper has not checked yet", etBat: "battery {0}%",
@@ -1002,7 +1010,7 @@ if (demo) (function () {
       .map(function (r) { return { path: r.path, size: r.size, age: Math.floor((Date.now() - r.at) / 1000) }; });
     return wait(120, { name: "CubiX Paper", ver: "demo", mode: wifi.mode, ssid: wifi.ssid, ip: wifi.ip, ap: "CubiX-Paper-1A2B", rssi: -58,
       uptime: Math.floor((Date.now() - boot) / 1000) + 5400, timeOk: dset, time: now(), tz: dtz, usb: dusb, night: dnight, lastReset: "planned: nightly", journal: djr,
-      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, sens: dsens, paper: dpaper, sync: dsync, eta: deta, fsRev: 1 });
+      storage: { ok: true, sd: true, total: 31914983424, free: 31914983424 - 2147483648 - used }, recent: rec, recentKeep: dkeep, sens: dsens, paper: dpaper, sync: dsync, eta: deta, bat: { mv: 4012, pct: 79, up: 190800, rate: 0, left: 0 }, fsRev: 1 });
   };
   var djr = false; var dkeep = 30, dclip = "Sample clipboard text", dnight = { on: true, min: 240 }, dsens = { ok: true, t: 23.4, h: 41, toff: 0 };
   var dpaper = { inv: false, rot: 0, face: 0, led: true, snd: true, nsf: "", vol: 70, quiet: false, qf: 1320, qt: 420 };
@@ -1693,6 +1701,7 @@ function renderSyHdr() {
   $("syHdr").className = "syi" + (on ? y.st === "work" || Date.now() < sySpin ? " go" : "" : " hidden");
 }
 function renderSync() {
+  renderBat(st && st.bat);
   var y = st && st.sync;
   if (!y) return;
   $("sySw").className = "sw" + (y.on ? " on" : "");
@@ -1710,6 +1719,15 @@ function renderSync() {
 }
 $("syHdr").onclick = function () { sySpin = Date.now() + 2500; renderSyHdr(); setTimeout(renderSyHdr, 2600); saveSync({ now: 1 }, "syGo"); };
 /* ---------- табло ETA (одинаково на кубике и e-Paper) ---------- */
+// Аккумулятор e-Paper: b — {mv, pct, up, rate, left}, приходит от платы (epaper/main/bat.c)
+function renderBat(b) {
+  var on = !!(b && b.pct), h = on && b.up >= 0 ? Math.floor(b.up / 3600) : -1;
+  document.querySelectorAll(".btr").forEach(function (r) { r.classList.toggle("hidden", !on); });
+  if (!on) return;
+  $("btPct").textContent = b.pct + "% · " + (b.mv / 1000).toFixed(2) + " V";
+  $("btUp").textContent = h < 0 ? "\u2014" : t("btDH", Math.floor(h / 24), h % 24);
+  $("btLeft").textContent = b.left ? t("btN", b.left < 100 ? f1(b.left / 10) : Math.round(b.left / 10), f1(b.rate / 10)) : t("btWait");
+}
 var etP = "", etL = 0;                         // выбранный порт; 1 — ETA на лоцманскую станцию; дата и время — в полях
 // Виды табло: снимки настоящего экрана (epaper/main/views.c), 200×200
 var ESTY = [

@@ -20,7 +20,7 @@
 #include "app_state.h"
 #include "clock.h"
 #include "eta.h"
-#include "nap.h"
+#include "bat.h"
 #include "storage.h"
 #include "usb_mtp.h"
 #include "web_server.h"
@@ -326,7 +326,11 @@ static bool ping(const char *host)
              st.ip, on, iv, (unsigned long)srev, (long long)s_last, s_copied, s_state);
     eta_t et;
     eta_get(&et);
-    if (et.slp) snprintf(path + strlen(path), sizeof(path) - strlen(path), "&slp=%d&bat=%d", et.iv, nap_battery_mv());
+    if (et.slp) {
+        bat_info_t b;
+        bat_get(&b);
+        snprintf(path + strlen(path), sizeof(path) - strlen(path), "&slp=%d&bat=%d&pct=%d&up=%ld&rate=%d&left=%d", et.iv, b.mv, b.pct, b.up_s, b.rate, b.left);
+    }
     char *buf = heap_caps_malloc_prefer(8192, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_8BIT);
     if (!buf) return false;
     int code = request(host, path, HTTP_METHOD_POST, buf, 8192);

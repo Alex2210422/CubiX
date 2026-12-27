@@ -2,7 +2,7 @@
 set(CUBE "../../main")
 
 idf_component_register(
-    SRCS "app_main.c" "app_state.c" "audio.c" "board.c" "buttons.c" "cfg.c" "clock.c" "dns_captive.c" "epd.c" "eta.c"
+    SRCS "app_main.c" "app_state.c" "audio.c" "bat.c" "board.c" "buttons.c" "cfg.c" "clock.c" "dns_captive.c" "epd.c" "eta.c"
          "health.c" "logbuf.c" "nap.c" "screen.c" "shtc3.c" "storage.c" "sync.c" "ui.c" "usb_mtp.c" "views.c"
          "web_server.c" "wifi_mgr.c" "fonts/font_time.c"
          "fonts/font_big_b.c" "fonts/font_big_l.c" "fonts/font_mid.c" "fonts/font_temp.c" "fonts/font_eta50.c" "fonts/font_eta66.c"

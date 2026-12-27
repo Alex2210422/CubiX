@@ -9,10 +9,12 @@
 #include "esp_log.h"
 #include "app_state.h"
 #include "audio.h"
+#include "bat.h"
 #include "board.h"
 #include "cfg.h"
 #include "clock.h"
 #include "eta.h"
+#include "nap.h"
 #include "screen.h"
 #include "shtc3.h"
 #include "sync.h"
@@ -53,12 +55,13 @@ void ui_eta_exit(void) { eta_apply(exit_param, NULL); }
 
 void ui_button(btn_id_t id, btn_press_t press)
 {
-    static const char *const NAME[] = { "short", "long", "10 s" };
+    static const char *const NAME[] = { "short", "long", "10 s", "x5" };
     ESP_LOGI(TAG, "Button %s %s", id == BTN_BOOT ? "BOOT" : "PWR", NAME[press]);
     eta_t e;
     eta_get(&e);
     if (e.only || e.slp) {                        // «Только ETA»: кнопками никуда не уйти, они лишь обновляют табло
-        if (press == PRESS_SHORT) { s_led_one = true; sync_check(); }
+        if (press == PRESS_X5 && id == BTN_BOOT && e.slp) { s_led_one = true; nap_toggle(); }
+        else if (press == PRESS_SHORT || press == PRESS_X5) { s_led_one = true; sync_check(); }
         else if (press == PRESS_10S && id == BTN_BOOT) { ui_eta_exit(); set_page(PAGE_CLOCK); }
         return;
     }
@@ -117,7 +120,7 @@ bool ui_test_sound(const char *name)
     return true;
 }
 
-void ui_eta_model(view_model_t *m, bool low)
+void ui_eta_model(view_model_t *m)
 {
     cfg_t c;
     cfg_get(&c);
@@ -127,13 +130,19 @@ void ui_eta_model(view_model_t *m, bool low)
     m->inv = c.inv;
     m->rot = c.rot;
     m->view = VIEW_ETA;
-    m->low = low;
+    if (e.slp) {
+        bat_info_t b;
+        bat_get(&b);
+        m->bat = b.pct;
+    }
+    bool off = e.slp && nap_is_off();             // сон выключили пятью нажатиями
+    if (off) strlcpy(m->note, "Sleep off", sizeof(m->note));
     if (!e.on) return;
     m->sty = e.sty;
     m->pil = e.pil;
     strlcpy(m->port, e.port, sizeof(m->port));
     strlcpy(m->eta, e.eta, sizeof(m->eta));
-    if (!e.upd) return;
+    if (!e.upd || off) return;
     static const char *const MO[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     time_t t = (time_t)e.upd + clock_tz_min() * 60;
     struct tm tm;
@@ -163,7 +172,7 @@ static void compose(view_model_t *m, bool check)
     bool only = e.only || e.slp;
     if (check && !only) { m->view = VIEW_CHECK; return; }
     // Табло вместо часов. «Только ETA» не пускает и на остальные экраны, кроме первой настройки Wi-Fi
-    if ((only && st.ssid[0]) || (e.on && p == PAGE_CLOCK && (st.ssid[0] || !st.ap_on))) { ui_eta_model(m, false); return; }
+    if ((only && st.ssid[0]) || (e.on && p == PAGE_CLOCK && (st.ssid[0] || !st.ap_on))) { ui_eta_model(m); return; }
     // Сеть ещё не выбрана — сразу настройка. Сеть просто пропала — часы остаются, настройка по кнопке
     if (p == PAGE_SETUP || (st.ap_on && st.mode != NET_CONNECTED && (!st.ssid[0] || p == PAGE_QR || !time_ok))) {
         m->view = VIEW_SETUP;
