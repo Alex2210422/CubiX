@@ -39,6 +39,7 @@
 #include "miniz.h"
 #include "pmu.h"
 #include "smb_share.h"
+#include "eta.h"
 #include "peer.h"
 
 static const char *TAG = "web";
@@ -468,6 +469,7 @@ static esp_err_t h_status(httpd_req_t *req)
         }
     }
     peer_status(r);
+    eta_json(r);
     cJSON_AddNumberToObject(r, "fsRev", storage_fs_rev());
     return send_json(req, r);
 }
@@ -1732,8 +1734,9 @@ esp_err_t web_server_start(void)
 {
     s_recent_lock = xSemaphoreCreateMutex();
     peer_init();
+    eta_init();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 50;
+    cfg.max_uri_handlers = 52;
     cfg.stack_size = 10240;
     // Стек веб-сервера во внешней памяти: +10 КБ внутренней для Bluetooth.
     // Прошивка исполняется из PSRAM (XIP), поэтому запись во flash (OTA, настройки) стек не теряет.
@@ -1789,6 +1792,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/usb/reconnect", .method = HTTP_POST, .handler = h_usb_reconnect },
         { .uri = "/api/peer",        .method = HTTP_POST, .handler = peer_h_ping },
         { .uri = "/api/psync",       .method = HTTP_POST, .handler = peer_h_set },
+        { .uri = "/api/eta",         .method = HTTP_POST, .handler = peer_h_eta },
         { .uri = "/api/tree",        .method = HTTP_GET,  .handler = g_tree },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/poweroff",    .method = HTTP_POST, .handler = h_poweroff },
