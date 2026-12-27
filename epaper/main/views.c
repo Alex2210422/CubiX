@@ -3,10 +3,13 @@
 #include <string.h>
 #include "lvgl.h"
 
+#include "ship.inc"
+
 LV_FONT_DECLARE(font_time);             // Roboto Condensed SemiBold, только цифры
 LV_FONT_DECLARE(font_date);             // тот же, 62 px: цифры, заглавные буквы дней и месяцев, «:°-»
 LV_FONT_DECLARE(font_row);              // тот же, 50 px: цифры, буквы дней, «:°-»
 LV_FONT_DECLARE(font_day);              // тот же, 21 px: числа календаря
+LV_FONT_DECLARE(font_eta50);            // Roboto Condensed SemiBold, цифры, «:~», буквы месяцев и TBA
 LV_FONT_DECLARE(font_big_b);            // Inter Bold и Light, 118 px, только цифры
 LV_FONT_DECLARE(font_big_l);
 LV_FONT_DECLARE(font_big96_b);          // они же помельче: снизу температура
@@ -41,8 +44,8 @@ static void qr(const char *s, int size, int y)
     lv_obj_align(q, LV_ALIGN_TOP_MID, 0, y);
 }
 
-static const char *const WD3[] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
-static const char *const MO3[] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+static const char *const WD3[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+static const char *const MO3[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
 
 // Строка от края до края экрана; base — где стоят буквы (низ цифр)
 static void line(const char *s, const lv_font_t *font, int base, lv_text_align_t align)
@@ -162,10 +165,12 @@ static void pixels_mid(const char *s, int y, int c) { pixels(s, (200 - pixels(s,
 // Экран 200×200 занят целиком. Температура не отнимает место у даты: встаёт в строку к дню недели
 static void clock_view(const view_model_t *m)
 {
-    const char *wd = WD3[m->wday % 7];
-    char tm[8], date[12], deg[16], b[8];
+    char tm[8], wd[8], date[12], deg[16], b[8];
     snprintf(tm, sizeof(tm), "%02d:%02d", m->hour, m->min);
+    strcpy(wd, WD3[m->wday % 7]);
     snprintf(date, sizeof(date), "%d %s", m->mday, MO3[m->mon % 12]);
+    for (char *p = wd; *p; p++) if (*p >= 'a') *p -= 32;             // в шрифтах часов только заглавные
+    for (char *p = date; *p; p++) if (*p >= 'a') *p -= 32;
     snprintf(deg, sizeof(deg), "%d°", m->temp);
 
     switch (m->face) {
@@ -212,6 +217,78 @@ static void calendar_view(const view_model_t *m)
     snprintf(b, sizeof(b), "%s %d", MO[m->mon % 12], m->year);
     text(b, &lv_font_montserrat_20, 6);
     month_grid(m, 36, 58, 23, 23);
+}
+
+// Время прибытия читают издалека, поэтому оно самое крупное
+// Батарейка с процентами внутри, в правом верхнем углу. Пора зарядить — закрашена
+static void battery(int pct)
+{
+    bool low = pct <= 10;
+    int w = pct > 99 ? 33 : 28;
+    lv_obj_t *o = box(196 - w, 2, w, 18);
+    lv_obj_set_style_radius(o, 3, 0);
+    if (!low) {
+        lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_color(o, s_fg, 0);
+        lv_obj_set_style_border_width(o, 1, 0);
+    }
+    box(196, 8, 2, 6);
+    char b[8];
+    snprintf(b, sizeof(b), "%d", pct);
+    lv_obj_t *l = text(b, &lv_font_montserrat_14, 0);
+    lv_obj_set_width(l, w);
+    lv_obj_align(l, LV_ALIGN_TOP_LEFT, 196 - w, 4);
+    if (low) lv_obj_set_style_text_color(l, s_bg, 0);
+}
+
+// Рисунок 1 бит на точку цветом текста
+static void bitmap(const uint8_t *bits, int w, int h, int x, int y)
+{
+    for (int r = 0; r < h; r++)
+        for (int c = 0, from = -1; c <= w; c++) {
+            bool on = c < w && (bits[r * w / 8 + c / 8] >> (7 - c % 8) & 1);
+            if (on && from < 0) from = c;
+            if (!on && from >= 0) { box(x + from, y + r, c - from, 1); from = -1; }
+        }
+}
+
+static void eta_view(const view_model_t *m)
+{
+    static const lv_font_t *const F[] = { &lv_font_montserrat_36, &lv_font_montserrat_32, &lv_font_montserrat_28, &lv_font_montserrat_24, &lv_font_montserrat_20, &lv_font_montserrat_14 };
+    static const char *const HEAD[] = { "NEXT PORT", "PILOT STATION", "IN PORT" };
+    bool stay = m->pil == 2;
+    text(HEAD[stay ? 2 : m->pil == 1], &lv_font_montserrat_14, 4);
+    if (m->bat) battery(m->bat);
+    if (!m->port[0]) { text("No ETA yet", &lv_font_montserrat_28, 84); return; }
+    int f = 0;
+    for (lv_point_t w; f < 5; f++) {
+        lv_text_get_size(&w, m->port, F[f], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (w.x <= 194) break;
+    }
+    text(m->port, F[f], 42 - lv_font_get_line_height(F[f]) / 2);
+    box(2, 66, 196, 2);
+    text(m->note, &lv_font_montserrat_14, 182);
+    int y, mo, d, h, mi;
+    if (sscanf(m->eta, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5) {      // время неизвестно
+        if (stay) {
+            bitmap(SHIP_BIG, 112, 56, 44, 78);
+            text("ETD  TBA", &lv_font_montserrat_28, 143);
+        } else {
+            text("ETA", &lv_font_montserrat_20, 78);
+            text("TBA", &font_eta50, 114);
+        }
+        return;
+    }
+    if (stay) bitmap(SHIP_SMALL, 32, 16, 4, 3);
+    static const uint8_t K[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };      // день недели: формула Сакамото
+    int yy = mo < 3 ? y - 1 : y;
+    char b[40];
+    snprintf(b, sizeof(b), "%s  %s", stay ? "ETD" : "ETA", WD3[(yy + yy / 4 - yy / 100 + yy / 400 + K[(mo + 11) % 12] + d) % 7]);
+    text(b, &lv_font_montserrat_14, 71);
+    snprintf(b, sizeof(b), "%d %s", d, MO3[(mo + 11) % 12]);
+    text(b, &font_eta50, 90);
+    snprintf(b, sizeof(b), "%s%02d:%02d", stay ? "~" : "", h, mi);          // отход известен только примерно
+    text(b, &font_eta50, 139);
 }
 
 static void check_view(void)
@@ -271,8 +348,11 @@ void views_draw(const view_model_t *m)
     case VIEW_CHECK:
         check_view();
         break;
+    case VIEW_ETA:
+        eta_view(m);
+        break;
     case VIEW_EMPTY:
-        text(LV_SYMBOL_BATTERY_EMPTY, &lv_font_montserrat_28, 58);
+        text(LV_SYMBOL_BATTERY_EMPTY, &lv_font_montserrat_36, 50);
         text("Battery empty", &lv_font_montserrat_24, 100);
         text("Connect the charger", &lv_font_montserrat_14, 134);
         break;

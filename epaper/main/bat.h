@@ -13,5 +13,6 @@ typedef struct {
 } bat_info_t;
 
 void bat_init(void);                               // после nvs_flash_init
-void bat_poll(void);                               // раз в минуту замер; разряжен — выключить плату. Из главного цикла
+void bat_add(int mv, int64_t now, bool idle);      // замер; idle — Wi-Fi ещё не включали, напряжение не просело
 void bat_get(bat_info_t *out);
+void bat_save(void);                               // в память, если что-то изменилось

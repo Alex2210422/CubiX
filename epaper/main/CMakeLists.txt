@@ -2,11 +2,11 @@
 set(CUBE "../../main")
 
 idf_component_register(
-    SRCS "app_main.c" "app_state.c" "audio.c" "bat.c" "board.c" "buttons.c" "cfg.c" "clock.c" "dns_captive.c" "epd.c"
-         "health.c" "logbuf.c" "screen.c" "shtc3.c" "storage.c" "sync.c" "ui.c" "usb_mtp.c" "views.c"
+    SRCS "app_main.c" "app_state.c" "audio.c" "bat.c" "board.c" "buttons.c" "cfg.c" "clock.c" "dns_captive.c" "epd.c" "eta.c"
+         "health.c" "logbuf.c" "nap.c" "screen.c" "shtc3.c" "storage.c" "sync.c" "ui.c" "usb_mtp.c" "views.c"
          "web_server.c" "wifi_mgr.c" "fonts/font_time.c"
          "fonts/font_big_b.c" "fonts/font_big_l.c" "fonts/font_date.c" "fonts/font_row.c" "fonts/font_day.c"
-         "fonts/font_big96_b.c" "fonts/font_big96_l.c"
+         "fonts/font_big96_b.c" "fonts/font_big96_l.c" "fonts/font_eta50.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES "web/index.html"
     EMBED_FILES "img/cubix_paper.ico" "img/apple-touch-icon.png"

@@ -28,6 +28,7 @@
 #include "wifi_mgr.h"
 #include "clock.h"
 #include "bat.h"
+#include "eta.h"
 #include "health.h"
 #include "logbuf.h"
 #include "usb_mtp.h"
@@ -257,8 +258,12 @@ static const char *mode_name(net_mode_t m)
     }
 }
 
+static volatile uint32_t s_last_ms;
+uint32_t web_last_ms(void) { return s_last_ms; }
+
 static esp_err_t h_status(httpd_req_t *req)
 {
+    s_last_ms = app_millis();
     app_state_t st;
     app_state_get(&st);
     const esp_app_desc_t *d = esp_app_get_description();
@@ -365,6 +370,7 @@ static esp_err_t h_status(httpd_req_t *req)
         cJSON_AddStringToObject(o, "st", y.state);
         cJSON_AddNumberToObject(o, "n", y.copied);
     }
+    eta_json(r);
     {
         bat_info_t b;
         bat_get(&b);
@@ -1355,6 +1361,15 @@ static esp_err_t h_sync(httpd_req_t *req)
     return send_ok(req);
 }
 
+// POST /api/eta?port=&eta=2026-12-28T06:00&on=&only=&slp=&iv=15|30|60&pil=0..2&ports=A|B|C — табло ETA (любой набор)
+static bool eta_param(void *ctx, const char *key, char *out, size_t size) { return get_param(ctx, key, out, size); }
+static esp_err_t h_eta(httpd_req_t *req)
+{
+    if (!eta_apply(eta_param, req)) return send_err(req, "400 Bad Request", "bad value");
+    sync_check();                        // сразу отдать кубику
+    return send_ok(req);
+}
+
 // Файловые запросы работают, только пока память у платы
 typedef esp_err_t (*handler_fn)(httpd_req_t *req);
 static esp_err_t guarded(httpd_req_t *req, handler_fn fn)
@@ -1443,6 +1458,7 @@ esp_err_t web_server_start(void)
         { .uri = "/api/paper",       .method = HTTP_POST, .handler = h_paper },
         { .uri = "/api/sound",       .method = HTTP_POST, .handler = h_sound },
         { .uri = "/api/sync",        .method = HTTP_POST, .handler = h_sync },
+        { .uri = "/api/eta",         .method = HTTP_POST, .handler = h_eta },
         { .uri = "/api/reboot",      .method = HTTP_POST, .handler = h_reboot },
         { .uri = "/api/log",         .method = HTTP_GET,  .handler = h_log },
         { .uri = "/api/journal",     .method = HTTP_GET,  .handler = g_journal },
