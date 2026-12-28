@@ -1405,7 +1405,7 @@ static esp_err_t h_clipfmt(httpd_req_t *req)
     return send_ok(req);
 }
 
-// ---- Простейший Word-файл: ZIP без сжатия из трёх частей, текст по строкам в абзацы
+// ---- Простейший Word-файл: ZIP без сжатия, текст по строкам в абзацы
 static uint32_t crc32_buf(const uint8_t *p, size_t n)
 {
     uint32_t c = 0xFFFFFFFFu;
@@ -1427,12 +1427,27 @@ static const char DOCX_TYPES[] =
     "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
     "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
     "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
+    "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>"
     "</Types>";
 static const char DOCX_RELS[] =
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
     "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
     "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>"
     "</Relationships>";
+static const char DOCX_DOC_RELS[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+    "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
+    "</Relationships>";
+// Без своих стилей Word добавляет после каждой строки отступ 10 пт и интервал 1,15
+static const char DOCX_STYLES[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults>"
+    "<w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:eastAsia=\"Calibri\" w:hAnsi=\"Calibri\" w:cs=\"Calibri\"/>"
+    "<w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr></w:rPrDefault>"
+    "<w:pPrDefault><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>"
+    "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/>"
+    "<w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr></w:style></w:styles>";
 
 // Собирает DOCX в PSRAM. Возвращает буфер (free) и длину в *out_len, или NULL.
 static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
@@ -1465,13 +1480,16 @@ static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
     DPUT(tail);
 #undef DPUT
 
-    zent_t e[3] = {
+    zent_t e[] = {
         { "[Content_Types].xml", (const uint8_t *)DOCX_TYPES, sizeof(DOCX_TYPES) - 1 },
         { "_rels/.rels",         (const uint8_t *)DOCX_RELS,  sizeof(DOCX_RELS) - 1 },
         { "word/document.xml",   (const uint8_t *)doc,        d },
+        { "word/_rels/document.xml.rels", (const uint8_t *)DOCX_DOC_RELS, sizeof(DOCX_DOC_RELS) - 1 },
+        { "word/styles.xml",     (const uint8_t *)DOCX_STYLES, sizeof(DOCX_STYLES) - 1 },
     };
+    const int parts = sizeof(e) / sizeof(e[0]);
     size_t total = 22;
-    for (int i = 0; i < 3; i++) total += 30 + 46 + 2 * strlen(e[i].name) + e[i].len;
+    for (int i = 0; i < parts; i++) total += 30 + 46 + 2 * strlen(e[i].name) + e[i].len;
     uint8_t *z = heap_caps_malloc(total, MALLOC_CAP_SPIRAM);
     if (!z) { free(doc); return NULL; }
 
@@ -1484,7 +1502,7 @@ static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
         ddate = ((tm.tm_year - 80) << 9) | ((tm.tm_mon + 1) << 5) | tm.tm_mday;
     }
     size_t o = 0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < parts; i++) {
         size_t nl = strlen(e[i].name);
         e[i].crc = crc32_buf(e[i].data, e[i].len);
         e[i].off = o;
@@ -1499,7 +1517,7 @@ static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
         o += 30 + nl + e[i].len;
     }
     size_t cd = o;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < parts; i++) {
         size_t nl = strlen(e[i].name);
         uint8_t *h = z + o;
         memset(h, 0, 46);
@@ -1513,7 +1531,7 @@ static uint8_t *docx_build(const char *txt, size_t n, size_t *out_len)
     }
     uint8_t *h = z + o;
     memset(h, 0, 22);
-    put32(h, 0x06054b50); put16(h + 8, 3); put16(h + 10, 3);
+    put32(h, 0x06054b50); put16(h + 8, parts); put16(h + 10, parts);
     put32(h + 12, o - cd); put32(h + 16, cd);
     o += 22;
     free(doc);
