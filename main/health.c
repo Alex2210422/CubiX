@@ -15,6 +15,7 @@
 #include "usb_mtp.h"
 #include "clock.h"
 #include "logbuf.h"
+#include "wifi_mgr.h"
 #include <stdlib.h>
 
 static const char *TAG = "sys";
@@ -195,6 +196,25 @@ static bool idle(bool screen_awake)
     return !screen_awake && !st.ota_running && storage_busy() == 0 && u != USB_PC && u != USB_CUBE && u != USB_MTP;
 }
 
+// Тот же простой, но кубик подключён к компьютеру как телефон (MTP): перезагрузка выкинет окно USB,
+// поэтому вместо неё только мягкий перезапуск Wi-Fi (USB и экран не трогаем)
+static bool idle_on_mtp(bool screen_awake)
+{
+    app_state_t st;
+    app_state_get(&st);
+    return !screen_awake && !st.ota_running && storage_busy() == 0 && storage_usb_state() == USB_MTP;
+}
+
+static void soft_cleanup(const char *why)
+{
+    size_t b0 = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+    size_t f0 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    bool ok = wifi_mgr_soft_restart();
+    health_log("%s cleanup (Wi-Fi restart, USB stays)%s: free %u -> %u B, largest block %u -> %u B", why,
+               ok ? "" : " skipped", (unsigned)f0, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+               (unsigned)b0, (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+}
+
 // Предупреждения и ошибки из лога — в журнал на карте (переживают перезапуск)
 static void flush_warnings(void)
 {
@@ -237,6 +257,16 @@ void health_poll(bool screen_awake)
         health_log("Memory low: free %u B, largest block %u B, restarting", (unsigned)freeb, (unsigned)block);
         planned_restart("low memory");
     }
+    static uint32_t soft_at_s = 0;                        // на USB: мягкая чистка, не чаще раза в час
+    uint32_t up_s = app_millis() / 1000;
+    if (s_low_count >= 3 && idle_on_mtp(screen_awake) && (!soft_at_s || up_s - soft_at_s > 3600)) {
+        soft_at_s = up_s;
+        s_low_count = 0;
+        soft_cleanup("Memory low");
+    }
+    if (n % 7200 == 15)                                   // раз в час: видно, дробится ли память со временем
+        health_log("Memory: free %u B, largest block %u B, up %u h", (unsigned)freeb, (unsigned)block,
+                   (unsigned)(up_s / 3600));
 
     // Ночная перезагрузка: в заданное время (и в течение часа после, если кубик был занят)
     struct tm tm;
@@ -246,6 +276,12 @@ void health_poll(bool screen_awake)
         if (late < 60 && idle(screen_awake)) {
             health_log("Nightly restart");
             planned_restart("nightly");
+        }
+        static int soft_day = -1;                         // на USB: раз за ночь мягкая чистка вместо перезагрузки
+        if (late < 60 && soft_day != tm.tm_yday && idle_on_mtp(screen_awake)) {
+            soft_day = tm.tm_yday;
+            soft_at_s = up_s;
+            soft_cleanup("Nightly");
         }
     }
 }

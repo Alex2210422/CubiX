@@ -21,6 +21,7 @@
 #include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_memory_utils.h"
 #include "cJSON.h"
 #include "app_state.h"
 #include "storage.h"
@@ -62,8 +63,13 @@ static void *io_buf_alloc(void)
         p = heap_caps_malloc(16 * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         if (p) { s_io_cur = 16 * 1024; return p; }
     }
+    // Внутренней мало (Bluetooth, сетевой диск или память раздроблена за дни работы): 32 КБ во внешней.
+    // Раньше тут молча брались 8 КБ внутренней, и через пару суток скачивание шло в разы медленнее
+    s_io_cur = 32 * 1024;
+    void *p = heap_caps_malloc(s_io_cur, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p) return p;
     s_io_cur = 8 * 1024;
-    return heap_caps_malloc_prefer(s_io_cur, 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return heap_caps_malloc(s_io_cur, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 }
 #define PATH_MAX_LEN  512
 #define RECENT_MAX    12
@@ -593,11 +599,25 @@ static esp_err_t h_file(httpd_req_t *req)
     if (!buf) {
         ret = ESP_ERR_NO_MEM;
     } else {
-        size_t n;
+        size_t n, sent = 0;
+        int64_t t0 = esp_timer_get_time();
         while ((n = fread(buf, 1, IO_BUF_SIZE, f)) > 0) {
             if (httpd_resp_send_chunk(req, buf, n) != ESP_OK) { ret = ESP_FAIL; break; }
+            sent += n;
         }
         if (ret == ESP_OK) httpd_resp_send_chunk(req, NULL, 0);
+        // Большие файлы — строка в журнал: по ней видно, почему скачивание медленное
+        if (sent >= 512 * 1024) {
+            int64_t ms = (esp_timer_get_time() - t0) / 1000;
+            if (ms < 1) ms = 1;
+            app_state_t as;
+            app_state_get(&as);
+            health_log("Download%s: %s, %.1f MB, %.1f s, %u KB/s, buffer %d KB %s, BT %s, SMB %s, signal %d dBm",
+                       ret == ESP_OK ? "" : " stopped by phone", name, sent / 1048576.0, ms / 1000.0,
+                       (unsigned)(sent * 1000 / 1024 / ms), IO_BUF_SIZE / 1024,
+                       esp_ptr_external_ram(buf) ? "(external)" : "(internal)",
+                       ble_enabled() ? "on" : "off", smb_share_running() ? "on" : "off", (int)as.rssi);
+        }
     }
     fclose(f);
     free(buf);

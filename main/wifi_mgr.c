@@ -43,6 +43,10 @@ static uint32_t s_connect_start_ms = 0;
 static uint32_t s_last_try_ms = 0;
 static volatile uint32_t s_retry_at_ms = 0;  // когда повторить подключение (0 = не нужно)
 static SemaphoreHandle_t s_lock;
+static volatile bool s_soft = false;          // идёт мягкий перезапуск Wi-Fi: задача wifi ждёт
+static int s_ps_last = -1;                    // какая экономия Wi-Fi сейчас включена (-1 = неизвестно)
+static wifi_init_config_t s_init_cfg;         // для мягкого перезапуска: те же буферы и настройки
+static wifi_config_t s_ap_cfg, s_sta_cfg;
 
 static void set_mode_state(net_mode_t m)
 {
@@ -76,6 +80,7 @@ static void try_connect(void)
 // Раз в секунду: решаем, когда включить/выключить точку доступа и когда повторять подключение
 static void tick(void)
 {
+    if (s_soft) return;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     uint32_t now = app_millis();
     if (s_retry_at_ms && (int32_t)(now - s_retry_at_ms) >= 0) {
@@ -315,6 +320,7 @@ void wifi_mgr_start(void)
         health_log("Wi-Fi did not start: %s", esp_err_to_name(werr));
         return;
     }
+    s_init_cfg = cfg;
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
@@ -342,6 +348,8 @@ void wifi_mgr_start(void)
     strlcpy(st->ssid, (char *)sta.sta.ssid, sizeof(st->ssid));
     st->mode = s_have_creds ? NET_CONNECTING : NET_SETUP_AP;
     app_state_unlock();
+    s_ap_cfg = ap;
+    s_sta_cfg = sta;
 
     // Сразу APSTA, чтобы обе конфигурации применились; лишнюю точку доступа потом выключим
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_mode(WIFI_MODE_APSTA));
@@ -367,6 +375,50 @@ void wifi_mgr_start(void)
     }
 
     xTaskCreate(wifi_task, "wifi_mgr", 4096, NULL, 4, NULL);
+}
+
+/* Мягкий перезапуск Wi-Fi (ночью, когда кубик на USB и полную перезагрузку делать нельзя — выскочит окно):
+ * драйвер Wi-Fi отдаёт все свои буферы и берёт их заново, внутренняя память меньше раздроблена.
+ * Сетевые интерфейсы, веб-сервер, mDNS и сетевой диск остаются: их сокеты переживут 5–10 с без связи. */
+bool wifi_mgr_soft_restart(void)
+{
+    if (!s_have_creds || s_ap_on || s_scanning) return false;   // настраивают кубик — не мешаем
+    s_soft = true;
+    xSemaphoreTake(s_lock, portMAX_DELAY);       // дождаться, пока задача wifi закончит свой шаг
+    xSemaphoreGive(s_lock);
+    esp_wifi_disconnect();
+    esp_wifi_stop();
+    esp_err_t err = esp_wifi_deinit();
+    vTaskDelay(pdMS_TO_TICKS(500));
+    if (err == ESP_OK) {
+        err = ESP_FAIL;
+        for (int i = 0; i < 3 && err != ESP_OK; i++) {
+            err = esp_wifi_init(&s_init_cfg);
+            if (err != ESP_OK) {
+                wifi_init_config_t def = WIFI_INIT_CONFIG_DEFAULT();   // большие буферы не влезли — обычные
+                s_init_cfg = def;
+                vTaskDelay(pdMS_TO_TICKS(1000));
+            }
+        }
+    }
+    if (err != ESP_OK) {
+        health_log("Wi-Fi soft restart failed (%s), full restart", esp_err_to_name(err));
+        vTaskDelay(pdMS_TO_TICKS(500));
+        esp_restart();                            // без Wi-Fi кубик бесполезен: лучше окно USB, чем нет связи
+    }
+    esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    esp_wifi_set_mode(WIFI_MODE_APSTA);
+    esp_wifi_set_config(WIFI_IF_AP, &s_ap_cfg);
+    esp_wifi_set_config(WIFI_IF_STA, &s_sta_cfg);
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    s_ps_last = 0;                                // wifi_mgr_power_poll снова решит по питанию
+    s_connected = false;
+    s_connect_start_ms = app_millis();
+    err = esp_wifi_start();                       // STA_START → подключение, как при запуске
+    s_soft = false;
+    if (err != ESP_OK) health_log("Wi-Fi start after soft restart failed: %s", esp_err_to_name(err));
+    return err == ESP_OK;
 }
 
 esp_err_t wifi_mgr_set_network(const char *ssid, const char *pass)
@@ -486,11 +538,11 @@ int wifi_mgr_scan_json(char *buf, size_t size)
 // нужна всегда: без неё батарея садилась ~1 % в минуту. С Bluetooth экономия обязательна.
 void wifi_mgr_power_poll(void)
 {
-    static int last = -1;
+    if (s_soft) return;
     app_state_t *st = app_state_lock();
     bool usb = st->usb_power;
     app_state_unlock();
     int want = (!ble_enabled() && usb) ? 1 : 0;
-    if (want == last) return;
-    if (esp_wifi_set_ps(want ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) last = want;
+    if (want == s_ps_last) return;
+    if (esp_wifi_set_ps(want ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM) == ESP_OK) s_ps_last = want;
 }
